@@ -14,7 +14,9 @@ import {
   syncCalendarCreate,
   syncCalendarDelete,
   type CalendarLink,
+  type SyncTarget,
 } from "@/lib/calendar-sync";
+import { isImported } from "@/lib/calendar-import-rule";
 import type { Modality } from "@/lib/patient-intake";
 import { rescheduleResetState } from "@/lib/reminder-state";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
@@ -141,7 +143,9 @@ export interface EventDetails {
  * modality or the email changes (new video link, address or guest) and when a cancelled visit is reopened.
  * If the old event cannot be removed, nothing changes, so no duplicate event is left on the calendar.
  */
-export async function replaceCalendarEvent(tenantId: string, visit: { id: string } & CalendarLink, event: EventDetails) {
+export async function replaceCalendarEvent(tenantId: string, visit: { id: string } & SyncTarget, event: EventDetails) {
+  // An imported visit's event belongs to the business: never removed or replaced, and the link stays (#189).
+  if (isImported(visit)) return null;
   const removed = await syncCalendarDelete(tenantId, visit);
   if (!removed) return null;
   const cleared = await prisma.appointment.updateMany({
@@ -150,7 +154,7 @@ export async function replaceCalendarEvent(tenantId: string, visit: { id: string
   });
   // Deleted in between: no new event for a hidden visit.
   if (cleared.count === 0) return null;
-  const synced = await syncCalendarCreate(tenantId, event);
+  const synced = await syncCalendarCreate(tenantId, { ...event, bookingChannel: visit.bookingChannel });
   if (!synced) return null;
   // Only an online visit keeps a video link; an in person event has none.
   const meetLink = event.modality === "IN_PERSON" ? null : synced.meetLink;

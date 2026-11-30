@@ -1,0 +1,129 @@
+// tests/calendar-import-wiring.test.ts
+// Ticket #189 part 1: every path that can write to the business's calendar consults the import rule, and the
+// readers hide the event of an imported visit. These paths run against the database, so this test reads the source
+// (no network, no database), like the other wiring tests. The pure rules are proven in calendar-import-rule.test.ts.
+// Run with: npx tsx --test tests/calendar-import-wiring.test.ts
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const ROOT = path.join(__dirname, "..");
+const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+
+// The body of one exported function: from its signature to the next top-level `export`.
+function fnBody(source: string, name: string): string {
+  const start = source.search(new RegExp(`export async function ${name}\\b`));
+  assert.ok(start >= 0, `function ${name} not found`);
+  const next = source.slice(start + 1).search(/\nexport /);
+  return next < 0 ? source.slice(start) : source.slice(start, start + 1 + next);
+}
+
+const SYNC = read("src/lib/calendar-sync.ts");
+const SERVICE = read("src/lib/appointments-service.ts");
+const PANEL_SERVICE = read("src/lib/appointments-panel-service.ts");
+
+test("calendar-sync: create, update and delete refuse an imported visit before any token or call", () => {
+  for (const name of ["syncCalendarCreate", "syncCalendarUpdate", "syncCalendarDelete"]) {
+    const body = fnBody(SYNC, name);
+    const guard = body.search(/isImported\(/);
+    const token = body.search(/getAppToken\(|getConnectedProvider\(/);
+    assert.ok(guard > 0, `${name} has no import guard`);
+    assert.ok(guard < token, `${name} looks up a token before the import guard`);
+  }
+});
+
+test("calendar-sync: every write target says where the visit came from (the type forces each caller)", () => {
+  assert.match(SYNC, /export interface SyncTarget extends CalendarLink \{\s*readonly bookingChannel: string \| null;/);
+  assert.match(SYNC, /export async function syncCalendarUpdate\(\s*tenantId: string,\s*link: SyncTarget,/);
+  assert.match(SYNC, /export async function syncCalendarDelete\(tenantId: string, link: SyncTarget\)/);
+  assert.match(SYNC, /bookingChannel: string \| null;\s*\}/);
+});
+
+test("create: an imported visit links its existing event and never creates one", () => {
+  const body = fnBody(SERVICE, "createAppointment");
+  assert.match(body, /linkedEvent/);
+  assert.match(body, /isImported\(/);
+  assert.match(SERVICE, /bookingChannel\?: "WHATSAPP" \| "WEB" \| "PANEL" \| "IMPORT" \| null;/);
+  assert.match(SERVICE, /reminderSentAt\?: Date \| null;/);
+});
+
+test("cancel, no-show and auto-release: an imported visit keeps its link and its event", () => {
+  const body = fnBody(SERVICE, "removeMirrorEvent");
+  const guard = body.search(/isImported\(appointment\)/);
+  assert.ok(guard > 0 && guard < body.search(/syncCalendarDelete\(/), "removeMirrorEvent must return before deleting");
+});
+
+test("delete: an imported visit is hidden but keeps its link (re-import says 'already there')", () => {
+  const body = fnBody(SERVICE, "softDeleteAppointment");
+  assert.match(body, /linkClearOnDelete\(appointment\)/);
+  assert.doesNotMatch(body, /externalProvider: null, externalEventId: null/);
+});
+
+test("restore: an imported visit does not clash with its own event and gets no new event", () => {
+  const body = fnBody(SERVICE, "restoreAppointment");
+  assert.match(body, /externalEventId: visit\.externalEventId/);
+  const guard = body.search(/isImported\(visit\)/);
+  assert.ok(guard > 0 && guard < body.search(/syncCalendarCreate\(/), "restore must stop before creating an event");
+});
+
+test("replace (modality, email, reopen): an imported visit is refused before its link is cleared", () => {
+  const body = fnBody(PANEL_SERVICE, "replaceCalendarEvent");
+  const guard = body.search(/isImported\(visit\)/);
+  assert.ok(guard > 0 && guard < body.search(/syncCalendarDelete\(/));
+});
+
+test("stuck events clean-up never deletes the event of an imported visit, and keeps visits with no channel", () => {
+  const route = read("src/app/api/internal/reminders/run/route.ts");
+  assert.match(route, /where: \{ status: "CANCELLED", externalEventId: \{ not: null \}, deletedAt: null, \.\.\.NOT_IMPORTED \}/);
+  assert.match(route, /bookingChannel: true/);
+});
+
+test("panel route: moving or cancelling still tells the patient, whatever the channel (owner, 29-nov)", () => {
+  const route = read("src/app/api/appointments/[id]/route.ts");
+  assert.match(route, /await notifyMovedFromPanel\(params\.id, tenantId\)/);
+  assert.match(route, /notifyCancelledFromPanel\(params\.id, tenantId\)/);
+  assert.doesNotMatch(route, /isImported|IMPORT_CHANNEL|"IMPORT"/);
+});
+
+test("busy times: the bot and the panel do not see an imported visit's event twice", () => {
+  assert.match(SYNC, /hiddenImportEvents\(/);
+  assert.match(SYNC, /importLinksFor\(/);
+});
+
+test("agenda list and calendar view hide only the exact double; any other imported event shows", () => {
+  const external = read("src/lib/external-calendar.ts");
+  const view = read("src/app/api/calendar/events/route.ts");
+  for (const source of [external, view]) {
+    assert.match(source, /importLinksFor\(/);
+    assert.match(source, /hiddenImportEvents\(/);
+    assert.match(source, /linkedImportEvents\(/);
+  }
+  // The drift mark rides on the agenda list items for part 2.
+  assert.match(external, /driftedImportEvents\(/);
+  // An event an imported visit links but does not double holds its hour: never dropped as "already listed".
+  assert.match(external, /if \(item\.importLinked\) return true;/);
+  assert.match(view, /linkedShown\.has\(key\) \|\| !linked\.has\(key\)/);
+});
+
+test("import links include every status and the deleted visits (marked for the soft-delete guard)", () => {
+  const data = read("src/lib/calendar-import-data.ts");
+  assert.match(data, /\/\/ soft-delete: includes deleted/);
+  assert.match(data, /bookingChannel: IMPORT_CHANNEL/);
+  // The rule needs to know if the visit is live: status and deletedAt are read, never filtered.
+  assert.match(data, /status: true/);
+  assert.match(data, /deletedAt: true/);
+  assert.doesNotMatch(data, /where: \{[^}]*(status|deletedAt)/);
+});
+
+test("new customers: the dashboard and Newy AI leave imported-only people out; the total still counts them", () => {
+  for (const file of ["src/app/admin/dashboard/page.tsx", "src/lib/ai/execute-tool.ts"]) {
+    const source = read(file);
+    assert.match(source, /const newCustomers = await prisma\.user\.count\(\{ where: newCustomersWhere\(tenantId, /, file);
+    assert.match(source, /const totalCustomers = await prisma\.user\.count\(\{ where: \{ tenantId, role: "CUSTOMER" \} \}\)/, file);
+  }
+});
+
+test("consent: the business-declared source exists", () => {
+  assert.match(read("src/lib/wa-consent.ts"), /\| "BUSINESS_IMPORT"/);
+});

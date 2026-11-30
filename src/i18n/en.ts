@@ -1658,6 +1658,8 @@ export const en: Translations = {
     patientFallback: "Patient",
     reminderNotDelivered: "Reminder not delivered",
     reminderNotDeliveredHint: "The WhatsApp reminder could not be sent. Attempts: {count}. It is retried automatically before the visit.",
+    importedBadge: "From your calendar",
+    importedBadgeHint: "This visit was brought in from your calendar. Changes you make here are saved in the app and do not change your calendar.",
     modalityInPerson: "In person",
     modalityOnline: "Online",
     ageYears: "{age} years old",

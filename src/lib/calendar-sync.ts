@@ -16,12 +16,22 @@ import {
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { clinicDateKeyOf, clinicDateTime } from "@/lib/clinic-time";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
+import { hiddenImportEvents, isImported } from "@/lib/calendar-import-rule";
+import { importLinksFor } from "@/lib/calendar-import-data";
 
 export const CALENDAR_PROVIDERS: AppProvider[] = ["GOOGLE", "MICROSOFT"];
 
 export interface CalendarLink {
   externalProvider: AppProvider | null;
   externalEventId: string | null;
+}
+
+/**
+ * A visit whose event may be written. The channel is required so every caller says where the visit came from:
+ * an imported visit (ticket #189) is never written to the calendar, whatever path asks.
+ */
+export interface SyncTarget extends CalendarLink {
+  readonly bookingChannel: string | null;
 }
 
 export interface CalendarEventInput {
@@ -34,6 +44,8 @@ export interface CalendarEventInput {
   modality?: "IN_PERSON" | "ONLINE" | null;
   /** Where an in person visit happens (the business address). */
   location?: string | null;
+  /** Channel of the visit the event is for: an imported visit never gets a new event. */
+  bookingChannel: string | null;
 }
 
 export interface BusyPeriod {
@@ -125,6 +137,16 @@ export async function getBusyPeriods(tenantId: string, date: string, zone: strin
   return [...native, ...external];
 }
 
+/** Imported links of these Google events. If they cannot be read, every event stays busy (the safe side). */
+async function importLinksOrNone(tenantId: string, events: any[]) {
+  try {
+    return await importLinksFor(tenantId, "GOOGLE", events.map((e) => e?.id));
+  } catch (err) {
+    console.error("[calendar-sync] Could not read imported links; counting every event as busy:", err);
+    return [];
+  }
+}
+
 async function fetchExternalBusy(tenantId: string, dayStart: Date, dayEnd: Date, zone: string): Promise<BusyPeriod[]> {
   try {
     const provider = await getConnectedProvider(tenantId, CALENDAR_PROVIDERS);
@@ -134,8 +156,11 @@ async function fetchExternalBusy(tenantId: string, dayStart: Date, dayEnd: Date,
 
     if (provider === "GOOGLE") {
       const events = await fetchCalendarEvents(token, dayStart.toISOString(), dayEnd.toISOString());
+      // An imported visit already holds its hour as a native row: its own event is not counted twice (#189).
+      const hidden = hiddenImportEvents("GOOGLE", events, await importLinksOrNone(tenantId, events));
       return events.flatMap((e: any): BusyPeriod[] => {
         if (!e.start || e.transparency === "transparent" || e.status === "cancelled") return [];
+        if (hidden.has(linkKey("GOOGLE", e.id))) return [];
         const start = e.start.dateTime
           ? new Date(e.start.dateTime).getTime()
           : new Date(clinicDateTime(e.start.date, "00:00", zone)).getTime();
@@ -189,6 +214,8 @@ export async function syncCalendarCreate(
   tenantId: string,
   input: CalendarEventInput
 ): Promise<(CalendarLink & { meetLink: string | null }) | null> {
+  // An imported visit copies an event the business owns: it never gets a new one (#189).
+  if (isImported(input)) return null;
   try {
     const provider = await getConnectedProvider(tenantId, CALENDAR_PROVIDERS);
     if (!provider) return null;
@@ -231,11 +258,13 @@ export async function syncCalendarCreate(
  */
 export async function syncCalendarUpdate(
   tenantId: string,
-  link: CalendarLink,
+  link: SyncTarget,
   range: { start: Date; end: Date },
   /** New title and description after an edit from the panel (ticket #103); omitted, the event keeps its text. */
   text?: { summary: string; description: string }
 ): Promise<boolean> {
+  // An imported visit is never written to the business's calendar: nothing to do, and that is not a failure (#189).
+  if (isImported(link)) return true;
   // No mirror event: nothing to update. Returns false only when a connected calendar could not be updated.
   if (!link.externalProvider || !link.externalEventId) return true;
   try {
@@ -267,7 +296,9 @@ export async function syncCalendarUpdate(
  * Removes the mirror event of a linked appointment. Returns false only when the provider call
  * failed, so the caller can keep the link for a retry.
  */
-export async function syncCalendarDelete(tenantId: string, link: CalendarLink): Promise<boolean> {
+export async function syncCalendarDelete(tenantId: string, link: SyncTarget): Promise<boolean> {
+  // The event of an imported visit belongs to the business: never deleted (#189). Callers keep the link.
+  if (isImported(link)) return true;
   if (!link.externalProvider || !link.externalEventId) return true;
   try {
     const token = await getAppToken(tenantId, link.externalProvider);

@@ -1658,6 +1658,8 @@ export const es: Translations = {
     patientFallback: "Paciente",
     reminderNotDelivered: "Recordatorio no entregado",
     reminderNotDeliveredHint: "No se pudo enviar el recordatorio por WhatsApp. Intentos: {count}. Se reintenta automáticamente antes de la cita.",
+    importedBadge: "De tu calendario",
+    importedBadgeHint: "Esta cita se trajo de tu calendario. Los cambios que hagas aquí se guardan en la app y no cambian tu calendario.",
     modalityInPerson: "Presencial",
     modalityOnline: "En línea",
     ageYears: "{age} años",

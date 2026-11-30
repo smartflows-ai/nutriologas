@@ -3,6 +3,8 @@
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { linkKey } from "@/lib/calendar-sync";
 import { listGoogleCalendarEvents } from "@/lib/google-event-pages";
+import { driftedImportEvents, hiddenImportEvents, linkedImportEvents } from "@/lib/calendar-import-rule";
+import { importLinksFor } from "@/lib/calendar-import-data";
 
 export interface ExternalAppointmentItem {
   id: string;
@@ -20,6 +22,10 @@ export interface ExternalAppointmentItem {
   status: "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
   createdAt: string;
   htmlLink?: string;
+  /** An imported visit links this event but it is not its exact double (#189): shown, it holds its hour. */
+  importLinked?: boolean;
+  /** That event was changed in Google after the import (a mark for #189 part 2). */
+  importDrift?: boolean;
   product: {
     id: string;
     name: string;
@@ -53,7 +59,7 @@ export async function fetchExternalAppointments(
     const max = timeMax || new Date(now.getTime() + 90 * 86400000).toISOString();
 
     if (provider === "GOOGLE") {
-      return await fetchGoogleCalendarAppointments(tenantId, accessToken, min, max);
+      return withoutImportedEvents(tenantId, await fetchGoogleCalendarAppointments(tenantId, accessToken, min, max));
     } else {
       return await fetchMicrosoftCalendarAppointments(tenantId, accessToken, min, max);
     }
@@ -63,12 +69,37 @@ export async function fetchExternalAppointments(
   }
 }
 
+type GoogleItem = ExternalAppointmentItem & { _event?: unknown };
+
+/**
+ * The calendar rules (#189, owner 30-nov): the event of an imported visit is hidden only while it is the visit's exact
+ * double. Cancelled, deleted or moved in the app, the event shows and holds its hour. The raw event fields are dropped.
+ */
+async function withoutImportedEvents(tenantId: string, items: GoogleItem[]): Promise<ExternalAppointmentItem[]> {
+  const events = items.map((item) => item._event);
+  let links: Awaited<ReturnType<typeof importLinksFor>> = [];
+  try {
+    links = await importLinksFor(tenantId, "GOOGLE", items.map((item) => item.externalEventId));
+  } catch (err) {
+    console.warn("[Google Calendar] Could not read imported links; showing every event:", err);
+  }
+  const hidden = hiddenImportEvents("GOOGLE", events, links);
+  const linked = linkedImportEvents("GOOGLE", events, links);
+  const drifted = driftedImportEvents("GOOGLE", events, links);
+  return items.flatMap(({ _event, ...item }) => {
+    const key = linkKey("GOOGLE", item.externalEventId);
+    if (hidden.has(key)) return [];
+    if (!linked.has(key)) return [item];
+    return [{ ...item, importLinked: true, ...(drifted.has(key) ? { importDrift: true } : {}) }];
+  });
+}
+
 async function fetchGoogleCalendarAppointments(
   tenantId: string,
   accessToken: string,
   timeMin: string,
   timeMax: string
-): Promise<ExternalAppointmentItem[]> {
+): Promise<GoogleItem[]> {
   // Every page of every calendar (ticket #198): one page of 100 hid the end of a busy month.
   const { items: allItems, primaryCalEmail, truncated } = await listGoogleCalendarEvents({
     fetch,
@@ -117,6 +148,8 @@ async function fetchGoogleCalendarAppointments(
       id: `google_${item.id}`,
       source: "google",
       externalEventId: item.id,
+      // The raw fields the import rule reads (#189); removed before the item leaves this module.
+      _event: { id: item.id, status: item.status, updated: item.updated, start: item.start, end: item.end },
       tenantId,
       userId: `ext_google_${item.id}`,
       productId: `ext_google`,
@@ -235,11 +268,13 @@ async function fetchMicrosoftCalendarAppointments(
 /**
  * Drops external events that a native appointment already mirrors, so each booking shows once.
  */
-export function dropLinkedExternal<T extends { source: "google" | "microsoft"; externalEventId: string }>(
+export function dropLinkedExternal<T extends { source: "google" | "microsoft"; externalEventId: string; importLinked?: boolean }>(
   items: T[],
   linked: Set<string>
 ): T[] {
   return items.filter((item) => {
+    // An imported visit's event that is not its exact double shows and holds its hour (#189).
+    if (item.importLinked) return true;
     const provider = item.source === "google" ? "GOOGLE" : "MICROSOFT";
     return !linked.has(linkKey(provider, item.externalEventId));
   });

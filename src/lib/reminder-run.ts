@@ -51,6 +51,8 @@ export interface ReminderVisit {
   autoReleasedAt: Date | null;
   externalProvider: AppProvider | null;
   externalEventId: string | null;
+  /** Where the visit came from (#189). Read by the release, which never touches an imported visit's event. */
+  bookingChannel?: string | null;
   productName: string;
   /** Online visits carry their video call link in the reminder. Optional: older callers have neither. */
   modality?: "IN_PERSON" | "ONLINE" | null;

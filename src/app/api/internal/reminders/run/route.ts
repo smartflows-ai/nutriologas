@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { isInternalKeyValid } from "@/lib/bot";
 import { loadReminderVisits, realReminderDeps } from "@/lib/reminder-data";
 import { syncCalendarDelete } from "@/lib/calendar-sync";
+import { NOT_IMPORTED } from "@/lib/calendar-import-rule";
 import { reminderRunStatus, runReminderBatch } from "@/lib/reminder-run";
 import { runClockFrom, runMediaPurge } from "@/lib/wa-media-purge";
 import { mediaPurgeDeps } from "@/lib/wa-media-data";
@@ -21,8 +22,9 @@ const STUCK_CALENDAR_BATCH = 20;
 /** Retry: cancelled visits whose calendar event was not removed yet. The link is cleared only once the event is gone. */
 async function removeStuckCalendarEvents(): Promise<{ removed: number; errors: string[] }> {
   const stuck = await prisma.appointment.findMany({
-    where: { status: "CANCELLED", externalEventId: { not: null }, deletedAt: null },
-    select: { id: true, tenantId: true, externalProvider: true, externalEventId: true },
+    // An imported visit keeps its link on purpose: the business's event is never deleted (#189).
+    where: { status: "CANCELLED", externalEventId: { not: null }, deletedAt: null, ...NOT_IMPORTED },
+    select: { id: true, tenantId: true, externalProvider: true, externalEventId: true, bookingChannel: true },
     take: STUCK_CALENDAR_BATCH,
   });
   let removed = 0;
