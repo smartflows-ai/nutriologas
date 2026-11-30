@@ -3,6 +3,7 @@
 // Used by internal API endpoints that n8n calls.
 
 import { clinicDateTime } from "./clinic-time";
+import { fetchEventPages } from "./google-event-pages";
 
 // Wall-clock times here are the business's own (Tenant.timeZone, ticket #111): every function receives the zone.
 
@@ -16,33 +17,24 @@ const TIME_RANGES: Record<string, { start: string; end: string }> = {
 // ── Google Calendar API ─────────────────────────────────────────
 
 /**
- * Fetch events from the primary calendar within a time range.
+ * Fetch events from the primary calendar within a time range, across every result page (ticket #198).
+ * Any refused page is an error, as before: callers never get a partial list presented as complete.
  */
 export async function fetchCalendarEvents(
   accessToken: string,
   timeMin: string,
   timeMax: string
 ): Promise<any[]> {
-  const res = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/primary/events?` +
-      new URLSearchParams({
-        timeMin,
-        timeMax,
-        singleEvents: "true",
-        orderBy: "startTime",
-        maxResults: "200",
-      }).toString(),
-    { headers: { Authorization: `Bearer ${accessToken}` } }
-  );
+  const result = await fetchEventPages({ fetch, accessToken, calendarId: "primary", timeMin, timeMax });
 
-  if (!res.ok) {
-    const text = await res.text();
-    console.error("[google-calendar] Error fetching events:", text);
-    throw new Error(`Google Calendar API error: ${res.status}`);
+  if (result.failure) {
+    console.error("[google-calendar] Error fetching events:", result.failure.body);
+    throw new Error(`Google Calendar API error: ${result.failure.status}`);
   }
-
-  const data = await res.json();
-  return data.items ?? [];
+  if (result.truncated) {
+    console.warn("[google-calendar] Page cap reached: later events in the range are not counted.");
+  }
+  return result.items;
 }
 
 /**

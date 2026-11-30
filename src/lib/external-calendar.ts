@@ -2,6 +2,7 @@
 // Unified external calendar helper (Google Calendar & Microsoft Outlook)
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { linkKey } from "@/lib/calendar-sync";
+import { listGoogleCalendarEvents } from "@/lib/google-event-pages";
 
 export interface ExternalAppointmentItem {
   id: string;
@@ -68,52 +69,16 @@ async function fetchGoogleCalendarAppointments(
   timeMin: string,
   timeMax: string
 ): Promise<ExternalAppointmentItem[]> {
-  let calendarIds: string[] = ["primary"];
-  let primaryCalEmail = "";
-
-  try {
-    const calListRes = await fetch(
-      "https://www.googleapis.com/calendar/v3/users/me/calendarList",
-      { headers: { Authorization: `Bearer ${accessToken}` } }
-    );
-    if (calListRes.ok) {
-      const calListData = await calListRes.json();
-      const calendarList: any[] = calListData.items ?? [];
-      if (calendarList.length > 0) {
-        calendarIds = calendarList.map((c: any) => c.id);
-        const primaryCal = calendarList.find((c: any) => c.primary === true);
-        primaryCalEmail = primaryCal?.id ?? "";
-      }
-    }
-  } catch {
-    // Fallback to primary
+  // Every page of every calendar (ticket #198): one page of 100 hid the end of a busy month.
+  const { items: allItems, primaryCalEmail, truncated } = await listGoogleCalendarEvents({
+    fetch,
+    accessToken,
+    timeMin,
+    timeMax,
+  });
+  if (truncated) {
+    console.warn(`[Google Calendar] Page cap reached for tenant ${tenantId}: later events are not shown.`);
   }
-
-  const allItems: any[] = [];
-  await Promise.all(
-    calendarIds.map(async (calId: string) => {
-      try {
-        const res = await fetch(
-          `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?` +
-          new URLSearchParams({
-            timeMin,
-            timeMax,
-            singleEvents: "true",
-            orderBy: "startTime",
-            maxResults: "100",
-          }).toString(),
-          { headers: { Authorization: `Bearer ${accessToken}` } }
-        );
-        if (res.ok) {
-          const d = await res.json();
-          (d.items ?? []).forEach((item: any) => { item._calendarId = calId; });
-          allItems.push(...(d.items ?? []));
-        }
-      } catch (e) {
-        console.warn(`[Google Calendar] Could not fetch events for ${calId}:`, e);
-      }
-    })
-  );
 
   const now = new Date();
 

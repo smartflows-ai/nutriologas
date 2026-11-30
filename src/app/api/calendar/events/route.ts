@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/permission-guard";
 import { can, omitClinicalNotes } from "@/lib/permissions";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { linkedEventKeys, linkKey } from "@/lib/calendar-sync";
+import { listGoogleCalendarEvents } from "@/lib/google-event-pages";
 
 export const dynamic = "force-dynamic";
 
@@ -148,42 +149,16 @@ export async function GET(req: NextRequest) {
 
 // ── Google Calendar Helper ──────────────────────────────────────────
 async function getGoogleEvents(accessToken: string, timeMin: string, timeMax: string): Promise<any[]> {
-  let calendarIds: string[] = ["primary"];
-  let primaryCalEmail = "";
-
-  try {
-    const calListRes = await fetch(
-      "https://www.googleapis.com/calendar/v3/users/me/calendarList",
-      { headers: { Authorization: `Bearer ${accessToken}` } }
-    );
-    if (calListRes.ok) {
-      const calListData = await calListRes.json();
-      const calendarList: any[] = calListData.items ?? [];
-      if (calendarList.length > 0) {
-        calendarIds = calendarList.map((c: any) => c.id);
-        const primaryCal = calendarList.find((c: any) => c.primary === true);
-        primaryCalEmail = primaryCal?.id ?? "";
-      }
-    }
-  } catch {
-    // calendarList not available — fallback to primary
+  // Every page of every calendar (ticket #198): one page of 100 hid the end of a busy month.
+  const { items: allItems, primaryCalEmail, truncated } = await listGoogleCalendarEvents({
+    fetch,
+    accessToken,
+    timeMin,
+    timeMax,
+  });
+  if (truncated) {
+    console.warn("[calendar/events] Page cap reached: later Google events are not shown.");
   }
-
-  const allItems: any[] = [];
-  await Promise.all(
-    calendarIds.map(async (calId: string) => {
-      const res = await fetch(
-        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?` +
-        new URLSearchParams({ timeMin, timeMax, singleEvents: "true", orderBy: "startTime", maxResults: "100" }).toString(),
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-      if (res.ok) {
-        const d = await res.json();
-        (d.items ?? []).forEach((item: any) => { item._calendarId = calId; });
-        allItems.push(...(d.items ?? []));
-      }
-    })
-  );
 
   const now = new Date();
 
