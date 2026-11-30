@@ -7,6 +7,7 @@ import { apiError, type ApiErrorCode } from "@/lib/api-errors";
 import { passwordIssues, PASSWORD_API_ERROR } from "@/lib/password-rules";
 import { z } from "zod";
 import { locationSchema } from "@/lib/location";
+import { isReservedEmail } from "@/lib/patient-intake";
 import { uploadLogoForTenant } from "@/lib/cloudinary";
 import { lookupTimeZone, realTimeZoneLookupDeps } from "@/lib/time-zone-lookup";
 import { suggestTimeZoneForPhone } from "@/lib/time-zones";
@@ -56,6 +57,9 @@ export async function POST(req: Request) {
     // ── Validation ────────────────────────────────────────────────
     if (!email || !password || !name || !slug)
       return apiError("register_fields_required", 400);
+    if (!z.string().email().safeParse(String(email).trim()).success) return apiError("email_invalid", 400);
+    // The internal placeholder addresses cannot be registered.
+    if (isReservedEmail(email)) return apiError("email_invalid", 400);
 
     const cleanSlug = slug.toLowerCase().trim();
     const slugError = slugValid(cleanSlug);

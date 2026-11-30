@@ -240,3 +240,18 @@ export function guestEmailFor(patientKey: string): string {
 export function isSyntheticEmail(email: string | null | undefined): boolean {
   return !!email && SYNTHETIC_EMAIL.test(email);
 }
+
+/** Domains of the internal placeholder addresses. Only the app makes accounts with them, and never with a password. */
+const RESERVED_EMAIL_DOMAINS = [GUEST_EMAIL_DOMAIN, "booking.local"] as const;
+
+/**
+ * True when an address belongs to the app's internal placeholder domains (or a subdomain of them), compared without
+ * case and without spaces around. Such an address cannot be registered or given to a new account with a password.
+ */
+export function isReservedEmail(email: unknown): boolean {
+  if (typeof email !== "string") return false;
+  const at = email.lastIndexOf("@");
+  if (at < 0) return false;
+  const domain = email.slice(at + 1).trim().toLowerCase().replace(/\.+$/, "");
+  return RESERVED_EMAIL_DOMAINS.some((reserved) => domain === reserved || domain.endsWith(`.${reserved}`));
+}
