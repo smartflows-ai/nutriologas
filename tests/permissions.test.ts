@@ -32,6 +32,8 @@ const STAFF_ALLOWED: readonly Permission[] = [
   "whatsapp.confirmations",
   "whatsapp.settings",
   "history.view",
+  // Ticket #201: the owner and the assistants bring visits in from the business's calendar.
+  "appointments.import",
 ];
 // Ticket #103: booking outside business hours or on top of another visit stays owner only.
 const STAFF_DENIED: readonly Permission[] = ["appointments.notes", "appointments.overbook", "whatsapp.chats.delete", "users.manage"];
@@ -392,4 +394,11 @@ test("only the owner manages the team: STAFF may not create, reset or deactivate
   assert.equal(can("CUSTOMER", "users.manage"), false);
   assert.equal(canAccessAdminPath("STAFF", "/admin/equipo"), false);
   assert.equal(canAccessAdminPath("ADMIN", "/admin/equipo"), true);
+});
+
+test("#201: owner and staff may import from the calendar; a customer or no role may not", () => {
+  assert.equal(can("ADMIN", "appointments.import"), true);
+  assert.equal(can("STAFF", "appointments.import"), true);
+  assert.equal(can("CUSTOMER", "appointments.import"), false);
+  assert.equal(can(undefined, "appointments.import"), false);
 });
