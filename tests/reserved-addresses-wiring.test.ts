@@ -36,7 +36,9 @@ const PASSWORD_WRITERS: Record<string, string> = {
 
 test("the files that write a password to an account are exactly the known ones", () => {
   const writers = sourceFiles(SRC).filter((file) => {
-    const text = read(file);
+    // Reading the field in a query ("passwordHash: true" in a select) is not writing it: the import reads it only to
+    // refuse a real account before linking a visit.
+    const text = read(file).replace(/passwordHash:\s*true\b/g, "");
     return /passwordHash/.test(text) && /\b(user|tx\.user)\.(create|update|updateMany|upsert)\(|tx\.user\.create\(args\)/.test(text);
   });
   assert.deepEqual(writers.sort(), Object.keys(PASSWORD_WRITERS).sort());

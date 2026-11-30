@@ -1,32 +1,23 @@
 // tests/import-access.test.ts
-// Ticket #201: the import screen and its routes exist only for a business that is on the server switch, books
-// appointments and has its Google calendar connected. Off by default for everyone.
+// Ticket #201: the import screen and its routes exist for every business that books appointments and has its Google
+// calendar connected. No server switch (owner, 30-nov: no redeploy just to turn it on).
 // Run with: npx tsx --test tests/import-access.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { IMPORT_SWITCH_ENV, importAvailable } from "../src/lib/import-access";
+import * as access from "../src/lib/import-access";
+import { importAvailable } from "../src/lib/import-access";
 
-const on = { tenantId: "t1", switchList: "t9, t1", isBookingEnabled: true, hasGoogleCalendar: true };
+const on = { isBookingEnabled: true, hasGoogleCalendar: true };
 
-test("the switch is read from its own environment variable", () => {
-  assert.equal(IMPORT_SWITCH_ENV, "IMPORT_ENABLED_TENANTS");
-});
-
-test("on: listed, books appointments and has the calendar connected", () => {
+test("on for any business that books appointments and has its calendar connected; no list to be on", () => {
   assert.equal(importAvailable(on), true);
+  assert.equal("IMPORT_SWITCH_ENV" in access, false);
 });
 
-test("off when any of the three is missing; off for everyone when the list is empty or missing", () => {
-  assert.equal(importAvailable({ ...on, switchList: "t9" }), false);
-  assert.equal(importAvailable({ ...on, switchList: "" }), false);
-  assert.equal(importAvailable({ ...on, switchList: undefined }), false);
+test("off when it does not book appointments or has no calendar connected", () => {
   assert.equal(importAvailable({ ...on, isBookingEnabled: false }), false);
   assert.equal(importAvailable({ ...on, hasGoogleCalendar: false }), false);
-});
-
-test("a business id is matched whole, never as part of another id", () => {
-  assert.equal(importAvailable({ ...on, tenantId: "t", switchList: "t1" }), false);
-  assert.equal(importAvailable({ ...on, tenantId: "", switchList: "," }), false);
+  assert.equal(importAvailable({ isBookingEnabled: false, hasGoogleCalendar: false }), false);
 });
 
 test("an imported visit hangs only from a placeholder account: a customer with no password", async () => {
