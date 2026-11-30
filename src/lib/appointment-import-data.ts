@@ -7,7 +7,7 @@ import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { addClinicDays, clinicDateKeyOf, clinicDateTime } from "@/lib/clinic-time";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { fetchEventPages, type CalendarFetch } from "@/lib/google-event-pages";
-import { importAvailable, IMPORT_SWITCH_ENV, isPlaceholderAccount } from "@/lib/import-access";
+import { importAvailable, isPlaceholderAccount } from "@/lib/import-access";
 import { overlapsShownEvent, type AppBusy } from "@/lib/import-view";
 import { guestEmailFor } from "@/lib/patient-intake";
 import { getKnownPatient } from "@/lib/patients";
@@ -36,8 +36,6 @@ export async function loadImportTenant(tenantId: string): Promise<ImportTenant |
   ]);
   if (!tenant) return null;
   const on = importAvailable({
-    tenantId,
-    switchList: process.env[IMPORT_SWITCH_ENV],
     isBookingEnabled: tenant.isBookingEnabled,
     hasGoogleCalendar: google === "GOOGLE",
   });

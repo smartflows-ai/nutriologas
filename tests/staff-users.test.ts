@@ -409,3 +409,12 @@ test("editing the phone of a user that is not staff of this business answers use
   assert.deepEqual(await setStaffWhatsapp(store.deps, ACTOR, "c1", PHONE, "52"), { ok: false, reason: "user_not_found" });
   assert.deepEqual(await setStaffWhatsapp(store.deps, ACTOR, "nope", PHONE, "52"), { ok: false, reason: "user_not_found" });
 });
+
+test("an internal placeholder address is refused as not valid, and nothing is created", async () => {
+  const store = makeStore("PRO", [owner()]);
+  for (const email of ["525550001234@wa.guest.local", " X@WA.GUEST.LOCAL "]) {
+    const result = await createStaffUser(store.deps, ACTOR, { email, name: "Ana", whatsappNumber: PHONE, dialCode: "52" });
+    assert.deepEqual(result, { ok: false, reason: "email_invalid" }, email);
+  }
+  assert.equal(store.rows().length, 1);
+});

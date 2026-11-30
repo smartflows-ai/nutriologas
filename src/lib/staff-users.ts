@@ -4,6 +4,7 @@
 // without them (tests/staff-users.test.ts). The real ones are in src/lib/staff-users-data.ts.
 // tenantId always comes from the caller's session, never from the request.
 import type { CapabilityPlan } from "./capabilities";
+import { isReservedEmail } from "./patient-intake";
 import { STAFF_ROLE } from "./permissions";
 import { requireStaffWhatsapp } from "./staff-whatsapp";
 import { USER_LIMIT_BY_PLAN, type UserSeats } from "./user-limits";
@@ -75,6 +76,7 @@ export interface StaffDeps {
 }
 
 export type StaffFailure =
+  | "email_invalid"
   | "email_already_registered"
   | "user_limit_reached"
   | "user_not_found"
@@ -91,7 +93,7 @@ type Failed<R extends StaffFailure> = { readonly ok: false; readonly reason: R }
 export type CreateStaffResult =
   // tempPassword is returned once, to show to the owner. It is never stored in clear.
   | { readonly ok: true; readonly user: StaffUser; readonly tempPassword: string }
-  | Failed<"email_already_registered" | "user_limit_reached" | PhoneFailure>;
+  | Failed<"email_invalid" | "email_already_registered" | "user_limit_reached" | PhoneFailure>;
 
 export type ResetStaffResult = { readonly ok: true; readonly tempPassword: string } | Failed<"user_not_found">;
 
@@ -138,7 +140,9 @@ async function findStaffTarget(deps: StaffDeps, actor: StaffActor, userId: strin
 export async function createStaffUser(deps: StaffDeps, actor: StaffActor, input: NewStaffInput): Promise<CreateStaffResult> {
   // Same form sign-in uses to look the user up; otherwise "Ana@x.com" could never sign in.
   const email = input.email.trim().toLowerCase();
-  // The phone is judged first: it needs no database read and a request without one never creates anything.
+  // The internal placeholder addresses cannot be registered.
+  if (isReservedEmail(email)) return { ok: false, reason: "email_invalid" };
+  // Then the phone: it needs no database read and a request without one never creates anything.
   const phone = await checkedNumber(deps, actor.tenantId, input.whatsappNumber, input.dialCode);
   if (!phone.ok) return phone;
   const existing = await deps.findUserByEmail(actor.tenantId, email);

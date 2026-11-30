@@ -13,6 +13,7 @@ export const NO_STORE = { headers: { "Cache-Control": "no-store" } } as const;
 const TEAM_WRITES_MAX = 20;
 
 const STATUS_BY_FAILURE: Record<StaffFailure, number> = {
+  email_invalid: 400,
   email_already_registered: 409,
   user_limit_reached: 409,
   user_not_found: 404,
