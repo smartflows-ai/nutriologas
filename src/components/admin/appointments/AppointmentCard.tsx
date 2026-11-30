@@ -3,7 +3,7 @@
 // One visit in the /admin/citas list (moved out of the page, ticket #103). Native visits get the status buttons,
 // Editar and Eliminar; calendar events only open in their calendar; a deleted visit shows who deleted or restored
 // it and one action, Recuperar.
-import { AlertTriangle, Check, CheckCircle2, ExternalLink, Mail, MapPin, MessageSquare, Pencil, Phone, RotateCcw, Trash2, User, Video, ShieldAlert, Loader2 } from "lucide-react";
+import { AlertTriangle, CalendarCheck, Check, CheckCircle2, ExternalLink, Mail, MapPin, MessageSquare, Pencil, Phone, RotateCcw, Trash2, User, Video, ShieldAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { fill } from "@/lib/utils";
 import { priceViewFor } from "@/lib/price-display";
@@ -120,6 +120,17 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
           {appt.source === "microsoft" && (
             <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-50 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
               Outlook
+            </span>
+          )}
+
+          {/* Brought in from the business's calendar (#189): changes here stay in the app */}
+          {appt.source === "native" && appt.bookingChannel === "IMPORT" && (
+            <span
+              title={t.agenda.importedBadgeHint}
+              className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-gray-800"
+            >
+              <CalendarCheck size={12} strokeWidth={2} aria-hidden="true" />
+              {t.agenda.importedBadge}
             </span>
           )}
 

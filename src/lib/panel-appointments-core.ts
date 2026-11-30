@@ -14,6 +14,7 @@ import {
   type CalendarFields,
 } from "@/lib/appointment-admin-rules";
 import { buildCalendarText } from "@/lib/appointment-calendar-text";
+import { calendarStateOf, isImported, type CalendarState } from "@/lib/calendar-import-rule";
 import { isBookable } from "@/lib/bookable";
 import { parseBusinessHours, slotWithinHours, type BusinessHours } from "@/lib/business-hours";
 import { clinicDateKeyOf, clinicTimeOf, DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/clinic-time";
@@ -70,6 +71,8 @@ export interface VisitRow {
   readonly petId: string | null;
   readonly externalProvider: AppProvider | null;
   readonly externalEventId: string | null;
+  /** WHATSAPP, WEB, PANEL or IMPORT; an imported visit is never written to the calendar (#189). */
+  readonly bookingChannel: string | null;
   readonly internalNotes?: string | null;
 }
 
@@ -182,7 +185,13 @@ function attendeeOf(email: string | null): string {
 }
 
 function visitBody(role: string, visit: VisitRow, calendarSynced: boolean): Record<string, unknown> {
-  return { ...omitClinicalNotes(role, omitReminderError(visit as VisitRow & { reminderLastError?: unknown })), calendarSynced };
+  // "imported": the change stays in the app; the business's own event is not touched (#189).
+  const calendarState: CalendarState = isImported(visit) ? "imported" : calendarSynced ? "synced" : "not_synced";
+  return {
+    ...omitClinicalNotes(role, omitReminderError(visit as VisitRow & { reminderLastError?: unknown })),
+    calendarSynced,
+    calendarState,
+  };
 }
 
 /** A taken or out-of-hours time always comes back with the nearest free times (D10). */
@@ -197,7 +206,8 @@ async function slotRefused(
 
 /** A connected calendar that holds no event for an active visit means the calendar step failed. */
 async function calendarSyncedFor(deps: PanelDeps, tenantId: string, visit: VisitRow): Promise<boolean> {
-  return Boolean(visit.externalEventId) || !(await deps.hasCalendar(tenantId));
+  if (isImported(visit)) return true;
+  return calendarStateOf(visit, await deps.hasCalendar(tenantId)) === "synced";
 }
 
 function textFor(visit: VisitRow, serviceName: string, petName: string | null) {
@@ -312,7 +322,8 @@ async function syncEditedEvent(
   extra: { productName: string; petName: string | null }
 ): Promise<{ visit: VisitRow; synced: boolean }> {
   const effect = calendarEffectOf(calendarFieldsOf(before), calendarFieldsOf(after));
-  if (effect === "none") return { visit: after, synced: true };
+  // An imported visit changes in the app only; its event in the business's calendar stays as it was (#189).
+  if (effect === "none" || isImported(after)) return { visit: after, synced: true };
   const text = textFor(after, extra.productName, extra.petName);
   const range = { start: after.appointmentDate, end: endOf(after.appointmentDate, after.durationMinutes) };
   if (effect === "update") return { visit: after, synced: await deps.updateEvent(tenant.id, after, range, text) };
@@ -447,8 +458,10 @@ export async function reopenCore(
     return { ok: false, result };
   }
 
-  // The inactive visit lost its calendar event: put it back.
   const visit = reopened.appointment;
+  // An imported visit never lost its event (the business's own): nothing to put back (#189).
+  if (isImported(visit)) return { ok: true, appointment: visit, calendarSynced: true };
+  // The inactive visit lost its calendar event: put it back.
   const replaced = await deps.replaceEvent(tenantId, visit, {
     ...textFor(visit, product.name, petName),
     start: visit.appointmentDate,

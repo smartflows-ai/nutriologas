@@ -45,6 +45,8 @@ export interface VisitForAction {
   appointmentDate: Date;
   externalProvider: AppProvider | null;
   externalEventId: string | null;
+  /** Where the visit came from: an imported visit keeps the business's calendar event (#189). */
+  bookingChannel?: string | null;
   productName: string;
   tenantName: string;
   ownerName?: string | null;
@@ -75,12 +77,13 @@ function visitValues(visit: VisitForAction) {
 
 /** Cancels the visit for lack of confirmation, frees the slot and tells the customer. */
 export async function releaseVisit(
-  visit: VisitForAction,
+  // The channel is required here: a release cancels the visit, and an imported visit's event is never deleted.
+  visit: VisitForAction & { readonly bookingChannel: string | null },
   now: Date = new Date(),
 ): Promise<{ customerNotified: boolean }> {
   await cancelAppointment(
     visit.tenantId,
-    { id: visit.id, externalProvider: visit.externalProvider, externalEventId: visit.externalEventId },
+    { id: visit.id, externalProvider: visit.externalProvider, externalEventId: visit.externalEventId, bookingChannel: visit.bookingChannel },
     "CANCELLED",
   );
   await prisma.appointment.update({ where: { id: visit.id }, data: { autoReleasedAt: now } });

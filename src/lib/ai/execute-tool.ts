@@ -1,6 +1,7 @@
 // src/lib/ai/execute-tool.ts
 import { priceFieldsFor } from "@/lib/price-text";
 import { prisma } from "@/lib/db";
+import { newCustomersWhere } from "@/lib/calendar-import-rule";
 import { getPeriodDates } from "@/lib/utils";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { addClinicDays, clinicDateKeyOf, clinicDateTime, clinicTimeOf, isRealClinicTime } from "@/lib/clinic-time";
@@ -104,7 +105,8 @@ export async function executeTool(
       case "get_customer_stats": {
         const { startDate, endDate } = getPeriodDates(input.period);
         const totalCustomers = await prisma.user.count({ where: { tenantId, role: "CUSTOMER" } });
-        const newCustomers = await prisma.user.count({ where: { tenantId, role: "CUSTOMER", createdAt: { gte: startDate, lte: endDate } } });
+        // Imported patients (#189) were already the business's: they are not new customers.
+        const newCustomers = await prisma.user.count({ where: newCustomersWhere(tenantId, { gte: startDate, lte: endDate }) });
         const returningCustomers = await prisma.order.groupBy({
           by: ["userId"],
           where: { tenantId, status: "PAID", createdAt: { gte: startDate, lte: endDate } },

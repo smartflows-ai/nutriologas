@@ -9,8 +9,10 @@ import type { Modality } from "@/lib/patient-intake";
 import type { ConsentSource } from "@/lib/wa-consent";
 import { findOrCreatePet } from "@/lib/pets";
 import { rescheduleResetState } from "@/lib/reminder-state";
+import { isImported, linkClearOnDelete } from "@/lib/calendar-import-rule";
 import {
   CalendarLink,
+  type SyncTarget,
   dateKeyInClinicZone,
   getExternalBusyPeriods,
   getNativeBusyPeriods,
@@ -65,13 +67,17 @@ export interface CreateAppointmentInput {
   /** Strict consent for proactive WhatsApp about this visit (feat/whatsapp-ban-prevention, src/lib/wa-consent.ts). */
   whatsappConsentAt?: Date | null;
   whatsappConsentSource?: ConsentSource | null;
-  /** How the visit was booked: WHATSAPP | WEB | PANEL. */
-  bookingChannel?: "WHATSAPP" | "WEB" | "PANEL" | null;
+  /** How the visit was booked: WHATSAPP | WEB | PANEL | IMPORT (copied from the business's calendar, #189). */
+  bookingChannel?: "WHATSAPP" | "WEB" | "PANEL" | "IMPORT" | null;
+  /** IMPORT only: the existing calendar event the visit copies. It is linked as is; no event is created. */
+  linkedEvent?: CalendarLink | null;
+  /** IMPORT only: a reminder moment already past at import is marked sent, so nothing goes out (importReminderSentAt). */
+  reminderSentAt?: Date | null;
 }
 
 export type CreateAppointmentResult =
   | { ok: true; appointment: Awaited<ReturnType<typeof linkCreated>>; meetLink: string | null }
-  | { ok: false; reason: "slot_unavailable" };
+  | { ok: false; reason: "slot_unavailable" | "already_imported" };
 
 // Shared with appointments-panel-service.ts (ticket #103).
 export function endOf(start: Date, durationMinutes: number): Date {
@@ -112,6 +118,12 @@ export async function linkCreated(id: string, link: CalendarLink, meetUrl: strin
 }
 
 export async function createAppointment(input: CreateAppointmentInput): Promise<CreateAppointmentResult> {
+  // Only what already is in the business's calendar is imported (owner, 29-nov): an import always names its event.
+  const imported = isImported(input);
+  const link = imported ? input.linkedEvent : null;
+  if (imported && (!link?.externalProvider || !link.externalEventId)) {
+    throw new Error("An imported visit needs the calendar event it copies");
+  }
   const end = endOf(input.appointmentDate, input.durationMinutes);
   const zone = await getTenantTimeZone(input.tenantId);
   const date = dateKeyInClinicZone(input.appointmentDate, zone);
@@ -120,9 +132,19 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
   const external = checkConflicts ? await getExternalBusyPeriods(input.tenantId, date, zone) : [];
 
   const created = await lockDay(input.tenantId, date, async (tx) => {
+    // Two imports of one event fall on the same day and queue on this lock: the second finds the first (#201).
+    if (link?.externalProvider && link.externalEventId) {
+      // soft-delete: includes deleted (an event already linked by any visit, even a deleted one, is never imported again)
+      const taken = await tx.appointment.findFirst({
+        where: { tenantId: input.tenantId, externalProvider: link.externalProvider, externalEventId: link.externalEventId },
+        select: { id: true },
+      });
+      if (taken) return "already_imported" as const;
+    }
     if (checkConflicts) {
       const native = await getNativeBusyPeriods(tx, input.tenantId, date, zone);
-      if (!isSlotFree([...native, ...external], input.appointmentDate, end)) return null;
+      // The event an imported visit copies is the same visit, never a clash with itself.
+      if (!isSlotFree([...native, ...external], input.appointmentDate, end, { externalEventId: link?.externalEventId })) return null;
     }
 
     const patientKey = patientKeyOf(input.customerPhone);
@@ -155,13 +177,20 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
         whatsappConsentAt: input.whatsappConsentAt ?? null,
         whatsappConsentSource: input.whatsappConsentSource ?? null,
         bookingChannel: input.bookingChannel ?? null,
+        reminderSentAt: input.reminderSentAt ?? null,
+        // An imported visit is stored already linked to its event (so the agenda shows it once).
+        ...(link ? { externalProvider: link.externalProvider, externalEventId: link.externalEventId } : {}),
       },
       include: appointmentInclude,
     });
   });
+  if (created === "already_imported") return { ok: false, reason: "already_imported" };
   if (!created) return { ok: false, reason: "slot_unavailable" };
+  // The business's event is never created, moved or rewritten for an imported visit (#189).
+  if (imported) return { ok: true, appointment: created, meetLink: null };
 
   const synced = await syncCalendarCreate(input.tenantId, {
+    bookingChannel: input.bookingChannel ?? null,
     summary: input.calendar.summary,
     description: input.calendar.description,
     start: input.appointmentDate,
@@ -180,7 +209,7 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
 
 export interface RescheduleInput {
   tenantId: string;
-  appointment: { id: string; durationMinutes: number } & CalendarLink;
+  appointment: { id: string; durationMinutes: number } & SyncTarget;
   newStart: Date;
   /** Bot reschedules always check conflicts; admin edits may deliberately overbook. */
   checkConflicts: boolean;
@@ -224,7 +253,7 @@ export async function rescheduleAppointment(input: RescheduleInput) {
  */
 export async function cancelAppointment(
   tenantId: string,
-  appointment: { id: string } & CalendarLink,
+  appointment: { id: string } & SyncTarget,
   status: "CANCELLED" | "NO_SHOW"
 ) {
   const updated = await prisma.appointment.update({
@@ -242,7 +271,9 @@ export async function cancelAppointment(
  * Deletes the calendar event that mirrors a cancelled visit and unlinks it. A visit without an event does nothing.
  * Exported so the panel can run it at the same time as the patient's cancellation notice (QA 2026-11-20).
  */
-export async function removeMirrorEvent(tenantId: string, appointment: { id: string } & CalendarLink): Promise<void> {
+export async function removeMirrorEvent(tenantId: string, appointment: { id: string } & SyncTarget): Promise<void> {
+  // An imported visit keeps its link and the business keeps its event (#189).
+  if (isImported(appointment)) return;
   if (!appointment.externalEventId) return;
   const removed = await syncCalendarDelete(tenantId, appointment);
   if (removed) {
@@ -269,7 +300,7 @@ export type SoftDeleteResult = { ok: true } | { ok: false; reason: "calendar_syn
  */
 export async function softDeleteAppointment(
   tenantId: string,
-  appointment: { id: string; appointmentDate: Date } & CalendarLink,
+  appointment: { id: string; appointmentDate: Date } & SyncTarget,
   actor: TrailActor
 ): Promise<SoftDeleteResult> {
   const removed = await syncCalendarDelete(tenantId, appointment);
@@ -282,7 +313,8 @@ export async function softDeleteAppointment(
     // Only a visit that is not deleted yet: two clicks at once write one trail row.
     const result = await tx.appointment.updateMany({
       where: { id: appointment.id, tenantId, deletedAt: null },
-      data: { deletedAt: at, deletedById: actor.userId, externalProvider: null, externalEventId: null },
+      // An imported visit keeps its link, so a re-import says "already there" and the event stays hidden (#189).
+      data: { deletedAt: at, deletedById: actor.userId, ...linkClearOnDelete(appointment) },
     });
     if (result.count === 0) return false;
     await tx.appointmentTrail.create({
@@ -369,6 +401,8 @@ export async function restoreAppointment(input: RestoreInput): Promise<RestoreRe
       customerAge: true,
       modality: true,
       notes: true,
+      bookingChannel: true,
+      externalEventId: true,
       product: { select: { name: true } },
       pet: { select: { name: true } },
     },
@@ -394,14 +428,20 @@ export async function restoreAppointment(input: RestoreInput): Promise<RestoreRe
 
   const restored = await lockDay(input.tenantId, date, async (tx) => {
     const native = await getNativeBusyPeriods(tx, input.tenantId, date, zone);
-    if (!isSlotFree([...native, ...external], start, end)) return "slot_unavailable" as const;
+    // An imported visit keeps its link: its own event is the same visit, never a clash (#189).
+    if (!isSlotFree([...native, ...external], start, end, { externalEventId: visit.externalEventId })) {
+      return "slot_unavailable" as const;
+    }
     const done = await unhide(tx, input, { appointmentDate: start, ...rescheduleResetState() });
     return done ? ("restored" as const) : ("not_found" as const);
   });
   if (restored !== "restored") return { ok: false, reason: restored };
+  // The business's event of an imported visit was never removed: no new event (#189).
+  if (isImported(visit)) return { ok: true, appointment: await reloadVisit(input.appointmentId) };
 
   const calendar = input.calendarFor({ ...visit, appointmentDate: start });
   const synced = await syncCalendarCreate(input.tenantId, {
+    bookingChannel: visit.bookingChannel,
     summary: calendar.summary,
     description: calendar.description,
     start,

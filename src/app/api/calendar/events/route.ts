@@ -6,6 +6,9 @@ import { requirePermission } from "@/lib/permission-guard";
 import { can, omitClinicalNotes } from "@/lib/permissions";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { linkedEventKeys, linkKey } from "@/lib/calendar-sync";
+import { listGoogleCalendarEvents } from "@/lib/google-event-pages";
+import { hiddenImportEvents, linkedImportEvents } from "@/lib/calendar-import-rule";
+import { importLinksFor } from "@/lib/calendar-import-data";
 
 export const dynamic = "force-dynamic";
 
@@ -115,10 +118,22 @@ export async function GET(req: NextRequest) {
       const accessToken = await getAppToken(tenantId, provider);
       if (accessToken) {
         if (provider === "GOOGLE") {
-          // Events that mirror a native booking are already shown as native events.
-          externalEvents = (await getGoogleEvents(accessToken, timeMin, timeMax)).filter(
-            (e) => !linked.has(linkKey("GOOGLE", e.id))
-          );
+          // Events that mirror a native booking are already shown as native events. An imported visit's event is
+          // hidden only while it is the visit's exact double; otherwise it shows and holds its hour (#189).
+          const google = await getGoogleEvents(accessToken, timeMin, timeMax);
+          const raw = google.map((e) => e._event);
+          const links = await importLinksFor(tenantId, "GOOGLE", google.map((e) => e.id)).catch((err: unknown) => {
+            console.warn("[calendar/events] Could not read imported links; showing every event:", err);
+            return [];
+          });
+          const hidden = hiddenImportEvents("GOOGLE", raw, links);
+          const linkedShown = linkedImportEvents("GOOGLE", raw, links);
+          externalEvents = google
+            .filter((e) => {
+              const key = linkKey("GOOGLE", e.id);
+              return !hidden.has(key) && (linkedShown.has(key) || !linked.has(key));
+            })
+            .map(({ _event, ...e }) => e);
         } else {
           externalEvents = (await getMicrosoftEvents(accessToken, timeMin, timeMax)).filter(
             (e) => !linked.has(linkKey("MICROSOFT", e.id))
@@ -148,42 +163,16 @@ export async function GET(req: NextRequest) {
 
 // ── Google Calendar Helper ──────────────────────────────────────────
 async function getGoogleEvents(accessToken: string, timeMin: string, timeMax: string): Promise<any[]> {
-  let calendarIds: string[] = ["primary"];
-  let primaryCalEmail = "";
-
-  try {
-    const calListRes = await fetch(
-      "https://www.googleapis.com/calendar/v3/users/me/calendarList",
-      { headers: { Authorization: `Bearer ${accessToken}` } }
-    );
-    if (calListRes.ok) {
-      const calListData = await calListRes.json();
-      const calendarList: any[] = calListData.items ?? [];
-      if (calendarList.length > 0) {
-        calendarIds = calendarList.map((c: any) => c.id);
-        const primaryCal = calendarList.find((c: any) => c.primary === true);
-        primaryCalEmail = primaryCal?.id ?? "";
-      }
-    }
-  } catch {
-    // calendarList not available — fallback to primary
+  // Every page of every calendar (ticket #198): one page of 100 hid the end of a busy month.
+  const { items: allItems, primaryCalEmail, truncated } = await listGoogleCalendarEvents({
+    fetch,
+    accessToken,
+    timeMin,
+    timeMax,
+  });
+  if (truncated) {
+    console.warn("[calendar/events] Page cap reached: later Google events are not shown.");
   }
-
-  const allItems: any[] = [];
-  await Promise.all(
-    calendarIds.map(async (calId: string) => {
-      const res = await fetch(
-        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?` +
-        new URLSearchParams({ timeMin, timeMax, singleEvents: "true", orderBy: "startTime", maxResults: "100" }).toString(),
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-      if (res.ok) {
-        const d = await res.json();
-        (d.items ?? []).forEach((item: any) => { item._calendarId = calId; });
-        allItems.push(...(d.items ?? []));
-      }
-    })
-  );
 
   const now = new Date();
 
@@ -205,6 +194,8 @@ async function getGoogleEvents(accessToken: string, timeMin: string, timeMax: st
 
     return {
       id: item.id,
+      // The raw fields the import rule reads (#189); removed before the response.
+      _event: { id: item.id, status: item.status, updated: item.updated, start: item.start, end: item.end },
       title: `[Google] ${item.summary ?? "(sin título)"}`,
       start: startStr,
       end: isAllDay ? item.end?.date : item.end?.dateTime,
