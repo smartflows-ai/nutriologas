@@ -77,7 +77,7 @@ export interface CreateAppointmentInput {
 
 export type CreateAppointmentResult =
   | { ok: true; appointment: Awaited<ReturnType<typeof linkCreated>>; meetLink: string | null }
-  | { ok: false; reason: "slot_unavailable" };
+  | { ok: false; reason: "slot_unavailable" | "already_imported" };
 
 // Shared with appointments-panel-service.ts (ticket #103).
 export function endOf(start: Date, durationMinutes: number): Date {
@@ -132,6 +132,15 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
   const external = checkConflicts ? await getExternalBusyPeriods(input.tenantId, date, zone) : [];
 
   const created = await lockDay(input.tenantId, date, async (tx) => {
+    // Two imports of one event fall on the same day and queue on this lock: the second finds the first (#201).
+    if (link?.externalProvider && link.externalEventId) {
+      // soft-delete: includes deleted (an event already linked by any visit, even a deleted one, is never imported again)
+      const taken = await tx.appointment.findFirst({
+        where: { tenantId: input.tenantId, externalProvider: link.externalProvider, externalEventId: link.externalEventId },
+        select: { id: true },
+      });
+      if (taken) return "already_imported" as const;
+    }
     if (checkConflicts) {
       const native = await getNativeBusyPeriods(tx, input.tenantId, date, zone);
       // The event an imported visit copies is the same visit, never a clash with itself.
@@ -175,6 +184,7 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
       include: appointmentInclude,
     });
   });
+  if (created === "already_imported") return { ok: false, reason: "already_imported" };
   if (!created) return { ok: false, reason: "slot_unavailable" };
   // The business's event is never created, moved or rewritten for an imported visit (#189).
   if (imported) return { ok: true, appointment: created, meetLink: null };

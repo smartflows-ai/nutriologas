@@ -127,3 +127,12 @@ test("new customers: the dashboard and Newy AI leave imported-only people out; t
 test("consent: the business-declared source exists", () => {
   assert.match(read("src/lib/wa-consent.ts"), /\| "BUSINESS_IMPORT"/);
 });
+
+test("create: inside the day lock, an event some visit already links is refused (two imports at once make one visit)", () => {
+  const body = fnBody(SERVICE, "createAppointment");
+  const lock = body.search(/lockDay\(/);
+  const guard = body.search(/soft-delete: includes deleted \(an event already linked/);
+  const insert = body.search(/tx\.appointment\.create\(/);
+  assert.ok(lock > 0 && guard > lock && guard < insert, "the linked-event check must run inside the lock, before the insert");
+  assert.match(SERVICE, /\| \{ ok: false; reason: "slot_unavailable" \| "already_imported" \}/);
+});

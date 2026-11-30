@@ -25,6 +25,8 @@ export const PERMISSIONS = [
   "history.view",
   // Create, reset and deactivate staff users (ticket #22). Never granted to STAFF.
   "users.manage",
+  // Bring visits in from the business's connected calendar (ticket #201). Owner and staff.
+  "appointments.import",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -41,6 +43,7 @@ const STAFF_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   "whatsapp.confirmations",
   "whatsapp.settings",
   "history.view",
+  "appointments.import",
 ]);
 
 // The CRM sections STAFF may open, in the order used to pick STAFF's home page.

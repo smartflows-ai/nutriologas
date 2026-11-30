@@ -3,7 +3,7 @@
 // Centralized Agenda & Scheduling Hub: one unified view with all appointments
 // (native CRM bookings, WhatsApp reservations, and Google / Outlook Calendar events combined)
 import { useState, useEffect, useRef, Suspense, useMemo } from "react";
-import { Calendar as CalendarIcon, Clock, Search, RefreshCw, CheckCircle2, Plus } from "lucide-react";
+import { Calendar as CalendarIcon, CalendarArrowDown, Clock, Search, RefreshCw, CheckCircle2, Plus } from "lucide-react";
 import { localeFor, fill } from "@/lib/utils";
 import { useTranslation } from "@/i18n";
 import { useCalendarAccount } from "@/hooks/useCalendarAccount";
@@ -190,6 +190,8 @@ function CitasContent() {
   const canEdit = useCan("appointments.reschedule");
   const canDelete = useCan("appointments.delete");
   const canOverbook = useCan("appointments.overbook");
+  const canImport = useCan("appointments.import");
+  const [importAvailable, setImportAvailable] = useState(false);
   const { isBookingEnabled } = useTenantMeta();
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null);
   const [deleting, setDeleting] = useState<AppointmentItem | null>(null);
@@ -205,6 +207,15 @@ function CitasContent() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [restoring]);
+
+  // Ticket #201: "Import from your calendar" shows only where the import is on for this business.
+  useEffect(() => {
+    if (!canImport) return;
+    fetch("/api/admin/import/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { available: false }))
+      .then((d) => setImportAvailable(d?.available === true))
+      .catch(() => setImportAvailable(false));
+  }, [canImport]);
 
   // Check if an external calendar is connected
   useEffect(() => {
@@ -441,6 +452,12 @@ function CitasContent() {
           >
             <RefreshCw size={16} aria-hidden="true" />
           </button>
+          {canImport && importAvailable && (
+            <Link href="/admin/citas/importar" className="btn-secondary inline-flex items-center gap-2 min-h-11 sm:min-h-0 shrink-0">
+              <CalendarArrowDown size={16} aria-hidden="true" />
+              {t.agenda.importFromCalendar}
+            </Link>
+          )}
           {canBook && isBookingEnabled && (
             <button
               onClick={() => setFormTarget({ mode: "create" })}
