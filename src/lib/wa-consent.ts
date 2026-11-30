@@ -12,7 +12,8 @@ export type ConsentSource =
   | "WHATSAPP_BOOKING" // the patient wrote and booked with the bot
   | "WEB_CHECKBOX" // ticked the box on /agendar
   | "PANEL_STAFF" // staff recorded the patient's agreement when booking
-  | "WHATSAPP_INBOUND"; // the patient wrote first (e.g. "Confirmar por WhatsApp")
+  | "WHATSAPP_INBOUND" // the patient wrote first (e.g. "Confirmar por WhatsApp")
+  | "BUSINESS_IMPORT"; // the business declared the patient's agreement when importing its calendar (#189)
 
 export type ConsentDecisionReason = "opted_out" | "consent" | "grandfathered" | "no_consent";
 

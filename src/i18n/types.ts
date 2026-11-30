@@ -1470,6 +1470,8 @@ export interface Translations {
     patientFallback: string;
     reminderNotDelivered: string;
     reminderNotDeliveredHint: string;
+    importedBadge: string;
+    importedBadgeHint: string;
     modalityInPerson: string;
     modalityOnline: string;
     ageYears: string;

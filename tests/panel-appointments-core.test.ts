@@ -49,6 +49,7 @@ function visit(overrides: Partial<VisitRow> = {}): VisitRow {
     petId: null,
     externalProvider: "GOOGLE",
     externalEventId: "evt-1",
+    bookingChannel: "PANEL",
     internalNotes: "nota clinica",
     ...overrides,
   };
@@ -314,4 +315,59 @@ test("a status change that is not a reopen does nothing here", async () => {
   const res = await reopenCore({ tenantId: "t1", appointment: visit({ status: "PENDING" }), toStatus: "CONFIRMED", now: NOW }, deps);
   assert.equal(res.ok, true);
   assert.equal(calls.reopened.length + calls.eventsReplaced, 0);
+});
+
+// ── Imported visits (ticket #189 part 1): the panel changes the visit, never the business's Google event ──────────
+
+const imported = (overrides: Partial<VisitRow> = {}) => visit({ bookingChannel: "IMPORT", ...overrides });
+
+test("moving an imported visit: saved, zero calendar calls, the answer says it came from the calendar", async () => {
+  const { deps, calls } = fakeDeps();
+  const res = await editCore(
+    { role: "STAFF", tenantId: "t1", appointment: imported(), body: { appointmentDate: "2026-11-16T11:00:00-06:00" }, now: NOW },
+    deps
+  );
+  assert.equal(res.status, 200);
+  assert.equal(calls.updated.length, 1);
+  assert.equal(calls.eventsUpdated.length, 0);
+  assert.equal(calls.eventsReplaced, 0);
+  assert.equal(res.body.calendarSynced, true);
+  assert.equal(res.body.calendarState, "imported");
+  assert.equal(res.body.externalEventId, "evt-1");
+});
+
+test("editing the text or the modality of an imported visit never touches its event", async () => {
+  const both = { ...PRODUCT, visitModes: "BOTH" as const };
+  const { deps, calls } = fakeDeps({ findProduct: async () => both });
+  await editCore({ role: "ADMIN", tenantId: "t1", appointment: imported(), body: { clientName: "Ana López" }, now: NOW }, deps);
+  await editCore({ role: "ADMIN", tenantId: "t1", appointment: imported(), body: { modality: "ONLINE" }, now: NOW }, deps);
+  assert.equal(calls.updated.length, 2);
+  assert.equal(calls.eventsUpdated.length + calls.eventsReplaced, 0);
+});
+
+test("reopening an imported visit keeps its link and creates no event", async () => {
+  const { deps, calls } = fakeDeps({
+    reopenVisit: async (_t, v, toStatus) => {
+      calls.reopened.push(toStatus);
+      return { ok: true, appointment: { ...v, status: toStatus } };
+    },
+  });
+  const res = await reopenCore({ tenantId: "t1", appointment: imported({ status: "CANCELLED" }), toStatus: "CONFIRMED", now: NOW }, deps);
+  assert.equal(res.ok, true);
+  assert.deepEqual(calls.reopened, ["CONFIRMED"]);
+  assert.equal(calls.eventsReplaced, 0);
+  if (res.ok) {
+    assert.equal(res.calendarSynced, true);
+    assert.equal(res.appointment?.externalEventId, "evt-1");
+  }
+});
+
+test("a visit of any other channel still updates its event (unchanged behavior)", async () => {
+  const { deps, calls } = fakeDeps();
+  const res = await editCore(
+    { role: "STAFF", tenantId: "t1", appointment: visit({ bookingChannel: "WHATSAPP" }), body: { clientName: "Luis Pérez" }, now: NOW },
+    deps
+  );
+  assert.equal(calls.eventsUpdated.length, 1);
+  assert.equal(res.body.calendarState, "synced");
 });

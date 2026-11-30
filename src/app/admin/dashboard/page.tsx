@@ -1,6 +1,7 @@
 // src/app/admin/dashboard/page.tsx
 import { requireAdminPage } from "@/lib/permission-guard";
 import { prisma } from "@/lib/db";
+import { newCustomersWhere } from "@/lib/calendar-import-rule";
 import { formatPrice } from "@/lib/utils";
 import { ShoppingBag, Users, Star, TrendingUp, BarChart3 } from "lucide-react";
 import SalesChart from "@/components/crm/SalesChart";
@@ -48,7 +49,8 @@ async function getDashboardData(tenantId: string, rangeStr: string) {
   });
 
   const totalCustomers = await prisma.user.count({ where: { tenantId, role: "CUSTOMER" } });
-  const newCustomers = await prisma.user.count({ where: { tenantId, role: "CUSTOMER", createdAt: filter } });
+  // People whose visits were all imported from the business's calendar were already its patients (#189).
+  const newCustomers = await prisma.user.count({ where: newCustomersWhere(tenantId, filter) });
 
   const reviews = await prisma.review.findMany({ where: { tenantId, createdAt: filter } });
 
