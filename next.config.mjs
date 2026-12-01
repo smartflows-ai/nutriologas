@@ -12,6 +12,15 @@ const mediaStoreOrigin = (() => {
 })();
 const withMediaStore = (directive) => (mediaStoreOrigin ? `${directive} ${mediaStoreOrigin}` : directive);
 
+// The map of Negocio (#206), loaded only there and only with NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY. Exact hosts, never
+// wildcards in script-src: the policy is the same for every page because a move inside the app keeps the policy of
+// the first page loaded, so a rule for /admin/negocio alone would not reach it.
+//  - maps.googleapis.com: the map script and its parts (script-src), the map tiles (img-src), and its calls (connect-src).
+//  - maps.gstatic.com: the pin and control images (img-src).
+const MAPS_SCRIPT = "https://maps.googleapis.com";
+const MAPS_IMAGES = "https://maps.googleapis.com https://maps.gstatic.com";
+const MAPS_CONNECT = "https://maps.googleapis.com";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
@@ -75,13 +84,13 @@ const nextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pay.conekta.com https://www.paypal.com https://www.sandbox.paypal.com https://www.googletagmanager.com https://js.stripe.com",
+              `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pay.conekta.com https://www.paypal.com https://www.sandbox.paypal.com https://www.googletagmanager.com https://js.stripe.com ${MAPS_SCRIPT}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com",
-              withMediaStore("img-src 'self' data: blob: https://res.cloudinary.com https://lh3.googleusercontent.com https://www.paypal.com https://*.stripe.com"),
+              withMediaStore("img-src 'self' data: blob: https://res.cloudinary.com https://lh3.googleusercontent.com https://www.paypal.com https://*.stripe.com " + MAPS_IMAGES),
               withMediaStore("media-src 'self' blob:"),
               "frame-src https://pay.conekta.com https://www.paypal.com https://www.sandbox.paypal.com https://js.stripe.com https://hooks.stripe.com",
-              "connect-src 'self' https://openrouter.ai https://api.anthropic.com https://api.conekta.io https://graph.facebook.com https://www.googleapis.com https://api.stripe.com",
+              `connect-src 'self' https://openrouter.ai https://api.anthropic.com https://api.conekta.io https://graph.facebook.com https://www.googleapis.com https://api.stripe.com ${MAPS_CONNECT}`,
               "worker-src 'self' blob:",
             ].join("; "),
           },

@@ -43,6 +43,23 @@ export interface Translations {
     directions: string;
     hoursLabel: string;
     addressMissing: string;
+    /** Ticket #206: the address as customers read it and, apart, the exact point on the map (Negocio). */
+    addressTextLabel: string;
+    addressTextHint: string;
+    addressTextPlaceholder: string;
+    addressTextMissing: string;
+    mapPointLabel: string;
+    mapPointHint: string;
+    mapPointSearchPlaceholder: string;
+    mapPointChangePlaceholder: string;
+    mapPointSaved: string;
+    mapPointView: string;
+    mapPointRemove: string;
+    mapPointUnavailable: string;
+    mapPointMissing: string;
+    mapPointMapLabel: string;
+    mapPointMapHint: string;
+    mapPointPinTitle: string;
   };
   customerMessages: {
     locale: string;
