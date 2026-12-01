@@ -8,6 +8,7 @@ import { useTranslation } from "@/i18n";
 import { fill } from "@/lib/utils";
 import { EventColorDot } from "./EventColor";
 import type { ImportData } from "./useImportTable";
+import { TOUCH_TARGET } from "./touch";
 
 export interface FilterState {
   readonly showAllDay: boolean;
@@ -31,7 +32,7 @@ interface Props {
 
 function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer">
+    <label className={`flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer ${TOUCH_TARGET}`}>
       <input type="checkbox" className="check-themed" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
@@ -51,7 +52,7 @@ export default function ImportFilters({ data, filters, onChange, colorCounts, al
     onChange({ ...filters, onlyColors: next });
   };
   const chipClass = (on: boolean) =>
-    `inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-colors duration-150 ${
+    `inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-colors duration-150 ${TOUCH_TARGET} ${
       on
         ? "border-primary text-gray-900 dark:text-white font-medium"
         : "border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-primary"

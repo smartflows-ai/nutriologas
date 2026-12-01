@@ -8,6 +8,7 @@ import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { addClinicDays } from "@/lib/clinic-time";
 import { DEFAULT_RANGE_DAYS, addCalendarMonths, rangeLimits, resolveImportRange, todayKey } from "@/lib/import-range";
+import { FIELD_TEXT, TOUCH_TARGET } from "./touch";
 
 export interface DayRange {
   readonly from: string;
@@ -50,7 +51,7 @@ export default function ImportRangePicker({ current, zone, disabled, onPick }: P
   const active: Choice = customOpen || !matching ? "custom" : matching;
 
   const chipClass = (on: boolean) =>
-    `inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-colors duration-150 ${
+    `inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-colors duration-150 ${TOUCH_TARGET} ${
       on
         ? "border-primary text-gray-900 dark:text-white font-medium"
         : "border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-primary"
@@ -112,12 +113,13 @@ export default function ImportRangePicker({ current, zone, disabled, onPick }: P
       </div>
 
       {customOpen && (
-        <div className="flex flex-wrap items-end gap-3">
+        // On a narrow screen: From, To and Search one under the other, full width (#207). From sm, one line as before.
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <label className="text-sm text-gray-700 dark:text-gray-200">
             <span className="block mb-1">{ti.rangeFrom}</span>
             <input
               type="date"
-              className="input"
+              className={`input ${FIELD_TEXT}`}
               value={from}
               min={limits.min}
               max={limits.max}
@@ -130,7 +132,7 @@ export default function ImportRangePicker({ current, zone, disabled, onPick }: P
             <span className="block mb-1">{ti.rangeTo}</span>
             <input
               type="date"
-              className="input"
+              className={`input ${FIELD_TEXT}`}
               value={to}
               min={limits.min}
               max={limits.max}
@@ -139,7 +141,7 @@ export default function ImportRangePicker({ current, zone, disabled, onPick }: P
               onChange={(e) => setTo(e.target.value)}
             />
           </label>
-          <button type="button" className="btn-secondary" disabled={disabled} onClick={search}>
+          <button type="button" className={`btn-secondary w-full sm:w-auto ${TOUCH_TARGET}`} disabled={disabled} onClick={search}>
             {ti.rangeSearch}
           </button>
           {error && (

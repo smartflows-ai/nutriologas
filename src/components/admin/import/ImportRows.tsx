@@ -15,6 +15,7 @@ import { EventColorDot } from "./EventColor";
 import { joinPhone, phoneParts } from "@/lib/import-phone";
 import { PHONE_COUNTRIES } from "@/lib/phone";
 import type { EditableRow, ImportData } from "./useImportTable";
+import { FIELD_TEXT, TOUCH_HIT, TOUCH_TARGET } from "./touch";
 
 export interface ListRow {
   readonly row: ImportViewRow;
@@ -156,36 +157,42 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
         const describedBy = (field: keyof typeof errors, extra = false) => (errors[field] || extra ? `${base}-${field}-msg` : undefined);
         return (
           <li key={row.eventId} className="p-4 space-y-3" style={rowTint(hexOf.get(row.colorId ?? "") ?? null)}>
-            {/* Line 1: the event as the calendar has it, and where this row stands. */}
-            <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-              <input
-                type="checkbox"
-                className="check-themed mt-0.5"
-                checked={selected.has(row.eventId)}
-                disabled={disabled || !canTick}
-                onChange={(e) => onToggle(row.eventId, e.target.checked)}
-                aria-label={fill(ti.selectRow, { name: edit.name || row.title || "-" })}
-              />
-              <p className="inline-flex items-center gap-2 font-medium text-gray-900 dark:text-white whitespace-nowrap">
+            {/* Line 1: the event as the calendar has it, and where this row stands. On a narrow screen it stacks (#207):
+                the box and the date (which may wrap), then the title and the status under the date, full width. From
+                sm it is one line, as approved. */}
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-4">
+              <label className={`inline-flex shrink-0 cursor-pointer ${TOUCH_HIT}`}>
+                <input
+                  type="checkbox"
+                  className="check-themed mt-0.5"
+                  checked={selected.has(row.eventId)}
+                  disabled={disabled || !canTick}
+                  onChange={(e) => onToggle(row.eventId, e.target.checked)}
+                  aria-label={fill(ti.selectRow, { name: edit.name || row.title || "-" })}
+                />
+              </label>
+              <p className="flex items-center gap-2 font-medium text-gray-900 dark:text-white sm:inline-flex sm:whitespace-nowrap">
                 <EventColorDot hex={hexOf.get(row.colorId ?? "") ?? null} />
                 {when}
               </p>
-              <div className="min-w-0 flex-1">
+              <div className="col-start-2 min-w-0 sm:flex-1">
                 <p className="text-gray-700 dark:text-gray-200 break-words whitespace-pre-line">{row.title || "-"}</p>
                 {row.notes && (
                   <details className="mt-1">
-                    <summary className="text-xs text-gray-600 dark:text-gray-400 cursor-pointer">{ti.originalText}</summary>
+                    <summary className={`content-center text-xs text-gray-600 dark:text-gray-400 cursor-pointer ${TOUCH_TARGET}`}>
+                      {ti.originalText}
+                    </summary>
                     <p className="mt-1 text-xs text-gray-600 dark:text-gray-300 break-words whitespace-pre-line">{row.notes}</p>
                   </details>
                 )}
               </div>
-              <p className="inline-flex items-center gap-1 text-sm font-medium text-gray-700 dark:text-gray-200">
+              <p className="col-start-2 inline-flex items-center gap-1 text-sm font-medium text-gray-700 dark:text-gray-200">
                 <Icon size={16} aria-hidden="true" className={state === "ready" || state === "imported" ? "text-primary" : ""} />
                 {stateLabel[state]}
               </p>
             </div>
             {warnings.length > 0 && (
-              <ul className="space-y-1 pl-9">
+              <ul className="space-y-1 pl-8 sm:pl-9">
                 {warnings.map((warning) => (
                   <li key={warning} className="flex items-start gap-1 text-xs text-gray-700 dark:text-gray-200">
                     <AlertTriangle size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -202,7 +209,7 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
                 <Field id={`${base}-name`} label={ti.colName} error={errors.name}>
                   <input
                     id={`${base}-name`}
-                    className="input"
+                    className={`input ${FIELD_TEXT}`}
                     value={edit.name}
                     disabled={!editable}
                     aria-invalid={errors.name ? true : undefined}
@@ -218,7 +225,7 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
                 >
                   <div className="flex gap-2">
                     <select
-                      className="input w-24 shrink-0 px-2"
+                      className={`input w-auto min-w-24 shrink-0 px-2 ${FIELD_TEXT}`}
                       value={phone.dial}
                       disabled={!editable}
                       aria-label={t.booking.countryCode}
@@ -235,7 +242,7 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
                     </select>
                     <input
                       id={`${base}-phone`}
-                      className="input min-w-0"
+                      className={`input min-w-0 ${FIELD_TEXT}`}
                       type="tel"
                       inputMode="tel"
                       value={phone.local}
@@ -249,7 +256,7 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
                 <Field id={`${base}-service`} label={ti.colService} error={errors.service}>
                   <select
                     id={`${base}-service`}
-                    className="input truncate"
+                    className={`input truncate ${FIELD_TEXT}`}
                     title={serviceName(edit.productId) ?? ti.chooseService}
                     value={edit.productId}
                     disabled={!editable}
@@ -269,7 +276,7 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
                   <Field id={`${base}-status`} label={ti.colStatus} error={null}>
                     <select
                       id={`${base}-status`}
-                      className="input truncate"
+                      className={`input truncate ${FIELD_TEXT}`}
                       value={edit.status ?? "COMPLETED"}
                       disabled={!editable}
                       onChange={(e) => onEdit(row.eventId, "status", e.target.value)}
@@ -290,7 +297,7 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
                 <Field id={`${base}-age`} label={ti.colAge} optional={ti.optional} error={errors.age}>
                   <input
                     id={`${base}-age`}
-                    className="input"
+                    className={`input ${FIELD_TEXT}`}
                     inputMode="numeric"
                     value={edit.age}
                     disabled={!editable}
@@ -302,7 +309,7 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
                 <Field id={`${base}-email`} label={ti.colEmail} optional={ti.optional} error={errors.email}>
                   <input
                     id={`${base}-email`}
-                    className="input"
+                    className={`input ${FIELD_TEXT}`}
                     type="email"
                     value={edit.email}
                     disabled={!editable}
@@ -315,7 +322,11 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
             )}
             {copyCount > 0 && (
               <div className="sm:pl-9">
-                <button type="button" className="btn-secondary inline-flex items-center gap-2 text-sm" onClick={() => onCopy(row.eventId)}>
+                <button
+                  type="button"
+                  className={`btn-secondary inline-flex items-center gap-2 text-sm ${TOUCH_TARGET}`}
+                  onClick={() => onCopy(row.eventId)}
+                >
                   <Copy size={14} aria-hidden="true" />
                   {copyCount === 1 ? ti.copyToSameOne : fill(ti.copyToSameOther, { count: copyCount })}
                 </button>

@@ -19,6 +19,7 @@ import ImportRangePicker, { type DayRange } from "./ImportRangePicker";
 import { resolveImportRange } from "@/lib/import-range";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import { useImportTable } from "./useImportTable";
+import { FIELD_TEXT, TOUCH_TARGET, TOUCH_WIDTH } from "./touch";
 
 /** Rows per page when the screen opens, and the choices the person has (arch, 30-nov: rows are tall). */
 const DEFAULT_PAGE_SIZE = 20;
@@ -129,7 +130,7 @@ export default function ImportScreen() {
             e.preventDefault();
             setLeaving(true);
           }}
-          className="inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-primary"
+          className={`inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-primary ${TOUCH_TARGET}`}
         >
           <ArrowLeft size={16} aria-hidden="true" />
           {ti.back}
@@ -147,7 +148,7 @@ export default function ImportScreen() {
         disabled={busy || table.loading}
         aria-label={ti.reload}
         title={ti.reload}
-        className="btn-secondary inline-flex items-center justify-center gap-2 min-h-11 sm:min-h-0 shrink-0 px-3"
+        className={`btn-secondary inline-flex items-center justify-center gap-2 self-start sm:self-auto shrink-0 px-3 ${TOUCH_TARGET} ${TOUCH_WIDTH}`}
       >
         <RefreshCw size={16} aria-hidden="true" />
         {/* The "changed" state points to this button by its name: show it from tablet up. */}
@@ -229,6 +230,26 @@ export default function ImportScreen() {
   };
 
   const readyOnPage = pageRows.filter((r) => r.canTick).map((r) => r.row.eventId);
+  // Rows per page: in the bottom bar from sm; above the list on a narrow screen, so the bar keeps two lines (#207).
+  const pageSizeControl = (
+    <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+      <span>{ti.rowsPerPage}</span>
+      <select
+        className={`input w-auto ${FIELD_TEXT}`}
+        value={pageSize}
+        onChange={(e) => {
+          setPageSize(Number(e.target.value));
+          setPage(0);
+        }}
+      >
+        {PAGE_SIZE_OPTIONS.map((size) => (
+          <option key={size} value={size}>
+            {size}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   // Where the person is in the list: said above the table, and again in the bar that stays at the bottom.
   const firstShown = current * pageSize + 1;
   const lastShown = Math.min(visible.length, (current + 1) * pageSize);
@@ -287,7 +308,7 @@ export default function ImportScreen() {
             <p className="text-sm text-gray-500 dark:text-gray-400 max-w-2xl">{ti.serviceHelp}</p>
             <select
               id="import-default-service"
-              className="input max-w-sm truncate"
+              className={`input max-w-sm truncate ${FIELD_TEXT}`}
               title={data.services.find((s) => s.id === table.defaultService)?.name ?? ti.chooseService}
               value={table.defaultService}
               onChange={(e) => table.setDefaultService(e.target.value)}
@@ -305,9 +326,15 @@ export default function ImportScreen() {
           {table.hasUnsavedEdits && <p className="text-sm text-gray-500 dark:text-gray-400">{ti.unsavedNote}</p>}
 
           {visible.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <p className="text-sm text-gray-700 dark:text-gray-200">{rangeText}</p>
-              <button type="button" className="btn-secondary" disabled={busy || readyOnPage.length === 0} onClick={() => table.tickAll(readyOnPage)}>
+              <div className="sm:hidden">{pageSizeControl}</div>
+              <button
+                type="button"
+                className={`btn-secondary ${TOUCH_TARGET}`}
+                disabled={busy || readyOnPage.length === 0}
+                onClick={() => table.tickAll(readyOnPage)}
+              >
                 {ti.selectReady}
               </button>
             </div>
@@ -330,7 +357,8 @@ export default function ImportScreen() {
 
           {visible.length > 0 && (
             // Stays at the bottom of the screen while scrolling: where the person is, the pages and the main action.
-            <div className="sticky bottom-0 z-10 -mx-4 md:-mx-6 px-4 md:px-6 py-3 bg-white dark:bg-gray-950 border-t border-gray-200 dark:border-gray-800 space-y-2">
+            // On a narrow screen it is two lines: the pages, then Import full width; it clears the phone's bottom edge.
+            <div className="sticky bottom-0 z-10 -mx-4 md:-mx-6 px-4 md:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white dark:bg-gray-950 border-t border-gray-200 dark:border-gray-800 space-y-2">
               {doneText && (
                 <p role="status" className="text-sm text-gray-900 dark:text-white">
                   {doneText}
@@ -347,11 +375,14 @@ export default function ImportScreen() {
                 </p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <nav aria-label={ti.pagination} className="flex flex-wrap items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
-                  <span className="mr-2">{rangeText}</span>
+                <nav
+                  aria-label={ti.pagination}
+                  className="flex w-full items-center justify-between gap-2 text-sm text-gray-700 dark:text-gray-200 sm:w-auto sm:flex-wrap sm:justify-start"
+                >
+                  <span className="mr-2 hidden sm:inline">{rangeText}</span>
                   <button
                     type="button"
-                    className="btn-secondary px-3 min-h-11 sm:min-h-0"
+                    className={`btn-secondary inline-flex items-center justify-center px-3 ${TOUCH_TARGET} ${TOUCH_WIDTH}`}
                     disabled={current === 0}
                     onClick={() => setPage(current - 1)}
                     aria-label={ti.prevPage}
@@ -361,34 +392,18 @@ export default function ImportScreen() {
                   <span>{fill(ti.pageOf, { page: current + 1, pages })}</span>
                   <button
                     type="button"
-                    className="btn-secondary px-3 min-h-11 sm:min-h-0"
+                    className={`btn-secondary inline-flex items-center justify-center px-3 ${TOUCH_TARGET} ${TOUCH_WIDTH}`}
                     disabled={current >= pages - 1}
                     onClick={() => setPage(current + 1)}
                     aria-label={ti.nextPage}
                   >
                     <ChevronRight size={16} aria-hidden="true" />
                   </button>
-                  <label className="inline-flex items-center gap-2 ml-2">
-                    <span>{ti.rowsPerPage}</span>
-                    <select
-                      className="input w-auto"
-                      value={pageSize}
-                      onChange={(e) => {
-                        setPageSize(Number(e.target.value));
-                        setPage(0);
-                      }}
-                    >
-                      {PAGE_SIZE_OPTIONS.map((size) => (
-                        <option key={size} value={size}>
-                          {size}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="ml-2 hidden sm:block">{pageSizeControl}</div>
                 </nav>
                 <button
                   type="button"
-                  className="btn-primary inline-flex items-center gap-2 min-h-11 sm:min-h-0 shrink-0"
+                  className={`btn-primary inline-flex w-full items-center justify-center gap-2 shrink-0 sm:w-auto ${TOUCH_TARGET}`}
                   disabled={busy || tickedCount === 0}
                   onClick={() => void table.startImport()}
                 >
