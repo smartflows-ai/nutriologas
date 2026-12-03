@@ -5,6 +5,7 @@ import { linkKey } from "@/lib/calendar-sync";
 import { listGoogleCalendarEvents } from "@/lib/google-event-pages";
 import { driftedImportEvents, hiddenImportEvents, linkedImportEvents } from "@/lib/calendar-import-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
+import { calendarEventStatus, type CalendarEventStatus } from "@/lib/agenda-calendar-rows";
 
 export interface ExternalAppointmentItem {
   id: string;
@@ -19,7 +20,8 @@ export interface ExternalAppointmentItem {
   durationMinutes: number;
   notes: string | null;
   internalNotes: string | null;
-  status: "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
+  /** Never a visit status (#210): an event only says whether its calendar cancelled it. */
+  status: CalendarEventStatus;
   createdAt: string;
   htmlLink?: string;
   /** An imported visit links this event but it is not its exact double (#189): shown, it holds its hour. */
@@ -111,8 +113,6 @@ async function fetchGoogleCalendarAppointments(
     console.warn(`[Google Calendar] Page cap reached for tenant ${tenantId}: later events are not shown.`);
   }
 
-  const now = new Date();
-
   return allItems.map((item: any) => {
     const isAllDay = !!item.start?.date;
     const startStr = isAllDay ? `${item.start.date}T09:00:00.000Z` : (item.start?.dateTime || new Date().toISOString());
@@ -121,16 +121,8 @@ async function fetchGoogleCalendarAppointments(
     const endDate = new Date(endStr);
     const durationMinutes = Math.max(15, Math.round((endDate.getTime() - startDate.getTime()) / 60000)) || 30;
 
-    const isCancelled = item.status === "cancelled";
-    let status: "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" = "CONFIRMED";
-
-    if (isCancelled) {
-      status = "CANCELLED";
-    } else if (startDate < now) {
-      status = "COMPLETED";
-    } else {
-      status = "CONFIRMED";
-    }
+    // Past or future, an event is not a visit (#210): no "confirmed" or "completed" until it is imported.
+    const status = calendarEventStatus({ cancelled: item.status === "cancelled" });
 
     // Extract patient name or attendee name
     const attendee = item.attendees?.find((a: any) => !a.self) || item.attendees?.[0];
@@ -201,7 +193,6 @@ async function fetchMicrosoftCalendarAppointments(
 
     const data = await res.json();
     const items: any[] = data.value ?? [];
-    const now = new Date();
 
     return items.map((item: any) => {
       const isAllDay = item.isAllDay ?? false;
@@ -215,16 +206,8 @@ async function fetchMicrosoftCalendarAppointments(
       const endDate = new Date(endStr);
       const durationMinutes = Math.max(15, Math.round((endDate.getTime() - startDate.getTime()) / 60000)) || 30;
 
-      const isCancelled = item.isCancelled === true;
-      let status: "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" = "CONFIRMED";
-
-      if (isCancelled) {
-        status = "CANCELLED";
-      } else if (startDate < now) {
-        status = "COMPLETED";
-      } else {
-        status = "CONFIRMED";
-      }
+      // Same rule as Google (#210): the calendar's own cancel mark is the only status an event carries.
+      const status = calendarEventStatus({ cancelled: item.isCancelled === true });
 
       const customerName = item.subject || "Cita de Outlook";
 

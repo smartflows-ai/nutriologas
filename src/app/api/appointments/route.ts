@@ -18,6 +18,7 @@ import { checkWebVisitLimit } from "@/lib/booking-limit-data";
 import { parseBusinessHours, slotWithinHours } from "@/lib/business-hours";
 import { isBookable } from "@/lib/bookable";
 import { dropLinkedExternal, fetchExternalAppointments } from "@/lib/external-calendar";
+import { agendaCounts, matchesAgendaFilter } from "@/lib/agenda-calendar-rows";
 import { omitReminderError } from "@/lib/reminder-state";
 import { optedOutKeysOf, whatsappPermissionOf } from "@/lib/whatsapp-permission";
 import { can, omitClinicalNotes } from "@/lib/permissions";
@@ -37,7 +38,9 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
  * Status, search and day filters run on the server. Day markers always cover the whole month, so the calendar
  * keeps its dots. Counts (status tabs and KPI cards) cover the chosen day, or the whole month when no day is chosen;
  * they ignore the status and search filters.
- * Query: month=YYYY-MM, day=YYYY-MM-DD, status=ALL|PENDING|CONFIRMED|COMPLETED|CANCELLED|DELETED, q, page, pageSize.
+ * Query: month=YYYY-MM, day=YYYY-MM-DD, status=ALL|PENDING|CONFIRMED|COMPLETED|CANCELLED|IN_CALENDAR|DELETED, q, page,
+ * pageSize. A calendar event that is not a visit (#210) lists only under ALL and IN_CALENDAR and counts only in ALL and
+ * IN_CALENDAR; VISITS counts the visits alone (the TOTAL card).
  * DELETED (roles with "appointments.delete") lists the month's deleted visits with their delete / restore trail;
  * deleted visits never appear in the other tabs, the counts of those tabs or the calendar dots (ticket #103).
  */
@@ -131,8 +134,8 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   // Counts follow the day filter (the whole month when no day is chosen), but not status or search,
   // so every status tab shows how many visits it would list for that day.
   const inScope = day ? all.filter((a) => dayOf(String(a.appointmentDate)) === day) : all;
-  const counts: Record<string, number> = { ALL: inScope.length, PENDING: 0, CONFIRMED: 0, COMPLETED: 0, CANCELLED: 0, NO_SHOW: 0 };
-  for (const a of inScope) counts[a.status] = (counts[a.status] ?? 0) + 1;
+  // Visit counters count visits only; calendar events count in ALL and IN_CALENDAR (#210).
+  const counts: Record<string, number> = { ...agendaCounts(inScope) };
   // Deleted visits have their own tab: they never count in "Todas", the KPIs or the calendar dots.
   if (canSeeDeleted) {
     counts.DELETED = formattedDeleted.filter((a) => !day || dayOf(a.appointmentDate) === day).length;
@@ -141,8 +144,7 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   const days = Array.from(new Set(all.map((a) => dayOf(String(a.appointmentDate)))));
 
   const showDeleted = status === "DELETED" && canSeeDeleted;
-  const matchesStatus = (s: string) =>
-    showDeleted || status === "ALL" || (status === "CANCELLED" ? s === "CANCELLED" || s === "NO_SHOW" : s === status);
+  const matchesStatus = (a: { source?: string; status: string }) => showDeleted || matchesAgendaFilter(a, status);
 
   const matchesSearch = (a: any) =>
     !q ||
@@ -154,7 +156,7 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   const filtered = source.filter(
     (a) =>
       (!day || dayOf(String(a.appointmentDate)) === day) &&
-      matchesStatus(a.status) &&
+      matchesStatus(a) &&
       matchesSearch(a)
   );
 

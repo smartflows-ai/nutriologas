@@ -1,6 +1,7 @@
 // src/components/admin/appointments/types.ts
 // Shapes the /admin/citas screen receives from /api/appointments and its helpers (ticket #103).
 import type { PriceMode } from "@/lib/price-display";
+import type { CalendarEventStatus } from "@/lib/agenda-calendar-rows";
 
 export type VisitStatus = "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
 export type VisitModality = "IN_PERSON" | "ONLINE";
@@ -24,7 +25,8 @@ export interface AppointmentItem {
   durationMinutes: number;
   notes: string | null;
   internalNotes?: string | null;
-  status: VisitStatus;
+  /** A visit's status, or for a calendar event that is not a visit only "in your calendar" / "cancelled there" (#210). */
+  status: VisitStatus | CalendarEventStatus;
   createdAt: string;
   htmlLink?: string;
   product?: {
