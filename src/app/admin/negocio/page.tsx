@@ -10,6 +10,7 @@ import {
   Trash2,
   Check,
   AlertCircle,
+  AlertTriangle,
   Loader2,
   Phone,
   Bot,
@@ -37,6 +38,7 @@ import PasswordFields, {
 import { changePasswordSchema } from "@/lib/validations";
 import { translateValidation } from "@/i18n/validation";
 import type { BusinessLocation } from "@/lib/location";
+import { needsMapPoint } from "@/lib/address-point";
 import {
   BusinessHours,
   DEFAULT_BUSINESS_HOURS,
@@ -263,8 +265,9 @@ export default function BusinessProfilePage() {
       return;
     }
 
-    if (hasPhysicalLocation && !location) {
-      setError(t.locationUi.addressMissing);
+    // The address the customers read is required (the point is not: #206). Same 5 characters the server asks for.
+    if (hasPhysicalLocation && (location?.address.trim().length ?? 0) < 5) {
+      setError(t.locationUi.addressTextMissing);
       return;
     }
 
@@ -721,7 +724,17 @@ export default function BusinessProfilePage() {
               <span className="block text-sm font-medium text-gray-900 dark:text-white">
                 {t.locationUi.addressLabel}
               </span>
+              {/* Not blocking: without a point, "Cómo llegar" sends the text and the map picks the place (#206). */}
+              {needsMapPoint({ hasPhysicalLocation, location }) && (
+                <div role="status" className="rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 p-3">
+                  <p className="flex items-start gap-2 text-xs text-gray-700 dark:text-gray-300">
+                    <AlertTriangle size={14} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+                    <span>{t.locationUi.mapPointMissing}</span>
+                  </p>
+                </div>
+              )}
               <AddressSearch
+                separatePoint
                 value={location}
                 onChange={(next) => {
                   setLocation(next);
