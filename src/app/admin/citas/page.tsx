@@ -17,6 +17,7 @@ import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFor
 import { AlternativesPicker } from "@/components/admin/appointments/SlotGrid";
 import type { FormTarget } from "@/components/admin/appointments/useAppointmentForm";
 import type { AppointmentItem, FreeSlot, VisitStatus } from "@/components/admin/appointments/types";
+import { IN_CALENDAR } from "@/lib/agenda-calendar-rows";
 import { clinicDateKeyOf } from "@/lib/clinic-time";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import FilterChip from "@/components/ui/FilterChip";
@@ -383,8 +384,13 @@ function CitasContent() {
     refresh();
   };
 
-  // KPI counts for the viewed month (from the server, not affected by the filters)
+  // KPI counts for the viewed month (from the server, not affected by the filters). "Todas" counts visits and calendar
+  // events; the KPI cards and the visit tabs count visits only (#210).
   const totalCount = counts.ALL ?? 0;
+  const visitsCount = counts.VISITS ?? 0;
+  const inCalendarCount = counts[IN_CALENDAR] ?? 0;
+  // "En tu calendario" only where a calendar is connected (without one there are no events to list).
+  const showCalendarTab = hasCalendarIntegration || inCalendarCount > 0;
   const pendingCount = counts.PENDING ?? 0;
   const confirmedCount = counts.CONFIRMED ?? 0;
   const completedCount = counts.COMPLETED ?? 0;
@@ -474,7 +480,7 @@ function CitasContent() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="card p-5">
           <p className="text-xs font-semibold text-gray-400 ">{t.agenda.kpiTotal}</p>
-          <p className="text-3xl font-semibold text-gray-900 dark:text-white mt-1">{totalCount}</p>
+          <p className="text-3xl font-semibold text-gray-900 dark:text-white mt-1">{visitsCount}</p>
         </div>
         <div className="card p-5">
           <p className="text-xs font-medium text-gray-500 dark:text-gray-400 ">{t.agenda.kpiPending}</p>
@@ -548,6 +554,7 @@ function CitasContent() {
                     { id: "CONFIRMED", label: t.agenda.tabConfirmed, count: confirmedCount },
                     { id: "COMPLETED", label: t.agenda.tabCompleted, count: completedCount },
                     { id: "CANCELLED", label: t.agenda.tabCancelled, count: cancelledCount },
+                    ...(showCalendarTab ? [{ id: IN_CALENDAR, label: t.agenda.tabInCalendar, count: inCalendarCount }] : []),
                     ...(canDelete ? [{ id: "DELETED", label: t.agenda.tabDeleted, count: counts.DELETED ?? 0 }] : []),
                   ].map((tab) => (
                     <FilterChip key={tab.id} active={activeTab === tab.id} onClick={() => changeTab(tab.id)}>

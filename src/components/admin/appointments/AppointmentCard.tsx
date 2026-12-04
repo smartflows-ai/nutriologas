@@ -1,9 +1,9 @@
 "use client";
 // src/components/admin/appointments/AppointmentCard.tsx
 // One visit in the /admin/citas list (moved out of the page, ticket #103). Native visits get the status buttons,
-// Editar and Eliminar; calendar events only open in their calendar; a deleted visit shows who deleted or restored
-// it and one action, Recuperar.
-import { AlertTriangle, CalendarCheck, Check, CheckCircle2, ExternalLink, Mail, MapPin, MessageSquare, Pencil, Phone, RotateCcw, Trash2, User, Video, ShieldAlert, Loader2 } from "lucide-react";
+// Editar and Eliminar; calendar events only open in their calendar and read "En tu calendario" instead of a visit
+// status (#210); a deleted visit shows who deleted or restored it and one action, Recuperar.
+import { AlertTriangle, CalendarCheck, CalendarDays, CalendarX2, Check, CheckCircle2, ExternalLink, Mail, MapPin, MessageSquare, Pencil, Phone, RotateCcw, Trash2, User, Video, ShieldAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { fill } from "@/lib/utils";
 import { priceViewFor } from "@/lib/price-display";
@@ -14,6 +14,7 @@ import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import { clinicDateKeyOf } from "@/lib/clinic-time";
 import { needsPermissionBadge } from "@/lib/whatsapp-permission";
 import { canOfferReopen, canOfferRestore } from "@/lib/appointment-admin-rules";
+import { CANCELLED_IN_CALENDAR, IN_CALENDAR } from "@/lib/agenda-calendar-rows";
 
 // Status colors are semantic (pending, confirmed, cancelled), so they stay fixed and do not follow the tenant theme.
 const STATUS_STYLE: Record<string, { bg: string; text: string; border: string; dot: string }> = {
@@ -23,6 +24,9 @@ const STATUS_STYLE: Record<string, { bg: string; text: string; border: string; d
   CANCELLED: { bg: "bg-red-500/10",     text: "text-red-600 dark:text-red-400", border: "border-red-500/20", dot: "bg-red-500" },
   NO_SHOW:   { bg: "bg-gray-500/10",    text: "text-gray-400",    border: "border-gray-500/20",    dot: "bg-gray-300 dark:bg-gray-600" },
 };
+
+// A calendar event that is not a visit (#210) has no status color: a neutral tag with a calendar icon and a word.
+const CALENDAR_TAG = "bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-gray-600";
 
 const EDITABLE: readonly VisitStatus[] = ["PENDING", "CONFIRMED"];
 
@@ -52,6 +56,8 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
     COMPLETED: t.agenda.statusCompleted,
     CANCELLED: t.agenda.statusCancelled,
     NO_SHOW: t.agenda.statusNoShow,
+    [IN_CALENDAR]: t.agenda.statusInCalendar,
+    [CANCELLED_IN_CALENDAR]: t.agenda.statusCancelledInCalendar,
   };
 
   // Dates and times on the business clock (Tenant.timeZone), never the browser's (ticket #111).
@@ -70,12 +76,14 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
     ) : (
       label
     );
+  const isExternal = appt.source === "google" || appt.source === "microsoft";
+  // An event from the calendar never shows a visit status, whatever its status field says (#210).
+  const calendarStatus = isExternal ? (appt.status === CANCELLED_IN_CALENDAR ? CANCELLED_IN_CALENDAR : IN_CALENDAR) : null;
   const style = STATUS_STYLE[appt.status] || STATUS_STYLE.PENDING;
   const patientName = appt.customerName || appt.user?.name || t.agenda.patientFallback;
   const titleText = appt.product?.name ?? t.agenda.consultFallback;
   const patientPhone = appt.customerPhone;
   const contactEmail = appt.customerEmail || appt.user?.email;
-  const isExternal = appt.source === "google" || appt.source === "microsoft";
   const isDeleted = Boolean(appt.deletedAt);
 
   const trailLine = (entry: TrailEntry) =>
@@ -243,10 +251,21 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
       {/* Status + actions */}
       <div className="flex flex-col items-end gap-2 shrink-0 w-full sm:w-auto">
         <div className="flex items-center gap-2">
-          <span className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${style.bg} ${style.text} ${style.border}`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
-            {statusLabel[appt.status] || statusLabel.PENDING}
-          </span>
+          {calendarStatus ? (
+            <span className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${CALENDAR_TAG}`}>
+              {calendarStatus === CANCELLED_IN_CALENDAR ? (
+                <CalendarX2 size={12} aria-hidden="true" />
+              ) : (
+                <CalendarDays size={12} aria-hidden="true" />
+              )}
+              {statusLabel[calendarStatus]}
+            </span>
+          ) : (
+            <span className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${style.bg} ${style.text} ${style.border}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+              {statusLabel[appt.status] || statusLabel.PENDING}
+            </span>
+          )}
           {!isExternal && !isDeleted && canNotes && (
             <button onClick={() => onNotes(appt.id)} className="text-xs text-primary hover:underline flex items-center gap-1 font-semibold">
               <MessageSquare size={12} />
@@ -354,7 +373,7 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
         {/* Edit and delete (ticket #103): native visits only */}
         {!isExternal && !isDeleted && (onEdit || onDelete) && (
           <div className="flex items-center gap-1 justify-end">
-            {onEdit && EDITABLE.includes(appt.status) && (
+            {onEdit && (EDITABLE as readonly string[]).includes(appt.status) && (
               <button
                 disabled={busy}
                 onClick={() => onEdit(appt)}

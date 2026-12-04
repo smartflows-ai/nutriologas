@@ -1479,6 +1479,7 @@ export interface Translations {
     tabConfirmed: string;
     tabCompleted: string;
     tabCancelled: string;
+    tabInCalendar: string;
     searchPlaceholder: string;
     loading: string;
     emptyTitle: string;
@@ -1531,6 +1532,8 @@ export interface Translations {
     statusCompleted: string;
     statusCancelled: string;
     statusNoShow: string;
+    statusInCalendar: string;
+    statusCancelledInCalendar: string;
     // Ticket #103: create, edit, delete and restore visits from /admin/citas.
     newAppointment: string;
     importFromCalendar: string;
