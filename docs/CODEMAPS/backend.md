@@ -1,4 +1,4 @@
-<!-- Generated: 2026-11-14 | Files scanned: 96 route.ts + 73 src/lib | Token estimate: ~1500 -->
+<!-- Generated: 2026-12-06 (updated in place from 2026-11-14) | Files scanned: 119 route.ts + 181 src/lib | Token estimate: ~1800 -->
 # Backend
 
 ## Route groups (src/app/api)
@@ -12,6 +12,8 @@ appointments[/id|/id/history|/availability] -> lib/appointments-service.ts   (GE
 appointments POST (panel) | [id] PATCH edit/reopen | [id] DELETE soft | [id]/restore -> panel-appointments.ts (real I/O) -> panel-appointments-core.ts (injected deps)
 appointments/{services (bookable, no price), known-patient (rate limited)}   availability ?exclude=<id> (panel session, same tenant)
 admin/{historial[/key],pacientes}
+admin/import{,/events,/status}             import visits from the Google Calendar (permission appointments.import; 404 without bookings + Google)
+apps/whatsapp/media/[id]{,/hide,/restore}  signed link (5 min), hide and restore a chat file (permission whatsapp.chats; 404 for a business that is off)
 checkout{,/confirm,/verify-payment}  webhooks/{conekta,social-campaign}
 billing/{portal,prices,setup-intent,subscribe,webhook}   credits (GET status, POST Stripe recharge)
 chat                                        Newy AI (stream, 402 credit_exhausted)
@@ -31,6 +33,8 @@ internal/bot/book           -> body intake:"v2": patient_info_required / modalit
 internal/bot/{cancel,reschedule,my-appointments (modality, meetLink),confirm (reply + meet link),contact-status,pending,alert-failure}
 internal/bot/{book,reschedule} slot_unavailable -> free-slots.botSlotTakenBody: message + alternatives (3 nearest free times)
 internal/reminders/run      -> reminder-data (load + real deps) + reminder-run (batch) + reminder-state; 502 if all sends fail; body {dryRun}
+internal/bot/{help,handoff,media}  help requests (HITL) and the reply to a file the bot cannot read
+internal/whatsapp/send      -> every bot send goes through the messaging service (policy, kill switches, outbox)
 internal/{tokens/report,triage,tenant-context,render-post-banner,whatsapp/sync}
 internal/calendar/{availability,create-event}   internal/campaigns/alert-failure
 ```
@@ -61,6 +65,14 @@ access:  every CRM request -> session.getSessionAccess / requireCrmSession -> ac
 team:    admin/users -> staff-users.ts rules -> staff-users-data (tx: lock tenants row FOR NO KEY UPDATE, count seats, then write)
            -> user-limits.ts (Start 1, Plus 2, Pro 3); temp-password.ts for owner-set passwords
 password: password-change.ts (shared by owner card and auth/password-change) -> password-hash.ts (bcrypt 12); sign-in-check.ts for sign-in
+import:  admin/import/events -> google-event-pages (every page) -> import-rows / event-title-parse (name + phone from the title)
+           admin/import POST -> server re-reads each event -> appointment-import (same rule as the screen) -> createAppointment channel IMPORT
+           -> links the existing event, never writes to Google (calendar-import-rule.ts), no message sent
+agenda:  GET /api/appointments -> visits + external-calendar events -> agenda-calendar-rows (events are IN_CALENDAR | CANCELLED_IN_CALENDAR,
+           never a visit status; counters count visits only, #210)
+media:   whatsapp/sync -> wa-media-data.noteMediaFromSync -> fetchMediaAtArrival (<= 3 MiB, 6 s) | reminders/run round (wa-media-purge)
+           -> wa-media-ingest (admit by wa-media-rules, download by key via wa-media-origin, store via wa-media-storage)
+webhook: reminders/run round -> wa-webhook-rev.decideWebhook per line -> /webhook/set + one restart (base64 off for a business that is on, #154)
 chat:    api/chat -> credits.getCreditStatus -> ai/openrouter cascade -> ai/tools(toolsFor vertical) -> ai/execute-tool
 credits: credits.recordTokenUsage -> AiTokenLedger; pause -> campaigns pausedByCredits; notifyTenantOwner
 ```
@@ -77,11 +89,17 @@ lib/whatsapp.ts 118          lib/tenant.ts 75   lib/reminders.ts 63   lib/remind
 lib/reminder-run.ts 172       lib/reminder-data.ts 91   lib/reminder-state.ts 59   lib/reminder-badge.ts 21
 lib/reminder-messages.ts 122  lib/oauth-refresh.ts 58
 Team and access: tenant-host-guard.ts (+ -data), staff-users.ts, staff-users-data.ts, team-api.ts, user-limits.ts, temp-password.ts, account-state.ts, account-state-data.ts, password-change(-data).ts, password-hash.ts, sign-in-check.ts, permission-guard.ts (requireCrmSession)
-Also: patient-key, phone, location, pets, clinic-time, greeting, confirmation-words, rate-limit, trial, stripe, conekta, cloudinary
+Import (#189, #201): calendar-import-rule.ts (pure), calendar-import-data.ts, appointment-import(-data).ts, import-access.ts, import-rows.ts, import-view.ts, import-range.ts, import-row-state.ts, import-fill.ts, import-phone.ts, event-title-parse.ts, google-event-pages.ts
+Agenda (#210): agenda-calendar-rows.ts (pure), external-calendar.ts
+WhatsApp files (#182, #154): wa-media-rules.ts (pure), wa-media-data.ts, wa-media-ingest.ts, wa-media-origin.ts, wa-media-storage.ts, wa-media-purge.ts, wa-media-access.ts, wa-media-summary.ts, wa-webhook-rev.ts, wa-message-content.ts
+Messaging: lib/messaging/ (evolution-adapter.ts is the only client of the connection; send policy, outbox, bot-send-response.ts)
+Address (#206): address-point.ts (pure), google-maps-browser.ts
+Also: patient-key, phone, location, pets, clinic-time, time-zones, greeting, confirmation-words, rate-limit, trial, stripe, conekta, cloudinary
 ```
 
 ## Rules
 - Import Prisma from `@/lib/db` (not `@/lib/prisma`).
-- tenantId from session JWT or resolveBotTenant; never from request body.
+- tenantId from session JWT or resolveBotTenant; never from request body. Guard with `session?.user`, never `!session` alone.
+- Every appointment query filters `deletedAt: null`. Visits that are not imported: `NOT_IMPORTED` (calendar-import-rule.ts), never `NOT: { bookingChannel: "IMPORT" }`.
 - Validation: zod in src/lib/validations/index.ts.
 - Team permission `users.manage` (permissions.ts) and capability `team` (capabilities.ts, all plans).

@@ -2,16 +2,37 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending after ticket #182, WhatsApp files in the panel (updated 2026-11-27, branch `feat/182-media-origin`)
+### State on 2026-12-06, checked against `main` (`091f7b9`)
 
-**In production, switched off.** PR #188 (`dd819c3`) merged on 2026-11-27 at 07:44 UTC and deployed at 07:47 UTC; `prisma/sql/36-whatsapp-media` is applied to the real database (catalogue checked: two tables, row level security, three enums). No `WA_MEDIA_*` variable exists in the hosting, so the switch is off for every business. Detail of the feature: `.claude/rules/newaigent/whatsapp-messaging.md`, section "WhatsApp files in the panel". Evidence of the local test: `docs/qa/182-archivos-panel-whatsapp.md`. Plan: `.claude/plans/182-archivos-panel-whatsapp.plan.md` (v11).
+Read-only check: no open pull request; the suite on `main` has 1887 tests, 1881 pass, 0 fail, 6 skipped. Every branch named in a section title below is merged: the title is history, the text under it says what is still open.
 
-In branch `feat/182-media-origin` (not merged; every step below asks the owner separately):
+| Ticket | In production since | Still to do |
+|---|---|---|
+| #182 WhatsApp files in the panel | PR #188 (2026-11-27, 07:47 UTC); origin and fetch at arrival in PR #195 (09:56 UTC) | Production cases A1 to A14 (one run so far), the isolation case with a second business, the security scan, the privacy text |
+| #154 webhook without the file | PR #195 and PR #196 (2026-11-27, 11:16 UTC) | On only for the businesses on `WA_MEDIA_ENABLED_TENANTS`. Owner's decision of 2026-12-06: on for every business (code change, new ticket). The workflow delivery for stickers, view once and the round video note is not pasted |
+| #198 agenda reads every page of Google events | PR #202 (2026-11-30) | Outlook paging (no ticket yet) |
+| #189 imported visits never write to the calendar | PR #203 (2026-11-30) | Each business imports its own history. The owner ran the demo in production on the test business (the owner's word, 2026-12-06): an imported visit followed the calendar on each sync and the bot recognised the patient |
+| #201 "Importar desde tu calendario" | PR #204 and PR #205 (2026-11-30); on for every business with bookings and Google Calendar connected, no server switch | QA guides to rewrite |
+| #207 import screen on touch screens | PR #209 (2026-12-01) | Check on a real iPhone (0 of 14 cases run) |
+| #206 address text and map point | PR #208 (2026-12-03) | Confirm `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` in the hosting, then check in production |
+| #210 calendar events are not visits | PR #211 (2026-12-04, 00:07 UTC) | Screen not seen in production; Outlook not tested |
+
+- **Chat workflow**: the live version (`0f213d5e`, saved 2026-12-04 00:41 UTC) carries the rule "list the visits in the same turn" (seen in one real execution). Its documentation and test in `n8n/docs/` are pending. Second part, not started: `bot/context` returns the number's next visits on every turn.
+- **#154 measured in the workflow's executions on 2026-12-06** (read-only): for the two businesses on the list no file reached the workflow after 2026-11-27; one execution of 2026-12-05 from a business that is not on the list still carries the file. 17 stored executions hold a file (the oldest ones were pruned); deleting them is the owner's step.
+- **Test business**: its WhatsApp line was disconnected by the owner (seen 2026-12-06: only Google is connected). Disconnecting deletes the line's row, with the bot's identity text. A test with real messages needs the line connected again.
+- **Closed without a change on 2026-12-06** (owner): #199 (the clinic's line is disconnected until its history is imported; open it again if the delay comes back) and #190 (each business decides what a calendar color means). #200 is paused.
+- **Rotation pending**: on 2026-12-03 the internal key and the database password were shown in clear in two local terminals. The owner rotates them after the import round (see also "Keys exposed in public history" below).
+
+### Pending after ticket #182, WhatsApp files in the panel (updated 2026-12-06; PR #188, PR #195 and PR #196 are merged)
+
+**In production, on by a list.** PR #188 (`dd819c3`) merged on 2026-11-27 at 07:44 UTC and deployed at 07:47 UTC; `prisma/sql/36-whatsapp-media` is applied to the real database (catalogue checked: two tables, row level security, three enums). The store variables and `WA_MEDIA_ENABLED_TENANTS` are published since 2026-11-27 (owner's word: the test business and the clinic; the hosting cannot be read from here). Detail of the feature: `.claude/rules/newaigent/whatsapp-messaging.md`, section "WhatsApp files in the panel". Evidence of the local test: `docs/qa/182-archivos-panel-whatsapp.md`. Plan: `.claude/plans/182-archivos-panel-whatsapp.plan.md` (v12).
+
+Merged in PR #195 (2026-11-27, 09:54 UTC) and PR #196 (11:16 UTC):
 - The production origin (`wa-media-origin.ts`), the fetch at arrival from `whatsapp/sync` (3 MiB, 6 s for the whole attempt), the round tied to the run's clock (45 s, 20 s per file), no retries for a business that is off, a message gone from the connection closes `FAILED` `message_not_found`, the "too large" notice says where to see the file.
-- #154 by the list: merged in PR #195 (2026-11-27, 09:54 UTC). On the test line the call was accepted but the webhook kept the file: the connection keeps `webhookBase64` in memory until the line connects again. One manual restart of the test line (10:44 UTC, owner's yes; 200 in 84 ms, "open" within 3 s) fixed it: the next photo and the 2.1 MB video arrived without the file in the webhook and were stored. Branch `fix/154-webhook-restart`: the round restarts the line once after the call and marks only when it is open again (at most 2 tries per change).
+- #154 by the list (PR #195). On the test line the call was accepted but the webhook kept the file: the connection keeps `webhookBase64` in memory until the line connects again. One manual restart of the test line (10:44 UTC, owner's yes; 200 in 84 ms, "open" within 3 s) fixed it: the next photo and the 2.1 MB video arrived without the file in the webhook and were stored. PR #196: the round restarts the line once after the call and marks only when it is open again (at most 2 tries per change).
 
-Order after the merge:
-- The owner publishes the five `WA_MEDIA_STORE_*` variables with the production bucket (not the `-test` one), then `WA_MEDIA_ENABLED_TENANTS` with the test business only, and redeploys.
+How a business is switched on today:
+- The five `WA_MEDIA_STORE_*` variables point to the production bucket (not the `-test` one). A business enters `WA_MEDIA_ENABLED_TENANTS` and the hosting is redeployed.
 - When a business enters the list, the next round applies the webhook and restarts its line once: in the reminders run's answer, `media.webhooks.applied` 1 and `notOpenAfter` 0 (also logged as `[wa-webhook] webhook change`); then a test message with a photo must arrive without the file in the webhook (qa with n8narch, case A13).
 - Tests with the owner's phone on the test business: `.claude/local-test/qa/182-produccion-guia.md`.
 - `EVOLUTION_WEBHOOK_SECRET` must exist in the hosting: without it the round never applies the webhook (it never sends it unsigned). n8narch read on 2026-11-27 that the live workflow's webhook asks for no authentication: separate security finding.
@@ -21,8 +42,8 @@ Gates still open:
 - **`/ecc:security-scan`**: not run (needs Context7, owner's rule of 2026-11-25). The two storage packages (`@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` 3.1166.0, exact) were installed with the owner's explicit yes without the Context7 check. This branch adds no package.
 - A read-only mode for the WhatsApp adapter, so a local app can read from a live line without being able to disconnect it (the owner said "todavía no").
 - A second test business switched on, for the isolation test in the deployed app.
-- Privacy notice and terms before the clinic is switched on: files sent by WhatsApp are kept up to 30 days, a hidden file is destroyed within 30 days at most, the private store is named. For the owner's legal adviser.
-- n8n delivery (pasted by the owner): let stickers, view once and the round video note through the file guard. 22 runs of the workflow keep patient files in their execution data (n8narch); deleting them is the owner's step.
+- Privacy notice and terms: files sent by WhatsApp are kept up to 30 days, a hidden file is destroyed within 30 days at most, the private store is named. For the owner's legal adviser. The clinic entered the list on 2026-11-27 and the text is still pending.
+- n8n delivery (pasted by the owner): let stickers, view once and the round video note through the file guard. Not pasted on 2026-12-06 (the four nodes equal their "undo" text). 17 runs of the workflow keep patient files in their execution data (n8narch, 2026-12-06; they were 22 on 2026-11-27, the older ones were pruned); deleting them is the owner's step.
 
 Not measured: availability of a file one hour and one day after it was sent (the 26-nov photo and video are past 24 h; read-only measurement waits for the owner's yes); videos of 10 to 16 MB; voice notes recorded on iOS; a restart of a line with real traffic (the test line had none).
 
@@ -30,7 +51,7 @@ Separate tickets found on 2026-11-27: "Desconectar" deletes the whole `connected
 
 Follow-up tickets to open (drafts with the owner): keep a chat file in the patient history beyond 30 days; destroy the copy when the patient deletes the message for everyone; tell the owner when the store is full; serve the files under the platform's own domain; a business that disconnects its line stops seeing its whole chat history in the panel; `whatsapp_messages.type` only tells images apart.
 
-### Pending after switching off Google sign-in (2026-11-24, branch `fix/disable-google-signin`, not committed)
+### Pending after switching off Google sign-in (2026-11-24; merged in PR #184 on 2026-11-25)
 
 - Google sign-in (`/login`, `/registro`, NextAuth provider) is commented out until #151 is fixed. Closes the entry point; does not fix #151.
 - #151 still open: read-only query of users with a Google account and their business (to know if any customer already landed in the wrong one). Fix before turning Google back on: business from the host, existing users searched inside that business only.
@@ -38,36 +59,35 @@ Follow-up tickets to open (drafts with the owner): keep a chat file in the patie
 - Other paths that still create CUSTOMER users (not changed): `POST /api/appointments` (web booking, guest), `internal/bot/book` (WhatsApp, guest), `internal/triage` (guest), `src/lib/panel-appointments.ts` (panel agenda, guest) and the Google adapter in `auth.ts` (provider off). Guest accounts use a placeholder email and have no password, so they cannot sign in.
 - Customers who signed up with Google before cannot sign in now unless they use `/recuperar` to set a password (to verify with a real case).
 
-### Pending after the WhatsApp disconnect in two steps (2026-11-24, branch `fix/whatsapp-disconnect-diagnostics`)
+### Pending after the WhatsApp disconnect in two steps (2026-11-24; merged in PR #185 the same day)
 
-- Finish `doctorgcenter`: its instance is `close` in Evolution and its row is still in the database. Press disconnect again on `/admin/apps` without leaving the screen; it deletes a production instance, so it needs explicit approval.
+- `doctorgcenter` (state of 2026-11-24, not checked again): its instance was `close` in Evolution and its row was still in the database. The line was linked again on 2026-11-28 and disconnected minutes later (#199); read its row before acting on this note.
 - Background sweep (option B): finishes disconnects that the owner left half-way. Needs an approved scheduler (n8n workflow or Vercel cron) and a deploy.
 - Browser check not done: the redirect after connecting, the owner number that arrives in time, and a disconnect that continues across pages.
 - Confirm the Evolution logout and delete endpoints and the key each one uses on a test instance (sources so far are third-party).
 - Check that the QR screen and `tenant-context` (read by the bot) do not overwrite or misread `waStatus = disconnecting`.
-- Commit and merge: the changes are not committed; `origin/main` has PR #183 that the branch does not have. Re-run `/ecc:code-review` before committing.
-- Deploy needs approval; the local `.env.local` pointing to the demo is kept outside the repo (restore it to go back to the demo).
-### Pending after the #146 fix (2026-11-24, branch `fix/146-tenant-host-guard`, not committed)
+- The local `.env.local` pointing to the demo is kept outside the repo (restore it to go back to the demo).
 
-- Session vs host guard done in code and tests; **not in production**. After the deploy the owner runs `docs/qa/146-sesion-vs-host.md` with newy (write) and doctorgcenter (read only).
+### Pending after the #146 fix (2026-11-24; merged in PR #183 the same day)
+
+- Session vs host guard is in production since PR #183. The manual plan `docs/qa/146-sesion-vs-host.md` (newy with writes, doctorgcenter read only) has no run on record.
 - Cost: one primary-key read of the session's business per session read on a business host (none on the root domain or localhost).
 - Open: one session per browser (option B, separate ticket); blind cross-subdomain POSTs; a locked session (`{expires}`) still reads as signed in for the browser client (not part of #146).
 
-### Pending after the WhatsApp disconnect fix (2026-11-24, branch `fix/whatsapp-disconnect-evolution`, not committed)
+### Pending after the WhatsApp disconnect fix (2026-11-24; merged in PR #180 the same day)
 
-- Disconnecting WhatsApp now deletes the Evolution instance before the app row (`src/lib/whatsapp-disconnect-service.ts`). Not yet verified against a real instance: the logout/delete endpoints and the key each uses come from third-party docs (the official Evolution v2 pages returned 404 on 2026-11-24).
-- Full suite: 23 tests fail on `main` too (`n8n-p0-nodes`, `person-request`: Strip File Data, Booking Claim, Is File Message). Not caused by this change; pending a separate fix.
-- Tests are not a substitute for the human gate: nothing was deployed or committed.
+- Disconnecting WhatsApp now deletes the Evolution instance before the app row (`src/lib/whatsapp-disconnect-service.ts`). The logout/delete endpoints and the key each uses come from third-party docs (the official Evolution v2 pages returned 404 on 2026-11-24); there is no check against a test instance on record.
+- The 23 failing tests of that day (`n8n-p0-nodes`, `person-request`) are fixed: the suite on `main` has no failure on 2026-12-06.
 
 ### Pending after the wave of 2026-11-23 (branch `fix/ola-23-nov`, plan `.claude/plans/ola-23-nov.plan.md`)
 
 - **Real WhatsApp checks (deploy done)**: PR #137 is in production since 2026-11-22 01:20 UTC (`55bfa3d`), so the bot changes (#128 `bot/context`, #129 `bot/help`, #74 reply to SI) already reach WhatsApp. Checks C1-W, C2-W, C4-W of the plan (guide `docs/qa/ola-23-nov-humo-lunes.md`), from the test number `…2968`. Never use `…1960` (the number in newy's business profile) as a test patient; newy's connected WhatsApp line is `…1714` (since 2026-11-20 07:35 UTC).
-- **#141 booking limit is TOTAL (2026-11-22)**: max 3 active future visits per person (bot and public web, not the panel, not `bot/reschedule`); it replaces the per-day limit of #155 that allowed three visits every day. Refs #141; PR pending.
+- **#141 booking limit is TOTAL (2026-11-22)**: max 3 active future visits per person (bot and public web, not the panel, not `bot/reschedule`); it replaces the per-day limit of #155 that allowed three visits every day. Refs #141; merged in PR #158 (2026-11-23).
 - **n8n by hand**: `n8n/docs/cambios-n8n-2026-11-23.md`. Most urgent: #129, because the agent still promises "una persona del equipo te dará seguimiento" in the same reply when the app answers `not_requested` (only a booking for someone else with no request, name or complaint). The prompt keeps "molesto o enojado".
 - **#127 not done**: recalculating booked visits and moving calendar events when the zone changes. Only the review, the confirmation and the address check shipped.
 - **#128 friction left**: a patient stored as a nickname ("Anita") who gives a full name with another first word ("Ana Garza") still gets `patient_phone_required` (#72 compares first names).
 - **newy data, left as is**: its saved cancellation text starts with `[Zona horaria]` glued to "Hola" ("hora de MonterreyHola…"). Its zone moved Cancún → America/Monterrey on 2026-11-20 (approved test of C2).
-- **Test visits on newy**: `…2968`, Tue 24-nov 16:00, in person, confirmed (C3); it gets a real reminder on Tuesday about 13:00. The R0 visit on `…1960` is soft-deleted.
+- **Test visits on newy**: the visits of November no longer exist. newy's visits, chats and bot memory were emptied four times on 2026-12-03 and 2026-12-04 for the import demo, each time with a backup kept outside the repo.
 - **Improvement, not a bug**: `/ubicacion` shows no WhatsApp preview card (it redirects straight to Google Maps).
 - **Admin dark mode**: the panel does not follow the system dark mode (`<html class="light">`); not checked whether it is by design.
 
@@ -91,14 +111,13 @@ Follow-up tickets to open (drafts with the owner): keep a chat file in the patie
 
 ## Schema changes applied (history)
 
-Done so far: `prisma/sql/29-tenant-time-zone/` (`tenants.timeZone`, `tenants.timeZoneSource`, ticket #111): additive with defaults, tested on the local mirror (diff before, after `up.sql`, after `down.sql`; existing tenant rows unchanged), **applied to production** (confirmed read-only on 2026-11-18: both columns exist). `resolveBotTenant`, the reminders, the booking routes and both layouts select `timeZone`. `prisma/sql/28-help-requests/` (help state on `whatsapp_chats`, including `helpAssignedAt`, `users.whatsappNumber`, `tenants.helpEscalationMinutes`): additive; tested up, down and up again on the local throwaway database (an existing chat keeps the bot on and priority 0); **Applied to production on 2026-11-18** after a verified `pg_dump` backup (kept outside the repo) and an approval: the chats list, the sync route, `contact-status` and the reminders job read these columns, and they are in place. Done so far: `prisma/sql/27-appointment-soft-delete/` (`appointments.deletedAt`, `appointments.deletedById`, table `appointment_trail`, ticket #103): additive, tested on the local mirror (diff before, after `up.sql`, after `down.sql`; `down.sql` refuses while any visit is deleted or any trail row exists), **applied to production** (confirmed read-only on 2026-11-18: both columns and `appointment_trail` exist). Every appointment query filters `deletedAt`. `prisma/sql/23-user-access/` (`users.isActive`, `users.mustChangePassword` and `users.sessionVersion`, ticket #22): additive, tested on the local mirror (diff before, after `up.sql`, after `down.sql`; existing rows unchanged), **applied to production** (confirmed read-only on 2026-11-18: the three columns exist). Every session read selects these columns. `prisma/sql/19-staff-role/` (`STAFF` value in `UserRole`, ticket #21): **applied to production** (confirmed read-only on 2026-11-18: the enum has `STAFF`). The password reset lookup sends `'STAFF'` to the database. Its `down.sql` refuses to run while a STAFF user exists. `prisma/sql/22-referred-by/` (`referredByKey`, `referredByName` and an index on appointments), applied to the real database on 2026-11-06 after a verified `pg_dump` backup; additive. `prisma/sql/21-patient-intake/` (age, modality and meeting link on appointments, `Tenant.serviceModes`), applied to the real database on 2026-11-06 after a verified `pg_dump` backup (kept outside the repo); verified types, defaults and that the 32 existing appointments did not change. The throwaway-database `migrate diff` check was not run (no test database). The code that reads it is not deployed yet. `prisma/sql/16-reminder-attempts/` (ticket #16). `prisma/sql/17-plan-plus/` (PLUS value in `PlanId`), applied to production on 2026-11-05 after a verified backup; the code that uses it shipped with PR #49. There is no separate test database yet: local development uses the real one, so treat every local write as a production write.
+Later folders, applied to production: `prisma/sql/36-whatsapp-media/` (two tables with row level security and three enums, ticket #182; catalogue checked on 2026-11-27), `prisma/sql/33-chat-messaging-reactivation/` (2026-11-20), and `30-whatsapp-ban-prevention`, `31-whatsapp-outbox`, `32-whatsapp-risk`, `34-message-key-per-tenant` and `35-message-key-drop-global` (applied in November per the team's notes; not checked again for this line). The tickets #189, #198, #201, #206, #207 and #210 changed no table. Done so far: `prisma/sql/29-tenant-time-zone/` (`tenants.timeZone`, `tenants.timeZoneSource`, ticket #111): additive with defaults, tested on the local mirror (diff before, after `up.sql`, after `down.sql`; existing tenant rows unchanged), **applied to production** (confirmed read-only on 2026-11-18: both columns exist). `resolveBotTenant`, the reminders, the booking routes and both layouts select `timeZone`. `prisma/sql/28-help-requests/` (help state on `whatsapp_chats`, including `helpAssignedAt`, `users.whatsappNumber`, `tenants.helpEscalationMinutes`): additive; tested up, down and up again on the local throwaway database (an existing chat keeps the bot on and priority 0); **Applied to production on 2026-11-18** after a verified `pg_dump` backup (kept outside the repo) and an approval: the chats list, the sync route, `contact-status` and the reminders job read these columns, and they are in place. Done so far: `prisma/sql/27-appointment-soft-delete/` (`appointments.deletedAt`, `appointments.deletedById`, table `appointment_trail`, ticket #103): additive, tested on the local mirror (diff before, after `up.sql`, after `down.sql`; `down.sql` refuses while any visit is deleted or any trail row exists), **applied to production** (confirmed read-only on 2026-11-18: both columns and `appointment_trail` exist). Every appointment query filters `deletedAt`. `prisma/sql/23-user-access/` (`users.isActive`, `users.mustChangePassword` and `users.sessionVersion`, ticket #22): additive, tested on the local mirror (diff before, after `up.sql`, after `down.sql`; existing rows unchanged), **applied to production** (confirmed read-only on 2026-11-18: the three columns exist). Every session read selects these columns. `prisma/sql/19-staff-role/` (`STAFF` value in `UserRole`, ticket #21): **applied to production** (confirmed read-only on 2026-11-18: the enum has `STAFF`). The password reset lookup sends `'STAFF'` to the database. Its `down.sql` refuses to run while a STAFF user exists. `prisma/sql/22-referred-by/` (`referredByKey`, `referredByName` and an index on appointments), applied to the real database on 2026-11-06 after a verified `pg_dump` backup; additive. `prisma/sql/21-patient-intake/` (age, modality and meeting link on appointments, `Tenant.serviceModes`), applied to the real database on 2026-11-06 after a verified `pg_dump` backup (kept outside the repo); verified types, defaults and that the 32 existing appointments did not change. The throwaway-database `migrate diff` check was not run (no test database). The code that reads it is not deployed yet. `prisma/sql/16-reminder-attempts/` (ticket #16). `prisma/sql/17-plan-plus/` (PLUS value in `PlanId`), applied to production on 2026-11-05 after a verified backup; the code that uses it shipped with PR #49. `.env` points to the real database: treat every local write as a production write. A local copy on a separate PostgreSQL 17 server is used to prove `up.sql` and `down.sql` and for local rounds; the copied connection rows hold working credentials, so sends from an app on that copy are real.
 
 ## Known Issues / Pending
 
 ### Middleware (route blocking)
-- Route blocking on the root domain uses `NextResponse.rewrite(new URL("/_not-found", req.url))`.
-- The redirect to `/404` and the use of `x-forwarded-host` were explored but have problems in production on Vercel Edge.
-- **Current state**: The original middleware (with `req.headers.get("host")`) is restored as the most stable version.
+- **Current state (2026-12-06)**: the root-domain route block list is not active. The old root `middleware.ts` never ran and is no longer in the repo; `src/middleware.ts` only gates `/admin` by role, and the tenant comes from `resolveTenantSlug` (`src/lib/tenant.ts`). See "Tenant isolation" in `CLAUDE.md`.
+- History: a rewrite to `/_not-found`, a redirect to `/404` and `x-forwarded-host` were explored for that block list and had problems on the hosting's edge.
 
 ### Payments
 - Conekta tokenization must be done on the client with `Conekta.js` before calling the backend
@@ -106,12 +125,12 @@ Done so far: `prisma/sql/29-tenant-time-zone/` (`tenants.timeZone`, `tenants.tim
 
 ### Pending
 - **Schema in sync**: verified on 2026-11-02 with a read-only `prisma migrate diff`: `botEnabled`, `botPausedReason` and `businessHours` are already applied. Update 2026-11-10: `whatsapp_bot_memory` is now declared in the schema (`WhatsappBotMemory`) and a read-only `migrate diff` of the real database against the schema is empty (run it with `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`; the repo's `prisma.config.ts` reads `DIRECT_DATABASE_URL`).
-- **No test database**: local development and production share one database. A separate mirror database for tests, periodic backups and `prisma migrate` adoption are pending tasks.
+- **Test database**: `.env` and production share one database. A local copy exists for proving schema changes and local rounds (see "Schema changes applied"); periodic backups and `prisma migrate` adoption are pending tasks.
 - **Web appointments from before the time fix**: they were saved with UTC time (6 hours ahead). Fix with `local-utils/shift-web-appointments-utc-fix.mjs` (first without `--write`) and manually move the calendar events that get listed.
 - **Hardcoded secrets in n8n workflows** (internal key, Evolution API key, OpenRouter key in the social campaign). Move to credentials when n8n allows it, and rotate them. **Exposed in public history (2026-11-18):** commit `dade484` committed `n8n/workflows/*.json` with the live `EVOLUTION_API_KEY`, `INTERNAL_API_KEY` and `OPENROUTER_API_KEY`. The folder is git-ignored now, but the values remain in the public repo's history. Treat all three as compromised; the fix is rotation (Evolution server env, OpenRouter dashboard, Vercel, n8n), not history rewriting. Rotating the internal key cuts the bot briefly unless the readers accept both the old and new key during the switch (14 routes read `process.env.INTERNAL_API_KEY`).
 - **Social workflow**: if a publication fails after the text was generated, its tokens are not reported.
 - **Pets**: the `pets` table and `appointments.petId` exist in the database, but tests with real data are pending: the database queried on Oct. 26 was empty. `local-utils/check-pets.ts` still needs to be run with a real tenant.
-- **Reminders**: tested end to end locally; deploy and production verification are pending (see "Appointment Reminders and Confirmation").
+- **Reminders**: in production; the 15-minute run was read in real executions on 2026-11-27 (it also carries the file clean-up of #182). A custom cancellation text and the English language in a real send are not on record as tested (see `.claude/rules/newaigent/reminders.md`).
 - **Calendar sync fails silently**: if the connected calendar errors when booking, the appointment is saved only in the database, with no event and no notice.
 - **Reminder job race**: if saving `reminderSentAt` fails after a successful send, the next run sends again; there is no lock between overlapping runs. If `releaseVisit` fails after cancelling, the customer never gets the cancellation text.
 - **Password reset hardening** (security review 2026-11-06; pre-existing since PR #55, and since ticket #21 it also covers STAFF accounts): the 5-attempt cap can be bypassed with parallel `/confirm` requests (the counter is read, then incremented, and the rate limit is per server instance), so make the attempt count and the code consumption atomic; `/confirm` answers "expired" or "attempts used" only for existing accounts, which reveals them; `/request` takes longer when the account exists (it waits for the WhatsApp send). Minor: a session survives a password change made by the user in the CRM (a `/recuperar` reset now ends earlier sessions), and anyone who knows an email can spam the business WhatsApp with codes. Since ticket #22 a pending code is cleared when the password changes another way (owner card, forced change, owner reset), and a deactivated account gets no code.
@@ -123,11 +142,11 @@ Done so far: `prisma/sql/29-tenant-time-zone/` (`tenants.timeZone`, `tenants.tim
 - Trial expiry gate: `TrialBanner` and `TrialExpiredGate` exist, but the trial expiry gate in the admin layout still does not fully block all routes
 
 ### Plans, tools and billing: pending (as of 2026-11-05)
-Built on branch `feat/plan-plus-tools`, not committed or deployed. Database changes applied to production: `prisma/sql/17-plan-plus` (PLUS value) and `prisma/sql/18-enabled-tools` (`tenants.enabledTools`), each after a verified backup.
+Built on branch `feat/plan-plus-tools`, merged in PR #49 (2026-11-05). Database changes applied to production: `prisma/sql/17-plan-plus` (PLUS value) and `prisma/sql/18-enabled-tools` (`tenants.enabledTools`), each after a verified backup.
 
 Do not set a business to PLUS until the code that understands PLUS is live.
 
-- **Deploy the plan work.** Commit and open a pull request, then merge (merging deploys). Then run a browser check on a real login: sidebar, App Store cards, activation, locked pages, the 403 responses, and the checkout in MXN and USD.
+- **Browser check of the plan work** (deployed with PR #49). Run it on a real login: sidebar, App Store cards, activation, locked pages, the 403 responses, and the checkout in MXN and USD.
 - **Live Stripe prices.** The Plus prices in `.env` are test-mode prices. Production (Vercel) needs live-mode IDs for `STRIPE_PRICE_PLUS_MONTHLY` (MXN, $899) and `STRIPE_PRICE_PLUS_MONTHLY_DLLS` (USD, $49), plus the matching live Start and Pro prices.
 - **Mexico Start price.** The Stripe price for Start in MXN reads $500, but the published price is $499. Confirm which one is right.
 - **"View plans" upgrade path (later phase).** Locked tools show "Contact Newy team" as a plain label for now. Add a billing link or contact channel once the owner decides how plan changes happen.

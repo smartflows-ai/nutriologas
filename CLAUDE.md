@@ -109,11 +109,11 @@ Rescued from the old `.agents/` scaffold, because ECC has no equivalent. Applies
 
 ### Public repo and secrets
 - The repo is public. Never commit tokens, workflow JSON, screenshots with real names or phones, or anything under `local-utils/`.
-- n8n: reads are free; any write (import, edit, activate) needs explicit approval in chat and a backup of the current workflow outside the repo (`~/.n8n-backups/`, owner-only) first. Never print raw workflow JSON. `/n8n` runs only when the user types it. Details: `docs/claude/ecc-workflow.md`.
+- n8n: reads are free. Agents never write to n8n (no import, edit, activation, run or deletion of executions) and do not offer to: the owner pastes each change by hand, from a delivery prepared outside the repo (`~/.n8n-backups/`, owner-only) with a backup of the current workflow first (owner's decision, November 2026). Never print raw workflow JSON. `/n8n` runs only when the user types it. Details: `docs/claude/ecc-workflow.md`.
 
 ### UI essentials (full rules in `ui-tenant.md`, loaded with any `.tsx`)
 - No emojis in the UI; icons come from `lucide-react`, and an icon-only button has an `aria-label`.
-- Tenant screens use theme tokens (`bg-primary`, `var(--color-primary)`, `text-[color:var(--on-primary)]` on a primary fill), never a hex value or a palette color such as `green-600`. Run `node local-utils/minimal-ui/audit.js` and `node local-utils/minimal-ui/theme-colors.js` before and after a tenant UI change.
+- Tenant screens use theme tokens (`bg-primary`, `var(--color-primary)`, `text-[color:var(--on-primary)]` on a primary fill), never a hex value or a palette color such as `green-600`. Run `node local-utils/minimal-ui/audit.js` and `node local-utils/minimal-ui/theme-colors.js` before and after a tenant UI change. `local-utils/` is not in git, so a machine may not have them: then say so in the delivery and check by hand that there is no fixed color and no emoji.
 - Every UI text comes from i18n (`useTranslation()`, `t.crm.*`), never hardcoded.
 - A component portaled to `document.body` declares `style={{ fontFamily: "var(--font-family-base), system-ui, sans-serif" }}`.
 
@@ -161,4 +161,3 @@ npx tsx --env-file=.env local-utils/<script>.ts   # Scripts that touch the datab
 - **STRICT RULE**: a utility that tests something, diagnoses the database, simulates API calls, or is not part of the production app goes in one of these two folders. Never in the project root (`./`), in untracked temporary folders such as `scratch/`, or in `src/`.
 - Before any commit, PR or push, run `git diff --cached --name-only` and `git diff origin/main...HEAD --name-only`. Neither may list an added or modified path under `local-utils/`. A deletion (`D`) is allowed only when it untracks a file that used to be in git (how the legacy scripts leave the index). If an added or modified path appears, unstage it (`git restore --staged <file>`) and say so before committing.
 - Never use `git add -f` on a `local-utils/` file. Never stage with `git add -A` or `git add .`: stage files by name.
-- Status (2026-11-06): the test suites moved to `tests/`; the operator scripts are no longer tracked. Both changes are staged and not yet committed.

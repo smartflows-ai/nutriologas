@@ -61,7 +61,7 @@ Reduces preventable reasons WhatsApp bans a Baileys number. These are safeguards
 - **Required flags when creating an instance**:
   When creating or connecting an instance in `POST /api/apps/connect/whatsapp`, the following flags are strictly applied in the `/instance/create` payload as well as in `/settings/set` and `/webhook/set`:
   1. `events: ["MESSAGES_UPSERT"]` (fires the webhook on incoming messages).
-  2. `base64` of the webhook: **false for a business in `WA_MEDIA_ENABLED_TENANTS`, true for the rest** (#154, branch `feat/182-media-origin`). `webhookConfig` always takes it explicitly. See "Webhook by the list" below.
+  2. `base64` of the webhook: **false for a business in `WA_MEDIA_ENABLED_TENANTS`, true for the rest** (#154, PR #195). `webhookConfig` always takes it explicitly. See "Webhook by the list" below.
   3. `rejectCall: true` (automatically rejects voice calls).
   4. `groupsIgnore: true` (ignores group messages).
   5. `readMessages: true` (marks received messages as read).
@@ -87,7 +87,7 @@ Reduces preventable reasons WhatsApp bans a Baileys number. These are safeguards
 
 ## WhatsApp files in the panel (ticket #182)
 
-**State on 2026-11-27:** the base (PR #188, `dd819c3`) is in production since 07:47 UTC and `prisma/sql/36-whatsapp-media` is applied to the real database, but the switch is off for every business. The production origin, the fetch at arrival, the round tied to the run's clock and the webhook by the list are in branch `feat/182-media-origin` (not merged). Pending work: `docs/STATUS.md`. Evidence of the local test: `docs/qa/182-archivos-panel-whatsapp.md`.
+**State on 2026-12-06:** everything below is in production. The base (PR #188, `dd819c3`) since 2026-11-27 07:47 UTC, with `prisma/sql/36-whatsapp-media` applied to the real database; the production origin, the fetch at arrival, the round tied to the run's clock and the webhook by the list since PR #195 (09:56 UTC); the single restart of the line since PR #196 (11:16 UTC). A business is on only when it is on the list (see "Switch"). The owner decided on 2026-12-06 that it must be on for every business: that change is not in the code yet. Pending work: `docs/STATUS.md`. Evidence of the local test: `docs/qa/182-archivos-panel-whatsapp.md`.
 
 - **What it is**: a photo, audio, video (also the round video note, `ptvMessage`), document or sticker of a chat message, from the patient or sent by the business from its phone, gets one row in `whatsapp_media`. The copy lives 30 days in a private store and the panel shows it through a signed link that expires in 5 minutes. n8n never receives or passes the file, and the base64 an event may carry is never stored.
 - **Rules** (pure, `src/lib/wa-media-rules.ts`, tests `tests/wa-media-rules.test.ts`; owner decisions of 2026-11-24 to 2026-11-26):

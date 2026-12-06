@@ -4,9 +4,52 @@ All notable changes to Presto AI are documented here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] — WhatsApp files in the panel, ticket #182 (branch `feat/182-media-backend`)
+> Note of 2026-12-06: the six sections below that name a pull request are merged and in production. The older sections keep the "[Unreleased]" label they were written with; it is a label of this file, not their state.
 
-Not live: the switch is off for every business and SQL 36 is not applied to the real database.
+## 2026-12-04 — Calendar events are not visits, ticket #210 (PR #211)
+
+### Changed
+- In `/admin/citas` an event of the connected calendar that was never imported carries no visit status: it reads "En tu calendario", or "Cancelado en tu calendario" when the calendar cancelled it. New chip "En tu calendario (N)". `TOTAL` and the status chips count and list visits only; "Todas" counts visits and events (`src/lib/agenda-calendar-rows.ts`). Nothing is stored: the two statuses live only in the agenda's answer.
+
+### Tests
+- `tests/agenda-calendar-rows.test.ts`.
+
+## 2026-12-03 — Address text and map point, ticket #206 (PR #208)
+
+### Added
+- In Negocio, the address as customers read it and the exact point on the map are two separate things. Picking a suggestion saves the point and fills the text only when it was empty; editing the text keeps the point; "Quitar punto" keeps the text. A map with a pin that can be dragged (`MapPointPicker`, `src/lib/address-point.ts`). A notice that does not block when a business with premises has an address and no point.
+- Browser key `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`, separate from the server key; without it the map does not show and the rest works. The page policy opens to two exact Google Maps hosts.
+
+### Tests
+- `tests/address-point.test.ts`, `tests/address-point-wiring.test.ts`, `tests/maps-browser-guard.test.ts`.
+
+## 2026-11-30 and 2026-12-01 — Import from the calendar, tickets #198, #189, #201 and #207 (PR #202, #203, #204, #205, #209)
+
+### Added
+- "Citas → Importar desde tu calendario" (`/admin/citas/importar`, #201): reads the business's Google Calendar, shows each event as a row and turns the reviewed rows into visits. Routes `/api/admin/import`, `/events` and `/status`; permission `appointments.import` for owner and staff. On for every business with bookings and Google Calendar connected, with no server switch (PR #205).
+- Rule "an imported visit never writes to the calendar" (#189, `src/lib/calendar-import-rule.ts`): booking channel `IMPORT`, consent source `BUSINESS_IMPORT`, and a label on the visit card.
+- Sign-up and staff creation refuse the app's internal placeholder addresses (PR #205).
+
+### Changed
+- The agenda, the calendar view and the bot's busy hours read every page of Google events (#198, `src/lib/google-event-pages.ts`); before, everything past event 100 of a month was missing without an error.
+- An event is hidden from the agenda and the busy hours only while it is the exact double of a live imported visit.
+- The import screen works on any touch screen (#207): 16 px fields and 44 px targets unless a mouse is used on a wide screen.
+
+### Fixed
+- The same event imported twice at once leaves one visit.
+
+### Not included
+- Outlook: no import and no paging. No database change in any of these.
+
+## 2026-11-27 — The webhook stops carrying the file, ticket #154 (PR #195, PR #196)
+
+### Changed
+- For a business on `WA_MEDIA_ENABLED_TENANTS` the WhatsApp webhook no longer carries the file, so the workflow never receives it. The 15-minute round applies it by itself and restarts the line once so the connection reloads its webhook (`src/lib/wa-webhook-rev.ts`). A business off the list keeps the webhook with the file.
+- The production origin of #182: the app asks the connection for a file by its message key, at arrival (up to 3 MiB within 6 s) or in the round.
+
+## 2026-11-27 — WhatsApp files in the panel, ticket #182 (PR #188)
+
+Live since 2026-11-27: SQL 36 is applied to the real database and the feature is on for the businesses on a list (`WA_MEDIA_ENABLED_TENANTS`).
 
 ### Added
 - Tables `whatsapp_media` and `whatsapp_media_trail` (`prisma/sql/36-whatsapp-media`, with row level security on).
@@ -24,9 +67,9 @@ Not live: the switch is off for every business and SQL 36 is not applied to the 
 - Page policy: the origin of the private store is added to `img-src` and to a new `media-src`.
 
 ### Not included
-- The production origin that asks the WhatsApp connection for the file. See `docs/STATUS.md`.
+- The production origin that asks the WhatsApp connection for the file: it shipped the same day in PR #195 (section above).
 
-## [Unreleased] — Google sign-in switched off (branch `fix/disable-google-signin`)
+## 2026-11-25 — Google sign-in switched off (PR #184)
 
 ### Changed
 - Google sign-in is commented out, not deleted: the `GoogleProvider` in `src/lib/auth.ts`, the button of `/login` (it was already hidden by `GOOGLE_LOGIN_ENABLED = false`) and the button of `/registro` (it was always shown). `/api/auth/providers` lists only `credentials`, and `/api/auth/signin/google` no longer starts anything (it goes back to `/login`). Reason: ticket #151 (a new customer who signs in with Google could be saved in a business other than the store they came from) is not confirmed, so the entry point is closed until it is fixed.
@@ -37,7 +80,7 @@ Not live: the switch is off for every business and SQL 36 is not applied to the 
 ### Tests
 - `tests/google-signin-disabled.test.ts` (no active provider, no button, credentials intact, Calendar flow intact) and `tests/signup-disabled.test.ts` (page 404, API 404 with no user created, no active link to `/registro`, nothing else calls the register API, login, `/recuperar` and business sign-up intact).
 
-## [Unreleased] — WhatsApp disconnect in two steps (branch `fix/whatsapp-disconnect-diagnostics`)
+## 2026-11-24 — WhatsApp disconnect in two steps (PR #185)
 
 ### Changed
 - Disconnecting WhatsApp is two steps: the logout answers at once and the row is marked `disconnecting`; the screen then checks every 3 seconds (at most 2 minutes, from the click only) and deletes the instance and the row once Evolution reports the session closed. A failed delete keeps the row, marked `disconnect_failed`. Nothing resumes when the screen is opened again (`src/lib/whatsapp-disconnect-service.ts`, `src/lib/whatsapp-disconnect.ts`).
@@ -50,7 +93,8 @@ Not live: the switch is off for every business and SQL 36 is not applied to the 
 
 ### Tests
 - `tests/whatsapp-disconnect.test.ts`, `tests/whatsapp-owner-phone.test.ts`, `tests/progress-label.test.ts`, updated `tests/evolution-adapter.test.ts`.
-## [Unreleased] — #146 session vs host (branch `fix/146-tenant-host-guard`)
+
+## 2026-11-24 — #146 session vs host (PR #183)
 
 ### Fixed
 - #146: the session cookie has `Domain=.newaigent.com`, so a session of business A opened the panel and the store of business B under B's URL. The host's business (`resolveTenantSlug`, subdomain or `customDomain`) is now compared with `session.user.tenantId` (`src/lib/tenant-host-guard.ts`, data in `tenant-host-guard-data.ts`). On another business's host the access kind is `other_business`: the NextAuth `session` is empty (`{}`), so every route and page that reads the session sees no user (session-first routes use the host; the store shows the visitor as signed out). `/admin` (`requireCrmSession`) redirects to `https://<slug>.newaigent.com/admin` of the session's business (never the custom domain: the cookie is not sent there); `requirePermission` answers 403. The root domain, `www` and `localhost` are not compared. A business that cannot be read fails closed. The local redirect only keeps a numeric port from the Host header.
@@ -59,7 +103,7 @@ Not live: the switch is off for every business and SQL 36 is not applied to the 
 ### Tests
 - `tests/tenant-host-guard.test.ts` (21 cases: same, other, custom domain, root, localhost, no business, unknown host, redirect without loop, forged port, wiring) and a case in `tests/account-state.test.ts`. Manual production plan: `docs/qa/146-sesion-vs-host.md`.
 
-## [Unreleased] — WhatsApp disconnect (branch `fix/whatsapp-disconnect-evolution`)
+## 2026-11-24 — WhatsApp disconnect (PR #180)
 
 ### Fixed
 - Disconnecting WhatsApp in `/admin/apps` removes the Evolution instance too (logout with the instance token, best effort, then delete with the global key). The app row is deleted only when Evolution confirms the removal (or 404 = already gone); any other error keeps the row and the button shows an error. Server action `disconnectApp` and `DELETE /api/apps/[provider]` share `disconnectWhatsAppLine` (`src/lib/whatsapp-disconnect-service.ts`). The endpoints come from third-party docs and are pending a check on a test instance.
@@ -67,7 +111,7 @@ Not live: the switch is off for every business and SQL 36 is not applied to the 
 ### Tests
 - `tests/whatsapp-disconnect.test.ts` (7 cases, injected fetch). The full suite has 23 failures that already exist on `main` (`n8n-p0-nodes`, `person-request`), not part of this change.
 
-## [Unreleased] — wave of 2026-11-23 (branch `fix/ola-23-nov`)
+## 2026-11-22 — wave of 2026-11-23 (PR #137)
 
 ### Fixed
 - #128: a registered patient whose stored name has no surname is asked for it before booking. `bot/context` sends `patient.name: null` and `intake.askName: true` (`contextPatientView`, `intakeNeeds` in `src/lib/patient-intake.ts`), so the current prompt asks for it and `bot/book` no longer answers `full_name_required` after the patient confirmed their data. No n8n change.

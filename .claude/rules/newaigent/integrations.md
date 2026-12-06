@@ -34,6 +34,18 @@ paths:
 
 ---
 
+## Connected calendar: who owns an event (tickets #189, #198, #210)
+
+- **An imported visit never writes to the calendar** (`src/lib/calendar-import-rule.ts`, pure; owner, 2026-11-28). The event belongs to the business: the app copies it and never creates, moves or deletes it, by any path. To create, move or delete an event the caller must say which channel the visit comes from; a visit with channel `IMPORT` stops before credentials are read or Google is called (`calendar-sync.ts`). Cancel, no-show, release, delete, restore, reopen and the clean-up of stuck events all keep the link and the event of an imported visit.
+- **"The calendar rules"** (owner, 2026-11-30): an event is hidden from the agenda and from the busy hours only while it is the exact double of a live imported visit. When that visit is cancelled, deleted or moved in the app, the event shows again and holds its hour.
+- Filter visits that are not imported with `NOT_IMPORTED`, never with `NOT: { bookingChannel: "IMPORT" }`: older visits have a null channel and SQL would drop them. New customers on the home panel and in Newy AI do not count a person who only has imported visits.
+- Consent source for an imported visit: `BUSINESS_IMPORT` (the business declares that the patient agreed).
+- **Reading Google**: every page of events (`src/lib/google-event-pages.ts`, #198). Outlook is read without paging.
+- **An event that was never imported is not a visit** (#210): the agenda labels it "En tu calendario". Screen rules: `agenda.md`.
+- Tests: `tests/calendar-import-rule.test.ts`, `tests/calendar-sync-import.test.ts`, `tests/calendar-import-wiring.test.ts`, `tests/google-event-pages.test.ts`.
+
+---
+
 
 ## Cloudinary Folders
 
