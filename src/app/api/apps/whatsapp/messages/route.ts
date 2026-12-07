@@ -1,7 +1,7 @@
 // src/app/api/apps/whatsapp/messages/route.ts
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/permission-guard";
-import { mediaEnabledFor, mediaSummariesFor } from "@/lib/wa-media-data";
+import { mediaSummariesFor } from "@/lib/wa-media-data";
 import { NextRequest } from "next/server";
 
 export async function GET(req: NextRequest) {
@@ -22,8 +22,7 @@ export async function GET(req: NextRequest) {
     });
 
     // Each message carries the summary of its file (#182): kind, status, name, size as a number, never a link.
-    // A business that is off never reads the file tables: the chat shows only the marker, as before.
-    const media = mediaEnabledFor(tenantId) ? await mediaSummariesFor(tenantId, newest.map((message) => message.id)) : new Map();
+    const media = await mediaSummariesFor(tenantId, newest.map((message) => message.id));
     const messages = newest.reverse().map((message) => ({ ...message, media: media.get(message.id) ?? null }));
     return Response.json({ messages });
   } catch (error: any) {

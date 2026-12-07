@@ -1,7 +1,7 @@
 // src/lib/wa-media-purge.ts
 // Ticket #182, plan R5 and section 4 step 7: run at the end of the 15-minute job (reminders/run), in its own error
 // block. Destroys the copies that are due (their 30th day, hidden or not; a deleted chat), for every business, and
-// retries the files still to fetch, only for businesses that are on. A copy is marked destroyed only after the store
+// retries the files still to fetch, of every business, when the store is configured (#213). A copy is marked destroyed only after the store
 // removed it: if removing fails, the row stays as it is and the next run tries again.
 // Destruction and retries are tied to the run's clock (plan v11): the workflow node that calls the job gives up after
 // 60 s, so a row or a file starts only when its whole slot fits before RUN_DEADLINE_MS. What is not started is not
@@ -58,9 +58,8 @@ export interface PurgeDeps {
   storeConfigured: boolean;
   listDue(now: Date, limit: number): Promise<PurgeRow[]>;
   markDestroyed(mediaId: string, status: MediaStatus, at: Date): Promise<void>;
-  /** Businesses that are on: only their files are retried. Destruction does not look at it. */
-  enabledTenantIds: readonly string[];
-  listRetryable(now: Date, idleMs: number, limit: number, tenantIds: readonly string[]): Promise<string[]>;
+  /** Files still to fetch, of every business (#213). */
+  listRetryable(now: Date, idleMs: number, limit: number): Promise<string[]>;
   /** Null while no origin of files is configured: nothing is retried. */
   ingest: ((mediaId: string) => Promise<IngestOutcome>) | null;
 }
@@ -108,8 +107,9 @@ export async function runMediaPurge(deps: PurgeDeps, now: Date, clock: RunClock)
     else if (outcome === "failed") result.destroyFailed += 1;
     else result.waitingForStore += 1;
   }
-  if (!deps.ingest || deps.enabledTenantIds.length === 0) return result;
-  const retryable = await deps.listRetryable(now, RETRY_IDLE_MS, RETRY_BATCH, deps.enabledTenantIds);
+  // Without an origin or a store there is nowhere to fetch from or keep a file: nothing is retried.
+  if (!deps.ingest || !deps.storeConfigured) return result;
+  const retryable = await deps.listRetryable(now, RETRY_IDLE_MS, RETRY_BATCH);
   for (let index = 0; index < retryable.length; index += 1) {
     if (!fitsInRun(clock, FILE_SLOT_MS)) {
       result.leftForNextRun = retryable.length - index;

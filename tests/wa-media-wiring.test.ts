@@ -4,7 +4,7 @@
 // Run with: npx tsx --test tests/wa-media-wiring.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 const file = (rel: string): string => path.join(__dirname, "..", rel);
@@ -56,8 +56,8 @@ test("deleting a chat marks its files for destruction in the same transaction, b
   assert.match(CHAT, /\$transaction\(/);
 });
 
-test("sync notes the file only for businesses that are on, and a media failure never breaks the sync", () => {
-  assert.match(SYNC, /mediaEnabledFor\(tenantId\)/);
+test("#213: sync notes the file for any business, only when the store is configured, and a media failure never breaks the sync", () => {
+  assert.match(SYNC, /if \(stored && mediaStoreConfigured\(\)\) \{/);
   assert.match(SYNC, /noteMediaFromSync\(/);
   assert.match(SYNC, /noteMediaFromSync\([\s\S]*?\.catch\(/);
 });
@@ -68,8 +68,8 @@ test("the 15-minute job runs the media purge in its own error block, after the r
   assert.match(block, /try \{[\s\S]*runMediaPurge[\s\S]*\} catch/);
 });
 
-test("the bot's media answer adds the storage line only for businesses that are on, with their privacy link", () => {
-  assert.match(BOT_MEDIA, /mediaReplyText\(bot\.messageLanguage, bot\.tenantName, \{ storesFiles: mediaEnabledFor\(bot\.tenantId\), privacyUrl: bot\.privacyUrl \}\)/);
+test("#213: the bot's media answer adds the storage line for any business only when the store is configured", () => {
+  assert.match(BOT_MEDIA, /mediaReplyText\(bot\.messageLanguage, bot\.tenantName, \{ storesFiles: mediaStoreConfigured\(\), privacyUrl: bot\.privacyUrl \}\)/);
 });
 
 test("the page policy lets images, audio and video load from the store origin, read from the server variable", () => {
@@ -85,32 +85,47 @@ test("no media file of the app calls a send route or the bot", () => {
   }
 });
 
-test("a business that is off never reads the new tables from the panel (the plan: off shows only the marker)", () => {
-  assert.match(MESSAGES, /mediaEnabledFor\(tenantId\)/);
-  const gate = MESSAGES.indexOf("mediaEnabledFor(tenantId)");
-  assert.ok(gate > 0 && gate < MESSAGES.indexOf("mediaSummariesFor("), "the switch is checked before the query");
+test("#213: the panel reads the files of any business, always with the chats permission and the session's business", () => {
+  assert.match(MESSAGES, /const media = await mediaSummariesFor\(tenantId, /);
   for (const route of [LINK, HIDE, RESTORE]) {
-    const at = route.indexOf("mediaEnabledFor(tenantId)");
-    assert.ok(at > 0, "the route checks the switch");
-    assert.ok(at < route.search(/findMediaForTenant\(|setMediaHidden\(/), "before touching the table");
+    assert.match(route, /requirePermission\("whatsapp\.chats"\)/);
+    assert.match(route, /(findMediaForTenant|setMediaHidden)\(tenantId, params\.id/);
     assert.match(route, /whatsapp_media_not_found/);
   }
 });
 
-test("deleting a chat and the destruction job do not depend on the switch: a business turned off still destroys", () => {
-  assert.doesNotMatch(CHAT, /mediaEnabledFor/);
-  assert.doesNotMatch(RUN, /mediaEnabledFor/);
+// ── #213: no list of businesses anywhere ────────────────────────────────────
+
+/** Built from parts so this file does not name them itself. */
+const LIST_NAMES = ["WA_MEDIA_" + "ENABLED_TENANTS", "media" + "EnabledFor", "isMedia" + "EnabledFor", "media" + "EnabledTenantIds", "enabled" + "TenantIds"];
+const THIS_FILE = path.join("tests", "wa-media-wiring.test.ts");
+
+function filesUnder(rel: string): string[] {
+  const full = file(rel);
+  if (!existsSync(full)) return [];
+  if (statSync(full).isFile()) return [rel];
+  return readdirSync(full).flatMap((name) => filesUnder(path.join(rel, name)));
+}
+
+test("#213: nobody reads the list of businesses: not the code, the tests, the rules, the status or the code maps", () => {
+  const scanned = ["src", "tests", ".claude/rules", "docs/STATUS.md", "docs/CODEMAPS"].flatMap(filesUnder).filter((rel) => rel !== THIS_FILE);
+  assert.ok(scanned.length > 100, "the scan reads the tree");
+  const found = scanned.flatMap((rel) => {
+    const source = readFileSync(file(rel), "utf8");
+    return LIST_NAMES.filter((name) => source.includes(name)).map((name) => `${rel}: ${name}`);
+  });
+  assert.deepEqual(found, []);
 });
 
 // ── #182 production round: the file is fetched at arrival and by the 15-minute round (plan v9-v11) ──
 
 const ORIGIN = read("src/lib/wa-media-origin.ts");
 
-test("sync tries the download right after noting the file, only for a business that is on, and never breaks", () => {
-  const gate = SYNC.indexOf("mediaEnabledFor(tenantId)");
+test("sync tries the download right after noting the file, only when the store is configured, and never breaks", () => {
+  const gate = SYNC.indexOf("mediaStoreConfigured()");
   const note = SYNC.indexOf("noteMediaFromSync(");
   const fetchNow = SYNC.indexOf("fetchMediaAtArrival(");
-  assert.ok(gate > 0 && gate < note && note < fetchNow, "switch, then the row, then the attempt");
+  assert.ok(gate > 0 && gate < note && note < fetchNow, "store gate, then the row, then the attempt");
   assert.match(SYNC, /fetchMediaAtArrival\([\s\S]*?\.catch\(/);
 });
 
@@ -126,10 +141,10 @@ test("the 15-minute job passes the real origin and the run's own clock to the ro
   assert.match(RUN, /runMediaPurge\(mediaPurgeDeps\(serverMediaOrigin\(\)\), now, runClockFrom\(startedAt\)\)/);
 });
 
-test("the retries list only businesses that are on, and an empty list asks nothing", () => {
-  const block = DATA.slice(DATA.indexOf("export async function listRetryable"));
-  assert.match(block, /if \(tenantIds\.length === 0\) return \[\];/);
-  assert.match(block, /tenantId: \{ in: \[\.\.\.tenantIds\] \}/);
+test("#213: the retries list the rows of every business (an internal job: each row is fetched with its own business)", () => {
+  assert.match(DATA, /export async function listRetryable\(now: Date, idleMs: number, limit: number\): Promise<string\[\]>/);
+  const block = DATA.slice(DATA.indexOf("export async function listRetryable"), DATA.indexOf("export function mediaPurgeDeps"));
+  assert.doesNotMatch(block, /tenantId: \{ in:/);
 });
 
 test("the origin is built from the row's business only: its own line and key, read from its own row", () => {

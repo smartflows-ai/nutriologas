@@ -1,7 +1,7 @@
 // tests/wa-webhook-rev.test.ts
-// Ticket #182 / #154 (plan v11): the WhatsApp webhook stops carrying the file (base64 false) only for the businesses
-// that are on, and the app applies it by itself in the 15-minute round, once per line, with no disconnect and no QR.
-// A business taken off the list gets the usual webhook back. Everything is injected: no network, no database.
+// Ticket #182 / #154 / #213: the WhatsApp webhook never carries the file (base64 false), for every business, and the
+// app applies it by itself in the 15-minute round, once per line, with no disconnect and no QR. There is no list of
+// businesses. Everything is injected: no network, no database.
 // Run with: npx tsx --test tests/wa-webhook-rev.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -15,6 +15,7 @@ import {
   WEBHOOK_BASE64_META,
   WEBHOOK_RESTART_FOR_META,
   WEBHOOK_RESTART_TRIES_META,
+  WEBHOOK_BASE64,
   WEBHOOK_SET_TIMEOUT_MS,
   WEBHOOK_SLOT_MS,
   decideWebhook,
@@ -28,6 +29,7 @@ import { RUN_DEADLINE_MS, type RunClock } from "../src/lib/wa-media-purge";
 import { createInstance, restartInstance, setWebhook, type EvolutionConfig } from "../src/lib/messaging/evolution-adapter";
 
 const ON = "0b6f1a52-6a7e-4f43-9d55-1c1f0e7a9a11";
+/** A business that was never on the old list: it is treated like any other. */
 const OFF = "7d2c9e10-3b4a-4c5d-8e6f-a1b2c3d4e5f6";
 const FRESH: RunClock = { elapsedMs: () => 0 };
 
@@ -35,32 +37,32 @@ const READY = { connected: true, hasConfig: true, hasUrl: true, hasSecret: true,
 
 // ── The rule ────────────────────────────────────────────────────────────────
 
-test("a business that is on and has no mark gets the webhook without the file", () => {
-  assert.deepEqual(decideWebhook({ enabled: true, stored: null, ...READY }), { action: "apply", base64: false });
+test("#213: the file never travels in the webhook, for any business", () => {
+  assert.equal(WEBHOOK_BASE64, false);
+});
+
+test("a line without a mark, of any business, gets the webhook without the file", () => {
+  assert.deepEqual(decideWebhook({ stored: null, ...READY }), { action: "apply", base64: false });
 });
 
 test("a line already applied is left alone: one call per line, only once", () => {
-  assert.deepEqual(decideWebhook({ enabled: true, stored: false, ...READY }), { action: "skip", reason: "up_to_date" });
+  assert.deepEqual(decideWebhook({ stored: false, ...READY }), { action: "skip", reason: "up_to_date" });
 });
 
-test("a business that is off and has no mark is never called (today's lines keep the usual webhook)", () => {
-  assert.deepEqual(decideWebhook({ enabled: false, stored: null, ...READY }), { action: "skip", reason: "up_to_date" });
-  assert.deepEqual(decideWebhook({ enabled: false, stored: true, ...READY }), { action: "skip", reason: "up_to_date" });
-});
-
-test("a business taken off the list gets the usual webhook back", () => {
-  assert.deepEqual(decideWebhook({ enabled: false, stored: false, ...READY }), { action: "apply", base64: true });
+test("a line marked with the file (a business taken off the old list) gets the webhook without the file", () => {
+  assert.deepEqual(decideWebhook({ stored: true, ...READY }), { action: "apply", base64: false });
 });
 
 test("without a connected line, the connection, the stored address or the secret, it is skipped with a short code", () => {
   const cases = [
     [{ connected: false }, "line_not_connected"],
+    [{ restartTries: MAX_RESTART_TRIES }, "restart_gave_up"],
     [{ hasConfig: false }, "no_connection_config"],
     [{ hasUrl: false }, "no_webhook_url"],
     [{ hasSecret: false }, "no_secret"],
   ] as const;
   for (const [missing, reason] of cases) {
-    assert.deepEqual(decideWebhook({ enabled: true, stored: null, ...READY, ...missing }), { action: "skip", reason }, reason);
+    assert.deepEqual(decideWebhook({ stored: null, ...READY, ...missing }), { action: "skip", reason }, reason);
   }
 });
 
@@ -112,7 +114,6 @@ function world(
     async listLines() {
       return options.lines ?? [line(ON), line(OFF)];
     },
-    enabledFor: (tenantId) => tenantId === ON,
     hasConfig: options.hasConfig ?? true,
     secret: options.secret === undefined ? "S3CRET" : options.secret,
     async stateOf(l) {
@@ -145,13 +146,14 @@ function world(
   return { deps, calls, logs, sleptMs: () => slept };
 }
 
-test("only the line of the business that is on is applied, with its own key, its stored address and the signed headers", async () => {
+test("#213: the line of every business is applied, each with its own key, its stored address and the signed headers", async () => {
   const { deps, calls } = world();
   const result = await reconcileWebhooks(deps, FRESH);
-  assert.equal(result.applied, 1);
-  assert.ok(calls.includes(`set:slug-${ON}:KEY-${ON.slice(0, 4)}:https://hooks.example/slug-${ON}:false:{"jwt_key":"S3CRET"}`));
-  assert.ok(!calls.some((c) => c.startsWith(`set:slug-${OFF}`)), "the business that is off is not called");
-  assert.ok(calls.includes(`mark:${ON}:false`));
+  assert.equal(result.applied, 2);
+  for (const tenantId of [ON, OFF]) {
+    assert.ok(calls.includes(`set:slug-${tenantId}:KEY-${tenantId.slice(0, 4)}:https://hooks.example/slug-${tenantId}:false:{"jwt_key":"S3CRET"}`));
+    assert.ok(calls.includes(`mark:${tenantId}:false`));
+  }
 });
 
 test("after the change the line is restarted ONCE (the connection keeps the old setting in memory), and marked when open", async () => {
@@ -190,7 +192,7 @@ test("after two tries for the same change the system stops and reports it: a per
   assert.equal(result.skipped.restart_gave_up, 1);
 });
 
-test("the tries start again when the wanted value changes (the business left and came back to the list)", async () => {
+test("tries made for the old value (the webhook with the file) do not count for the change to without it", async () => {
   const { deps, calls } = world({ lines: [line(ON, { restartTries: MAX_RESTART_TRIES, restartFor: true })] });
   const result = await reconcileWebhooks(deps, FRESH);
   assert.equal(result.applied, 1);
@@ -214,14 +216,14 @@ test("without the secret nothing is sent (the webhook is never set without its h
   const { deps, calls } = world({ secret: null });
   const result = await reconcileWebhooks(deps, FRESH);
   assert.equal(result.applied, 0);
-  assert.equal(result.skipped.no_secret, 1);
+  assert.equal(result.skipped.no_secret, 2);
   assert.ok(!calls.some((c) => c.startsWith("set:") || c.startsWith("mark:")));
 });
 
 test("a failed call marks nothing, so the next round tries again", async () => {
   const { deps, calls } = world({ setFails: true });
   const result = await reconcileWebhooks(deps, FRESH);
-  assert.equal(result.failed, 1);
+  assert.equal(result.failed, 2);
   assert.ok(!calls.some((c) => c.startsWith("mark:")));
 });
 
@@ -229,12 +231,12 @@ test("a line that does not fit in the run's time is not called and waits for the
   const late: RunClock = { elapsedMs: () => RUN_DEADLINE_MS - WEBHOOK_SLOT_MS + 1 };
   const { deps, calls } = world();
   const result = await reconcileWebhooks(deps, late);
-  assert.equal(result.leftForNextRun, 1);
+  assert.equal(result.leftForNextRun, 2);
   assert.deepEqual(calls, []);
 });
 
 test("lines already up to date cost nothing: no state read, no call", async () => {
-  const { deps, calls } = world({ lines: [line(ON, { stored: false }), line(OFF)] });
+  const { deps, calls } = world({ lines: [line(ON, { stored: false }), line(OFF, { stored: false })] });
   const result = await reconcileWebhooks(deps, FRESH);
   assert.deepEqual(calls, []);
   assert.equal(result.skipped.up_to_date, 2);
@@ -294,11 +296,10 @@ test("restartInstance asks the connection to restart one instance with its own k
   assert.equal((calls[0].init.headers as Record<string, string>).apikey, "INST");
 });
 
-test("connecting a line sets the webhook by the same list, and writes the mark it applied", () => {
-  assert.match(CONNECT, /const webhookBase64 = !mediaEnabledFor\(tenantId\)/);
-  assert.match(CONNECT, /createInstance\(cfg, \{[^}]*base64: webhookBase64/);
-  assert.match(CONNECT, /setWebhook\(cfg, \{[^}]*base64: webhookBase64/);
-  assert.equal((CONNECT.match(/\[WEBHOOK_BASE64_META\]: webhookBase64/g) ?? []).length >= 1, true);
+test("#213: a new or reconnected line is born without the file, for any business, and writes the mark it applied", () => {
+  assert.match(CONNECT, /createInstance\(cfg, \{[^}]*base64: WEBHOOK_BASE64/);
+  assert.match(CONNECT, /setWebhook\(cfg, \{[^}]*base64: WEBHOOK_BASE64/);
+  assert.equal((CONNECT.match(/\[WEBHOOK_BASE64_META\]: WEBHOOK_BASE64/g) ?? []).length >= 1, true);
 });
 
 test("the 15-minute round applies the webhooks before retrying files, inside the same error block and clock", () => {

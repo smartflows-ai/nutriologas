@@ -4,14 +4,13 @@
 import type { UserRole } from "@prisma/client";
 import { requirePermission } from "@/lib/permission-guard";
 import { apiError } from "@/lib/api-errors";
-import { mediaEnabledFor, setMediaHidden } from "@/lib/wa-media-data";
+import { setMediaHidden } from "@/lib/wa-media-data";
 
 export async function POST(_req: Request, { params }: { params: { id: string } }) {
   const access = await requirePermission("whatsapp.chats");
   if (!access.ok) return access.response;
   // The role comes from the session that passed requirePermission (owner or staff), never from the request.
   const { tenantId, session, role } = access;
-  if (!mediaEnabledFor(tenantId)) return apiError("whatsapp_media_not_found", 404);
 
   const result = await setMediaHidden(tenantId, params.id, { userId: session.user.id, role: role as UserRole }, true);
   if (result === "not_found") return apiError("whatsapp_media_not_found", 404);

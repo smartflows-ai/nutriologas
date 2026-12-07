@@ -36,7 +36,7 @@ Team         owner manages staff users: /admin/equipo, /api/admin/users; seats p
 Newy AI      /api/chat -> openrouter cascade -> tools.ts -> execute-tool.ts (Prisma)
 WhatsApp bot Evolution -> n8n agent -> /api/internal/bot/* (book, cancel, reschedule, help, handoff, media...)
 WA files     whatsapp/sync notes a file -> wa-media-ingest fetches it by message key -> private store 30 days -> panel by signed link
-             (#182; on per business by WA_MEDIA_ENABLED_TENANTS; the webhook drops the file for those businesses, #154)
+             (#182; on for every business, #213; kept only when the store is configured; the webhook never carries the file, #154)
 Import       /admin/citas/importar -> /api/admin/import/* -> Google Calendar (read only) -> visits with channel IMPORT (#201, #189)
 Reminders    n8n cron 15min -> /api/internal/reminders/run (no LLM; 502 if every send failed; failures kept on the visit, badge in /admin/citas)
 Campaigns    n8n -> /api/campaigns/social/due|context -> Meta Graph -> webhook ledger

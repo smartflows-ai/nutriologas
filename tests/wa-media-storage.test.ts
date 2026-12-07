@@ -12,6 +12,7 @@ import {
   contentDispositionFor,
   createMediaStore,
   mediaStoreConfigFromEnv,
+  mediaStoreConfigured,
   mediaStoreFromEnv,
   serverMediaStore,
   safeDownloadName,
@@ -47,6 +48,13 @@ test("the store is configured only when the five variables are present", () => {
     assert.equal(mediaStoreConfigFromEnv({ ...FULL_ENV, [name]: "   " }), null, name);
   }
   assert.equal(mediaStoreConfigFromEnv({}), null);
+});
+
+test("#213: the store is a fact of the platform, the one gate for keeping files (no list of businesses)", () => {
+  assert.equal(mediaStoreConfigured(FULL_ENV), true);
+  assert.equal(mediaStoreConfigured({}), false);
+  assert.equal(mediaStoreConfigured({ ...FULL_ENV, WA_MEDIA_STORE_BUCKET: " " }), false);
+  assert.equal(mediaStoreConfigured({ ...FULL_ENV, WA_MEDIA_STORE_ENDPOINT: "http://store.example.com" }), false);
 });
 
 test("the endpoint must be https, or http only on this machine", () => {

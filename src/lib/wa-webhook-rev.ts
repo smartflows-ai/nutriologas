@@ -1,9 +1,9 @@
 // src/lib/wa-webhook-rev.ts
-// Ticket #182 / #154 (plan v11): the WhatsApp webhook stops carrying the file (base64 false) only for the businesses
-// that are on (WA_MEDIA_ENABLED_TENANTS), and the app applies it by itself in the 15-minute round: one short call per
-// line, only when its mark (metadata.webhookBase64) differs from what the list wants. No disconnect, no QR, no script.
-// - A line without a mark keeps the webhook it was created with (base64 true, the code's value until this change), so
-//   a business that is off is never called. A business taken off the list gets the usual webhook back.
+// Ticket #182 / #154 / #213: the WhatsApp webhook never carries the file (base64 false), for every business: there is
+// no list. The app applies it by itself in the 15-minute round: one short call per line, only when its mark
+// (metadata.webhookBase64) is not already false. No disconnect, no QR, no script.
+// - A line without a mark keeps the webhook it was created with (base64 true, the code's value before #154), so it is
+//   applied once. A line marked true (a business that was off under the old list) is applied once too.
 // - The address is the one stored on the line (the one it uses today). Without that address, the connection config or
 //   the signing secret, the line is skipped with a short code: the connection replaces the whole webhook config, so
 //   sending it without its headers would drop the signature.
@@ -12,7 +12,7 @@
 //   restarted ONCE (the session is kept) and the mark is written only when it is "open" again within the wait: the mark
 //   means "applied and reloaded". Never a restart loop: a line that does not come back is not marked, its try is kept
 //   in metadata, and after MAX_RESTART_TRIES for the same change the round stops and reports it (a person looks at it).
-//   The tries start again when the wanted value changes (the business leaves and comes back to the list).
+//   Tries recorded for another value (the old webhook with the file) do not count.
 // The pure part is tested with everything injected (tests/wa-webhook-rev.test.ts).
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -26,10 +26,11 @@ import {
   type ConnectionStateValue,
 } from "@/lib/messaging/evolution-adapter";
 import { fitsInRun, type RunClock } from "@/lib/wa-media-purge";
-import { mediaEnabledFor } from "@/lib/wa-media-data";
 
 /** Key of the mark in connected_apps.metadata (no schema change): the base64 value last applied to the line. */
 export const WEBHOOK_BASE64_META = "webhookBase64";
+/** #213: the file never travels in the webhook, for any business; the app asks for it by key (#182). */
+export const WEBHOOK_BASE64 = false;
 /** One webhook call never waits longer than this. */
 export const WEBHOOK_SET_TIMEOUT_MS = 5_000;
 /** Each read of the line's state. */
@@ -58,14 +59,13 @@ export type WebhookSkip =
 export type WebhookDecision = { action: "apply"; base64: boolean } | { action: "skip"; reason: WebhookSkip };
 
 export interface WebhookInput {
-  enabled: boolean;
   /** The mark of the line; null when it has none (lines created before this change). */
   stored: boolean | null;
   connected: boolean;
   hasConfig: boolean;
   hasUrl: boolean;
   hasSecret: boolean;
-  /** Restarts already tried for the value the list wants now. */
+  /** Restarts already tried for the webhook without the file. */
   restartTries: number;
 }
 
@@ -88,20 +88,14 @@ export function restartTriesOf(metadata: unknown): { tries: number; wantedFor: b
   return { tries, wantedFor };
 }
 
-/** On: the file does not travel in the webhook (the app asks for it by key). Off: the usual webhook. */
-export function wantedBase64(enabled: boolean): boolean {
-  return !enabled;
-}
-
 export function decideWebhook(input: WebhookInput): WebhookDecision {
-  const wanted = wantedBase64(input.enabled);
-  if ((input.stored ?? LEGACY_BASE64) === wanted) return { action: "skip", reason: "up_to_date" };
+  if ((input.stored ?? LEGACY_BASE64) === WEBHOOK_BASE64) return { action: "skip", reason: "up_to_date" };
   if (!input.connected) return { action: "skip", reason: "line_not_connected" };
   if (!input.hasConfig) return { action: "skip", reason: "no_connection_config" };
   if (!input.hasUrl) return { action: "skip", reason: "no_webhook_url" };
   if (!input.hasSecret) return { action: "skip", reason: "no_secret" };
   if (input.restartTries >= MAX_RESTART_TRIES) return { action: "skip", reason: "restart_gave_up" };
-  return { action: "apply", base64: wanted };
+  return { action: "apply", base64: WEBHOOK_BASE64 };
 }
 
 export interface WebhookLine {
@@ -119,7 +113,6 @@ export interface WebhookLine {
 
 export interface WebhookDeps {
   listLines(): Promise<WebhookLine[]>;
-  enabledFor(tenantId: string): boolean;
   hasConfig: boolean;
   /** The signing secret; null when this server has none. */
   secret: string | null;
@@ -206,13 +199,12 @@ export async function reconcileWebhooks(deps: WebhookDeps, clock: RunClock): Pro
   const headers = webhookHeaders(deps.secret ?? undefined);
   for (const line of await deps.listLines()) {
     const decision = decideWebhook({
-      enabled: deps.enabledFor(line.tenantId),
       stored: line.stored,
       connected: line.connected,
       hasConfig: deps.hasConfig,
       hasUrl: Boolean(line.webhookUrl),
       hasSecret: Boolean(headers.jwt_key),
-      restartTries: triesFor(line, wantedBase64(deps.enabledFor(line.tenantId))),
+      restartTries: triesFor(line, WEBHOOK_BASE64),
     });
     if (decision.action === "skip") {
       countSkip(result, decision.reason);
@@ -264,7 +256,6 @@ export function realWebhookDeps(): WebhookDeps {
         };
       });
     },
-    enabledFor: mediaEnabledFor,
     hasConfig: cfg !== null,
     secret,
     async stateOf(line) {

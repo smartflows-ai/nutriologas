@@ -3,7 +3,8 @@ import { prisma } from "@/lib/db";
 import { ownerTookOverPatch, resolvePatch } from "@/lib/help-actions";
 import { isOptOut } from "@/lib/wa-optout";
 import { messageContentOf } from "@/lib/wa-message-content";
-import { fetchMediaAtArrival, mediaEnabledFor, noteMediaFromSync } from "@/lib/wa-media-data";
+import { fetchMediaAtArrival, noteMediaFromSync } from "@/lib/wa-media-data";
+import { mediaStoreConfigured } from "@/lib/wa-media-storage";
 import { OPTED_OUT_PAUSE } from "@/lib/help-actions";
 import { raiseHelpOnChat, type HelpChatRow, type HelpTenant } from "@/lib/help-requests";
 import { HELP_CHAT_SELECT, HELP_TENANT_SELECT, realHelpDeps } from "@/lib/help-data";
@@ -165,9 +166,10 @@ export async function POST(req: NextRequest) {
           return null;
         });
 
-      // #182: the file a message carries gets its row (only for businesses that are on). Only its shape is read,
-      // never the file: a base64 in the event is not stored. A failure here never breaks the sync of the message.
-      if (stored && mediaEnabledFor(tenantId)) {
+      // #182 / #213: the file a message carries gets its row, for any business, only when the store is configured
+      // (without it nothing is kept, so nothing is noted). Only its shape is read, never the file: a base64 in the
+      // event is not stored. A failure here never breaks the sync of the message.
+      if (stored && mediaStoreConfigured()) {
         mediaId = await noteMediaFromSync({ tenantId, chatId: chat.id, messageId: stored.id, keyId, fromMe, message: data.message, receivedAt: timestamp })
           .catch((error: unknown) => {
             console.error("[whatsapp/sync] media row failed", error instanceof Error ? error.name : "error");

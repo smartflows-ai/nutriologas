@@ -86,6 +86,14 @@ function isAllowedEndpoint(url: URL): boolean {
 
 type EnvLike = Record<string, string | undefined>;
 
+/**
+ * #213: the one gate for keeping files, a fact of the platform (no list of businesses). Without the store nothing is
+ * noted, fetched or promised; the webhook goes without the file either way.
+ */
+export function mediaStoreConfigured(env: EnvLike = process.env): boolean {
+  return mediaStoreConfigFromEnv(env) !== null;
+}
+
 export function mediaStoreConfigFromEnv(env: EnvLike = process.env): MediaStoreConfig | null {
   const value = (name: string) => env[name]?.trim() ?? "";
   const config = {
