@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 > Note of 2026-12-06: the six sections below that name a pull request are merged and in production. The older sections keep the "[Unreleased]" label they were written with; it is a label of this file, not their state.
 
-## 2026-12-06 — WhatsApp files on for every business, ticket #213
+## 2026-12-06 — WhatsApp files on for every business, ticket #213 (PR #214)
 
 ### Changed
 - There is no list of businesses for the WhatsApp files (#182) and the webhook without the file (#154): every business is on by existing, with no variable and no redeploy. The list functions and their server variable are gone.
