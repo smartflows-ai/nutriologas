@@ -5,6 +5,58 @@
 
 ---
 
+## 2026-12-06 — Claude — WhatsApp files must be on for every business (#154), and three tickets closed or paused
+
+Decisions of the owner (2026-12-06):
+- The files feature (#182) and the webhook without the file (#154) must be on for every business, not for a list. Today the code still reads `WA_MEDIA_ENABLED_TENANTS`; removing the list is a code change with its own ticket.
+- #199 closed without a change: the clinic's line is disconnected until its history is imported. The cause of the delay was never confirmed, so it is opened again if the delay comes back.
+- #190 closed without a change: calendar colors already tell events apart and each business decides what a color means. The app sets no color.
+- #200 (short bot replies) is paused for this round.
+
+Why (the list): the read of the workflow's executions on 2026-12-06 showed the goal of #154 met only for the two businesses on the list; a business outside it sent a document on 2026-12-05 and the workflow stored it. A new business would stay off until someone edits a server variable and redeploys, which the owner had already ruled out for the import screen on 2026-11-30.
+
+Consequences: when the list goes, every connected line is restarted once by the 15-minute round (a few seconds, no QR). The privacy text about keeping files 30 days and the production test cases of #182 are still open and now matter for every business.
+
+## 2026-12-03 — Claude — A calendar event that nobody imported is not a visit (#210)
+
+Decisions of the owner (2026-12-03): an event of the connected calendar gets its own chip, "En tu calendario"; an event the calendar cancelled shows a label and does not count in Canceladas; the `TOTAL` card counts visits of the app only; it ships for every business, with a note to the clinic because its counters go down.
+
+Why: before, every calendar event showed as "Confirmada" or "Completada" by its hour, so a business with a full calendar and no visits in the app read as a business with visits.
+
+Consequences: the two new statuses are never stored; importing the event makes it a visit with its real status. "Cancelado en tu calendario" can only come from Outlook, which has no test account. The home panel's "Citas de hoy" was not changed.
+
+## 2026-12-03 — Claude — The bot lists the visits in the same turn; the fresh data from the app comes later
+
+Decision of the owner (2026-12-03, "the line now, the app later"): the chat workflow got a prompt rule that makes the agent call the visits tool in the turn the person asks, even when the chat memory holds an older answer. The second part, `bot/context` returning the number's next visits on every turn, is a later ticket.
+
+Why: a person asked for their visits, got "you have none", a visit was imported for them, and the bot repeated "you have none" from the chat memory. The age left empty by the import was checked in three layers and was not the cause, so the age stays optional in the import screen.
+
+Consequences: seen in one real execution after the owner pasted the rule (live version `0f213d5e`). The immediate follow-up question was not tested. The rule depends on the model following the prompt; the second part removes that dependence.
+
+## 2026-11-30 — Claude — The import screen has no server switch
+
+Decision of the owner (2026-11-30): "Importar desde tu calendario" is on for every business with bookings and Google Calendar connected. The variable `IMPORT_ENABLED_TENANTS` was removed in PR #205, hours after PR #204 shipped with it.
+
+Why: the owner does not want a redeploy only to switch a variable on.
+
+Consequences: the button showed at once in real businesses. What they import is real (patients and visits); importing writes nothing to their Google Calendar and sends no message, but afterwards an imported visit behaves like any visit (reminder, notice when moved or cancelled). The owner merged outside the clinic's hours and tested on the test business right after.
+
+## 2026-11-28 — Claude — An imported visit never writes to the calendar (#189)
+
+Decisions of the owner: "no quiero que google calendar se toque" (2026-11-28) and "manda el calendario" (2026-11-30). Past visits are imported with three outcomes (attended, no-show, cancelled is not imported).
+
+What it means in code: the calendar event belongs to the business. The app copies it and never creates, moves or deletes it, by any path; an event is hidden from the agenda only while it is the exact double of a live imported visit. The rule lives in `src/lib/calendar-import-rule.ts`, and every caller that writes to a calendar must name the visit's channel.
+
+Consequences: moving an imported visit in the app does not move its event, so the event shows again and holds its hour. Imports never write to Google, so a mistake in an import is undone in the app only.
+
+## 2026-11-27 — Claude — The system changes a line's webhook by itself (#154)
+
+Decision of the owner (2026-11-27, "El sistema, solo"): when a business enters the list, the 15-minute round changes the webhook of its line; nobody reconnects a line and no script is run by hand.
+
+Why: the other two ways were a script against the connection, or disconnecting and connecting again, and "Desconectar" deletes the whole row of the line with the bot's identity text.
+
+Lesson of the same day: the connection keeps the webhook's setting in memory, so the call was accepted and the next photo still carried the file. The round now restarts the line once after the call and marks it only when it is open again.
+
 ## 2026-11-26 — Claude — #182: WhatsApp files in the panel (rules, store, and what the local test proved)
 
 Decisions of the owner (2026-11-24 to 2026-11-26):
