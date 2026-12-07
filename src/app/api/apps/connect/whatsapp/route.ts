@@ -14,8 +14,7 @@ import {
   setWebhook,
   webhookHeaders,
 } from "@/lib/messaging/evolution-adapter";
-import { mediaEnabledFor } from "@/lib/wa-media-data";
-import { WEBHOOK_BASE64_META } from "@/lib/wa-webhook-rev";
+import { WEBHOOK_BASE64, WEBHOOK_BASE64_META } from "@/lib/wa-webhook-rev";
 
 export async function POST(req: NextRequest) {
   try {
@@ -41,9 +40,6 @@ export async function POST(req: NextRequest) {
     // Evolution signs every webhook call with a short-lived JWT; n8n verifies it.
     const hookHeaders = webhookHeaders(process.env.EVOLUTION_WEBHOOK_SECRET);
     if (!hookHeaders.jwt_key) console.error("[whatsapp-connect] EVOLUTION_WEBHOOK_SECRET not set: webhook calls are unsigned; set it before enabling JWT Auth on the n8n trigger");
-    // #154: the file travels in the webhook only for businesses that are off; the ones on get it by key (#182).
-    // The same list drives the 15-minute round (wa-webhook-rev.ts), so a line connected early never gets it first.
-    const webhookBase64 = !mediaEnabledFor(tenantId);
 
     let qrCode: string | null = null;
     let status = "connecting";
@@ -61,8 +57,9 @@ export async function POST(req: NextRequest) {
         status = qrCode ? "qr_pending" : "connecting";
       }
     } else {
-      // 2. New instance with the required flags and the signed webhook.
-      const created = await createInstance(cfg, { instance: instanceName, webhookUrl, headers: hookHeaders, base64: webhookBase64 });
+      // 2. New instance with the required flags and the signed webhook. #154 / #213: born without the file in its webhook,
+      // for any business; the app asks for the file by key (#182). The 15-minute round (wa-webhook-rev.ts) wants the same.
+      const created = await createInstance(cfg, { instance: instanceName, webhookUrl, headers: hookHeaders, base64: WEBHOOK_BASE64 });
       if (!created.ok) {
         // Created at the same moment by another request: read it back instead of failing.
         const raced = await fetchInstanceInfo(cfg, instanceName);
@@ -84,15 +81,15 @@ export async function POST(req: NextRequest) {
     if (!(await setSettings(cfg, { instance: instanceName, apiKey: instanceKey }))) {
       console.warn("[whatsapp-connect] settings/set did not apply");
     }
-    const webhookApplied = await setWebhook(cfg, { instance: instanceName, apiKey: instanceKey, url: webhookUrl, headers: hookHeaders, base64: webhookBase64 });
+    const webhookApplied = await setWebhook(cfg, { instance: instanceName, apiKey: instanceKey, url: webhookUrl, headers: hookHeaders, base64: WEBHOOK_BASE64 });
     if (!webhookApplied) console.warn("[whatsapp-connect] webhook/set did not apply");
     // The mark the round compares with: written only when the connection accepted this webhook AND the line loads it
     // afterwards. The connection keeps the webhook's base64 in memory and reads it when the line connects: a new line,
     // or one waiting for its QR, connects after this; a line that was already open does not, so it gets no mark and
     // the 15-minute round applies and restarts it once. Without a mark, metadata below is rewritten without the old
-    // one; for a business that is on, the next round applies it again.
+    // one; the next round applies it again.
     const loadsWebhookAfter = existing?.state !== "open";
-    const webhookMark = webhookApplied && loadsWebhookAfter ? { [WEBHOOK_BASE64_META]: webhookBase64 } : {};
+    const webhookMark = webhookApplied && loadsWebhookAfter ? { [WEBHOOK_BASE64_META]: WEBHOOK_BASE64 } : {};
 
     // A new code starts its own lifetime; refreshes are counted from zero.
     const qrMeta = qrCode ? { qrIssuedAt: Date.now(), qrRefreshes: 0 } : {};

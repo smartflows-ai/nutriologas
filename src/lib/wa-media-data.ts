@@ -15,8 +15,6 @@ import {
   destroyedPatch,
   destructionRequestPatch,
   hidePatch,
-  isMediaEnabledFor,
-  mediaEnabledTenantIds,
   mediaOf,
   platformMaxBytesOf,
   restorePatch,
@@ -37,22 +35,12 @@ import {
 import { STORE_TIMEOUT_MS, retryCutoff, type PurgeDeps } from "@/lib/wa-media-purge";
 import { serverMediaOrigin } from "@/lib/wa-media-origin";
 import { summaryOf, type MediaSummary } from "@/lib/wa-media-summary";
-import { mediaStoreConfigFromEnv, serverMediaStore, type MediaStore } from "@/lib/wa-media-storage";
+import { mediaStoreConfigured, serverMediaStore, type MediaStore } from "@/lib/wa-media-storage";
 
 /** Key of the advisory lock that serializes admissions (any fixed number; only this module takes it). */
 const ADMISSION_LOCK_KEY = 182_0001;
 
 const toNumber = (value: bigint | null | undefined): number | null => (value === null || value === undefined ? null : Number(value));
-
-/** The server switch, read where the decision is made. */
-export function mediaEnabledFor(tenantId: string): boolean {
-  return isMediaEnabledFor(tenantId, process.env.WA_MEDIA_ENABLED_TENANTS);
-}
-
-/** The businesses that are on, for the round's retries. */
-function enabledTenantIds(): string[] {
-  return mediaEnabledTenantIds(process.env.WA_MEDIA_ENABLED_TENANTS);
-}
 
 /**
  * The whole attempt right after sync must end within this time: the workflow waits 10 s for sync (read in the live
@@ -197,7 +185,6 @@ export function ingestDeps(origin: MediaOrigin | null, store: MediaStore, storeC
     origin,
     store: withStoreTimeouts(store, STORE_TIMEOUT_MS),
     storeConfigured,
-    enabledFor: mediaEnabledFor,
     now: () => new Date(),
     loadRow: loadIngestRow,
     admit: (mediaId, info) => admitMediaRow(mediaId, info),
@@ -247,12 +234,13 @@ export async function markDestroyed(mediaId: string, status: MediaStatus, at: Da
   await prisma.whatsAppMedia.update({ where: { id: mediaId }, data: destroyedPatch(status, at) });
 }
 
-/** Rows still to fetch of the businesses that are on, untouched for at least `idleMs`, with attempts left. */
-export async function listRetryable(now: Date, idleMs: number, limit: number, tenantIds: readonly string[]): Promise<string[]> {
-  if (tenantIds.length === 0) return [];
+/**
+ * Rows still to fetch, untouched for at least `idleMs`, with attempts left. Every business (#213): an internal job,
+ * and each row is fetched later with the business stored on it (ingestMedia, mediaOrigin).
+ */
+export async function listRetryable(now: Date, idleMs: number, limit: number): Promise<string[]> {
   const rows = await prisma.whatsAppMedia.findMany({
     where: {
-      tenantId: { in: [...tenantIds] },
       destroyedAt: null,
       status: { in: ["RECEIVED", "PENDING"] },
       attempts: { lt: MAX_MEDIA_ATTEMPTS },
@@ -272,14 +260,13 @@ export async function listRetryable(now: Date, idleMs: number, limit: number, te
  */
 export function mediaPurgeDeps(origin: MediaOrigin | null): PurgeDeps {
   const store = withStoreTimeouts(serverMediaStore(), STORE_TIMEOUT_MS);
-  const storeConfigured = mediaStoreConfigFromEnv() !== null;
+  const storeConfigured = mediaStoreConfigured();
   const deps = ingestDeps(origin, serverMediaStore(), storeConfigured);
   return {
     store,
     storeConfigured,
     listDue: listDueForDestruction,
     markDestroyed,
-    enabledTenantIds: enabledTenantIds(),
     listRetryable,
     ingest: origin ? (mediaId) => ingestMedia(deps, mediaId) : null,
   };
@@ -293,7 +280,7 @@ export function mediaPurgeDeps(origin: MediaOrigin | null): PurgeDeps {
  * the 15-minute round takes it after RETRY_IDLE_MS. A cut and a heavier file use no attempt.
  */
 export async function fetchMediaAtArrival(mediaId: string): Promise<IngestOutcome> {
-  const deps = ingestDeps(serverMediaOrigin(), serverMediaStore(), mediaStoreConfigFromEnv() !== null);
+  const deps = ingestDeps(serverMediaOrigin(), serverMediaStore(), mediaStoreConfigured());
   const signal = AbortSignal.timeout(INLINE_DEADLINE_MS);
   const deadline = new Promise<IngestOutcome>((resolve) => {
     signal.addEventListener("abort", () => resolve("cut"), { once: true });

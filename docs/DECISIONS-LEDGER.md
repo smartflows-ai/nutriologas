@@ -8,7 +8,7 @@
 ## 2026-12-06 — Claude — WhatsApp files must be on for every business (#154), and three tickets closed or paused
 
 Decisions of the owner (2026-12-06):
-- The files feature (#182) and the webhook without the file (#154) must be on for every business, not for a list. Today the code still reads `WA_MEDIA_ENABLED_TENANTS`; removing the list is a code change with its own ticket.
+- The files feature (#182) and the webhook without the file (#154) must be on for every business, not for a list. Done in #213: the code no longer has a list.
 - #199 closed without a change: the clinic's line is disconnected until its history is imported. The cause of the delay was never confirmed, so it is opened again if the delay comes back.
 - #190 closed without a change: calendar colors already tell events apart and each business decides what a color means. The app sets no color.
 - #200 (short bot replies) is paused for this round.

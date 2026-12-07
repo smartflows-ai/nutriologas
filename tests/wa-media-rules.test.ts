@@ -23,8 +23,6 @@ import {
   hidePatch,
   isDueForDestruction,
   needsStoreRemoval,
-  isMediaEnabledFor,
-  mediaEnabledTenantIds,
   isPathOfTenant,
   mediaOf,
   mediaStoragePath,
@@ -495,21 +493,3 @@ test("everything that arrives as a document is a download, even audio or video i
   assert.equal(displayModeOf("DOCUMENT", null), "download");
 });
 
-// ── Server switch: on per business ──────────────────────────────────────────
-
-test("the switch lists the businesses that are on; an empty list is off for everyone", () => {
-  assert.equal(isMediaEnabledFor(TENANT, undefined), false);
-  assert.equal(isMediaEnabledFor(TENANT, ""), false);
-  assert.equal(isMediaEnabledFor(TENANT, " , ,"), false);
-  assert.equal(isMediaEnabledFor(TENANT, TENANT), true);
-  assert.equal(isMediaEnabledFor(TENANT, ` ${OTHER_TENANT} , ${TENANT} `), true);
-  assert.equal(isMediaEnabledFor(TENANT, OTHER_TENANT), false);
-  assert.equal(isMediaEnabledFor("", ","), false);
-  assert.equal(isMediaEnabledFor(TENANT, TENANT.slice(0, 8)), false);
-});
-
-test("the businesses that are on, as a list: trimmed, without blanks or repeats; empty when missing", () => {
-  assert.deepEqual(mediaEnabledTenantIds(undefined), []);
-  assert.deepEqual(mediaEnabledTenantIds(" , ,"), []);
-  assert.deepEqual(mediaEnabledTenantIds(` ${TENANT} , ${OTHER_TENANT},${TENANT} `), [TENANT, OTHER_TENANT]);
-});

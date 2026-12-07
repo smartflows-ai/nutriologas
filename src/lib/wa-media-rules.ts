@@ -332,17 +332,3 @@ export function displayModeOf(kind: MediaKind, sniffedMime: string | null): Disp
   if (kind === "DOCUMENT") return sniffedMime === "application/pdf" ? "pdf-tab" : "download";
   return INLINE_TYPES[kind].includes(sniffedMime) ? INLINE_MODE[kind] : "download";
 }
-
-// ── Server switch: on per business ──────────────────────────────────────────
-
-/** The business ids the switch lists, separated by commas. Empty or missing is nobody. */
-export function mediaEnabledTenantIds(rawList: string | undefined): string[] {
-  if (!rawList) return [];
-  return Array.from(new Set(rawList.split(",").map((entry) => entry.trim()).filter(Boolean)));
-}
-
-/** The switch lists the business ids that are on, separated by commas. Empty or missing is off for everyone. */
-export function isMediaEnabledFor(tenantId: string, rawList: string | undefined): boolean {
-  const id = tenantId.trim();
-  return id !== "" && mediaEnabledTenantIds(rawList).includes(id);
-}

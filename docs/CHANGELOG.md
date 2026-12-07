@@ -6,6 +6,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 > Note of 2026-12-06: the six sections below that name a pull request are merged and in production. The older sections keep the "[Unreleased]" label they were written with; it is a label of this file, not their state.
 
+## 2026-12-06 — WhatsApp files on for every business, ticket #213
+
+### Changed
+- There is no list of businesses for the WhatsApp files (#182) and the webhook without the file (#154): every business is on by existing, with no variable and no redeploy. The list functions and their server variable are gone.
+- The webhook never carries the file, for any business. A new or reconnected line is born without it; the 15-minute round applies it once to every connected line not yet marked and restarts it once. `decideWebhook` keeps its other answers (line not connected, no address, no secret, tries used up).
+- Keeping files depends on one fact of the platform, whether the store is configured (`mediaStoreConfigured`). Without it sync notes nothing, nothing is fetched or retried, and the bot does not promise the 30 days.
+- The panel routes answer for every business, still with the chats permission and the session's business. The round's retries read the rows of every business.
+
+### Tests
+- A guard that nothing in `src/`, `tests/`, `.claude/rules/`, `docs/STATUS.md` or `docs/CODEMAPS/` names the list. Updated: `wa-media-wiring`, `wa-webhook-rev`, `wa-media-purge`, `wa-media-ingest`, `wa-media-storage`, `wa-media-rules`.
+
 ## 2026-12-04 — Calendar events are not visits, ticket #210 (PR #211)
 
 ### Changed

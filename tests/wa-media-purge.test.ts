@@ -17,7 +17,7 @@ const OTHER = "7d2c9e10-3b4a-4c5d-8e6f-a1b2c3d4e5f6";
 const FRESH: RunClock = { elapsedMs: () => 0 };
 
 function deps(
-  options: { due?: PurgeRow[]; removeFails?: string[]; storeConfigured?: boolean; retryable?: string[]; withIngest?: boolean; enabled?: string[] } = {},
+  options: { due?: PurgeRow[]; removeFails?: string[]; storeConfigured?: boolean; retryable?: string[]; withIngest?: boolean } = {},
 ) {
   const calls: string[] = [];
   const lists: string[] = [];
@@ -42,9 +42,8 @@ function deps(
     async markDestroyed(id, status) {
       calls.push(`destroyed:${id}:${status}`);
     },
-    enabledTenantIds: options.enabled ?? [TENANT],
-    async listRetryable(_now, _idle, _limit, tenantIds) {
-      lists.push(tenantIds.join(","));
+    async listRetryable(_now, _idle, limit) {
+      lists.push(`limit:${limit}`);
       return options.retryable ?? [];
     },
     ingest:
@@ -113,25 +112,35 @@ test("files still to fetch are retried only when an origin exists", async () => 
   const withOrigin = deps({ retryable: [ID_A, ID_B] });
   assert.equal((await runMediaPurge(withOrigin.deps, NOW, FRESH)).retried, 2);
   assert.deepEqual(withOrigin.calls, [`ingest:${ID_A}`, `ingest:${ID_B}`]);
-  assert.deepEqual(withOrigin.lists, [TENANT]);
+  assert.equal(withOrigin.lists.length, 1);
   const noOrigin = deps({ retryable: [ID_A], withIngest: false });
   assert.equal((await runMediaPurge(noOrigin.deps, NOW, FRESH)).retried, 0);
   assert.deepEqual(noOrigin.calls, []);
 });
 
-test("only businesses that are on are retried; with none on, nothing is even listed", async () => {
-  const some = deps({ retryable: [ID_A], enabled: [TENANT, OTHER] });
-  await runMediaPurge(some.deps, NOW, FRESH);
-  assert.deepEqual(some.lists, [`${TENANT},${OTHER}`]);
-  const none = deps({ retryable: [ID_A], enabled: [] });
-  const result = await runMediaPurge(none.deps, NOW, FRESH);
-  assert.deepEqual(none.calls, []);
-  assert.deepEqual(none.lists, []);
-  assert.equal(result.retried, 0);
+test("#213: the retries take the rows of every business, with no list of businesses", async () => {
+  const { deps: d, calls, lists } = deps({ retryable: [ID_A, ID_B] });
+  const result = await runMediaPurge(d, NOW, FRESH);
+  assert.equal(lists.length, 1, "listed once, for every business");
+  assert.deepEqual(calls, [`ingest:${ID_A}`, `ingest:${ID_B}`]);
+  assert.equal(result.retried, 2);
 });
 
-test("destruction runs for every business, also those that are off", async () => {
-  const { deps: d, calls } = deps({ enabled: [], due: [{ id: ID_A, tenantId: OTHER, status: "STORED", storagePath: `${OTHER}/${ID_A}` }] });
+test("#213: without the store nothing is retried or even listed, and destruction still waits for it", async () => {
+  const { deps: d, calls, lists } = deps({
+    storeConfigured: false,
+    retryable: [ID_A],
+    due: [{ id: ID_B, tenantId: OTHER, status: "STORED", storagePath: `${OTHER}/${ID_B}` }],
+  });
+  const result = await runMediaPurge(d, NOW, FRESH);
+  assert.deepEqual(lists, []);
+  assert.deepEqual(calls, []);
+  assert.equal(result.retried, 0);
+  assert.equal(result.waitingForStore, 1);
+});
+
+test("destruction runs for every business", async () => {
+  const { deps: d, calls } = deps({ due: [{ id: ID_A, tenantId: OTHER, status: "STORED", storagePath: `${OTHER}/${ID_A}` }] });
   const result = await runMediaPurge(d, NOW, FRESH);
   assert.deepEqual(calls, [`remove:${OTHER}/${ID_A}`, `destroyed:${ID_A}:STORED`]);
   assert.equal(result.destroyed, 1);

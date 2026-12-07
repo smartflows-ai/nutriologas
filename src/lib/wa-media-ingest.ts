@@ -5,7 +5,7 @@
 //    transaction (wa-media-data.ts), so two arrivals at once never pass a limit.
 // 2. PENDING: the origin downloads the bytes; the real size is checked again; the type is read from the bytes
 //    (sniffMime), never taken from the sender; the store keeps it under <tenantId>/<id>.
-// Without an origin or a store, or for a business that is off, nothing is attempted and no attempt is used. Every
+// Without an origin or a store nothing is attempted and no attempt is used. Every
 // failure uses one attempt; the last one closes the row (FAILED, or SIZE_UNKNOWN when the message could never be read).
 // The attempt right after sync (plan v9-v11) passes `maxBytes` and one deadline: a heavier file waits for the round, and
 // an attempt cut by the deadline uses no attempt either. Everything outside is injected (tests/wa-media-ingest.test.ts).
@@ -71,8 +71,6 @@ export interface IngestDeps {
   origin: MediaOrigin | null;
   store: MediaStore;
   storeConfigured: boolean;
-  /** The server switch for the row's business: off means nothing is fetched (its rows wait for their day 30). */
-  enabledFor(tenantId: string): boolean;
   now(): Date;
   loadRow(mediaId: string): Promise<IngestRow | null>;
   /** Counts and writes the verdict in one locked transaction; returns the verdict. */
@@ -86,7 +84,7 @@ export interface IngestDeps {
 
 /**
  * "deferred": let in but heavier than the attempt at arrival takes (the round fetches it). "cut": the deadline of the
- * attempt at arrival ended it. "disabled": the business is off. None of the three uses an attempt.
+ * attempt at arrival ended it. Neither uses an attempt.
  */
 export type IngestOutcome =
   | "stored"
@@ -96,7 +94,6 @@ export type IngestOutcome =
   | "no_store"
   | "deferred"
   | "cut"
-  | "disabled"
   | Admission
   | "FAILED"
   | "SIZE_UNKNOWN";
@@ -168,7 +165,6 @@ async function downloadAndStore(deps: IngestDeps, origin: MediaOrigin, row: Inge
 export async function ingestMedia(deps: IngestDeps, mediaId: string, options: IngestOptions = {}): Promise<IngestOutcome> {
   const row = await deps.loadRow(mediaId);
   if (!row || row.destroyedAt || !WORK_STATUSES.includes(row.status) || row.attempts >= MAX_MEDIA_ATTEMPTS) return "skipped";
-  if (!deps.enabledFor(row.tenantId)) return "disabled";
   if (!deps.origin) return "no_origin";
   if (!deps.storeConfigured) return "no_store";
   const admitted = row.status === "RECEIVED" ? await describeAndAdmit(deps, deps.origin, row, options) : row;

@@ -47,7 +47,6 @@ function world(options: {
   origin?: boolean;
   storeConfigured?: boolean;
   putFails?: boolean;
-  enabled?: boolean;
 } = {}): World {
   const calls: string[] = [];
   const stored: World["stored"] = [];
@@ -80,7 +79,6 @@ function world(options: {
     origin: options.origin === false ? null : origin,
     store,
     storeConfigured: options.storeConfigured ?? true,
-    enabledFor: () => options.enabled ?? true,
     now: () => NOW,
     async loadRow() {
       calls.push("load");
@@ -285,15 +283,6 @@ test("the deadline reaches the connection and the store", async () => {
   w.deps.store = { ...w.deps.store, put: async (path, body, opts) => (seen.push(opts.signal), put(path, body, opts)) };
   assert.equal(await ingestMedia(w.deps, MEDIA, { signal: controller.signal }), "stored");
   assert.deepEqual(seen, [controller.signal, controller.signal, controller.signal]);
-});
-
-test("a business that is off fetches nothing and uses no attempt (its rows wait for their day 30)", async () => {
-  for (const status of ["RECEIVED", "PENDING"] as const) {
-    const w = world({ row: { status }, enabled: false });
-    assert.equal(await ingestMedia(w.deps, MEDIA), "disabled", status);
-    assert.deepEqual(w.calls, ["load"], status);
-    assert.equal(w.row.attempts, 0);
-  }
 });
 
 test("a row that already used every attempt is not tried again", async () => {

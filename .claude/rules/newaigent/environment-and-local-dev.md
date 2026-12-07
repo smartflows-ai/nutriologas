@@ -94,8 +94,7 @@ EVOLUTION_API_URL=              # https with a valid certificate (the app no lon
 EVOLUTION_API_KEY=              # Global key: server-side only, for create/fetchInstances. Never stored in the DB
 EVOLUTION_WEBHOOK_SECRET=       # Evolution signs each webhook with a 10-min JWT (jwt_key header); the n8n trigger verifies it. openssl rand -hex 32, same value in n8n
 
-# WhatsApp files in the panel (ticket #182). Without the five WA_MEDIA_STORE_* the store is "not configured" and nothing is attempted
-WA_MEDIA_ENABLED_TENANTS=        # business ids that are on, comma separated; empty = off for everyone
+# WhatsApp files in the panel (ticket #182), on for every business (#213, no list). Without the five WA_MEDIA_STORE_* the store is "not configured": nothing is noted, fetched or promised, and the webhook still goes without the file
 WA_MEDIA_PLATFORM_MAX_BYTES=     # bytes the whole platform may hold; missing or invalid = 1073741824 (1 GB)
 WA_MEDIA_STORE_ENDPOINT=         # S3 endpoint of the private store (https; http only on this machine). Its origin is added to img-src and media-src
 WA_MEDIA_STORE_REGION=

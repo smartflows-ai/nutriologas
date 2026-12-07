@@ -60,10 +60,10 @@ async function runHelpChecks(now: Date) {
 }
 
 /**
- * WhatsApp files (#182): first the webhook of the lines whose business changed on the list (#154, one short call per
- * line, only once), then destroy the copies that are due and retry the files still to fetch, all with the run's own
- * clock (the workflow node gives up after 60 s). Its own error block: a failure here never changes the reminder run's
- * answer, and a failure of the webhooks never stops the files.
+ * WhatsApp files (#182): first the webhook without the file on every connected line not yet marked (#154, #213, one
+ * short call per line, only once), then destroy the copies that are due and retry the files still to fetch, all with
+ * the run's own clock (the workflow node gives up after 60 s). Its own error block: a failure here never changes the
+ * reminder run's answer, and a failure of the webhooks never stops the files.
  */
 async function runMediaChecks(now: Date, startedAt: number) {
   try {

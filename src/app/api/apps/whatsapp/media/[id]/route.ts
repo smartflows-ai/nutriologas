@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/permission-guard";
 import { apiError } from "@/lib/api-errors";
 import { decideMediaLink, fallbackDownloadName } from "@/lib/wa-media-access";
-import { findMediaForTenant, mediaEnabledFor } from "@/lib/wa-media-data";
+import { findMediaForTenant } from "@/lib/wa-media-data";
 import { SIGNED_URL_SECONDS, serverMediaStore } from "@/lib/wa-media-storage";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -15,8 +15,6 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const access = await requirePermission("whatsapp.chats");
   if (!access.ok) return access.response;
   const { tenantId } = access;
-  // A business that is off answers like an unknown id and never reads the file tables.
-  if (!mediaEnabledFor(tenantId)) return apiError("whatsapp_media_not_found", 404);
 
   const [row, tenant] = await Promise.all([
     findMediaForTenant(tenantId, params.id),

@@ -377,8 +377,8 @@ const INSTANCE_SETTINGS = {
 } as const;
 
 /**
- * The webhook of a line. `base64` says whether the file travels inside each message event (#154): false for the
- * businesses that are on (the app asks for the file by key), true otherwise. Always explicit, never defaulted.
+ * The webhook of a line. `base64` says whether the file travels inside each message event (#154): the app passes false
+ * for every business (#213, the app asks for the file by key). Always explicit, never defaulted.
  */
 function webhookConfig(url: string, headers: Record<string, string>, base64: boolean) {
   return { enabled: true, url, headers, byEvents: false, base64, events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"] };
