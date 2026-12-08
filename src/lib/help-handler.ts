@@ -16,8 +16,9 @@ import { alreadyOpenBody, alreadyRaisedBody, requestAlreadyOpen, serverReasonOpe
 // Reasons only the server raises. "opted_out" comes from the inbound detection in whatsapp/sync, which also records
 // the opt-out; raised by the bot it would show "Pidió no recibir mensajes" without any opt-out behind it (QA 2026-11-20).
 // "booking_limit" is raised by bot/book and bot/reschedule when the daily visit limit is reached (#141), and
-// "unsupported_media" by bot/media when a patient sends a file the bot cannot read (#139): not by the model.
-const SERVER_ONLY_REASONS: ReadonlySet<HelpReason> = new Set<HelpReason>(["opted_out", "booking_limit", "unsupported_media"]);
+// "unsupported_media" by bot/media when a patient sends a file the bot cannot read (#139), and "minors_not_served" by
+// bot/book when the business does not book minors (#177): not by the model.
+const SERVER_ONLY_REASONS: ReadonlySet<HelpReason> = new Set<HelpReason>(["opted_out", "booking_limit", "unsupported_media", "minors_not_served"]);
 
 /** Latest chat lines read to check a person_requested call: enough for one batched turn of the flow. */
 const RECENT_LINES = 10;

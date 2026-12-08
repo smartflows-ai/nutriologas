@@ -13,6 +13,7 @@ import { guestEmailFor } from "@/lib/patient-intake";
 import { getKnownPatient } from "@/lib/patients";
 import { loadTeamNumbers } from "@/lib/team-numbers-data";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
+import { minorsPolicyOf, type MinorsPolicy } from "@/lib/minors-policy";
 import type { ImportCoreDeps } from "@/lib/appointment-import";
 
 const GOOGLE_CALENDAR_API = "https://www.googleapis.com/calendar/v3";
@@ -23,6 +24,8 @@ export interface ImportTenant {
   readonly timeZone: string;
   readonly reminderLeadMinutes: number;
   readonly whatsappNumber: string | null;
+  /** Minors policy (#177): import warns, never blocks. */
+  readonly minorsPolicy: MinorsPolicy;
 }
 
 /** The business when the import is on for it; null when it is off (the screen and the routes do not exist). */
@@ -30,7 +33,7 @@ export async function loadImportTenant(tenantId: string): Promise<ImportTenant |
   const [tenant, google] = await Promise.all([
     prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { id: true, isBookingEnabled: true, timeZone: true, reminderLeadMinutes: true, whatsappNumber: true },
+      select: { id: true, isBookingEnabled: true, timeZone: true, reminderLeadMinutes: true, whatsappNumber: true, minorsPolicy: true },
     }),
     getConnectedProvider(tenantId, ["GOOGLE"]),
   ]);
@@ -45,6 +48,7 @@ export async function loadImportTenant(tenantId: string): Promise<ImportTenant |
     timeZone: usableTimeZone(tenant.timeZone),
     reminderLeadMinutes: tenant.reminderLeadMinutes,
     whatsappNumber: tenant.whatsappNumber,
+    minorsPolicy: minorsPolicyOf(tenant.minorsPolicy),
   };
 }
 

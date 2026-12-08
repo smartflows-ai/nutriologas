@@ -13,7 +13,8 @@ test("bot/context shows the patient through contextPatientView, so a name withou
   const src = read("src/app/api/internal/bot/context/route.ts");
   assert.match(src, /patient: contextPatientView\(known\)/);
   assert.doesNotMatch(src, /name: known\.name/);
-  assert.match(src, /intake: intakeNeeds\(known\)/);
+  // #177: the business's minors policy decides whether a registered patient without age is asked it.
+  assert.match(src, /intake: intakeNeeds\(known, bot\.minorsPolicy\)/);
 });
 
 test("saving a new zone that shifts booked visits needs the owner's confirmation, on the server (#127)", () => {

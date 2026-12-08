@@ -23,6 +23,16 @@ import { omitClinicalNotes } from "@/lib/permissions";
 import { cleanPetName } from "@/lib/pets";
 import { omitReminderError } from "@/lib/reminder-state";
 import { getVerticalProfile } from "@/lib/vertical-profile";
+import {
+  cleanCompanionName,
+  isMinor,
+  isRefusedCompanion,
+  minorsPolicyOf,
+  panelMinorsNotice,
+  storedCompanionName,
+  type MinorsInput,
+  type MinorsPolicy,
+} from "@/lib/minors-policy";
 
 const PANEL_FALLBACK_REASON = "Cita agendada desde el panel";
 const DEFAULT_DURATION = 30;
@@ -43,6 +53,8 @@ export interface PanelTenant {
   /** The business time zone (IANA, ticket #111); a bad value falls back to the default. */
   readonly timeZone: string;
   readonly serviceModes: ServiceModes;
+  /** Whether the business books minors (#177); the panel only warns. Missing reads as ALLOWED. */
+  readonly minorsPolicy?: MinorsPolicy | null;
   readonly hasPhysicalLocation: boolean;
   readonly address: string | null;
 }
@@ -66,6 +78,7 @@ export interface VisitRow {
   readonly customerPhone: string | null;
   readonly customerEmail: string | null;
   readonly customerAge: number | null;
+  readonly companionName?: string | null;
   readonly notes: string | null;
   readonly modality: Modality | null;
   readonly petId: string | null;
@@ -94,6 +107,7 @@ export interface CreateVisitInput {
   readonly customerPhone: string;
   readonly customerEmail: string | null;
   readonly customerAge: number;
+  readonly companionName: string | null;
   readonly modality: Modality;
   readonly notes: string | null;
   readonly petName: string | null;
@@ -114,6 +128,7 @@ export interface VisitChanges {
   readonly appointmentDate?: Date;
   readonly customerName?: string;
   readonly customerAge?: number;
+  readonly companionName?: string | null;
   readonly customerEmail?: string | null;
   readonly modality?: Modality | null;
   readonly notes?: string | null;
@@ -252,6 +267,11 @@ export async function createCore(
   const slot = { tenantId: tenant.id, zone, hours, durationMinutes: duration, target: d.appointmentDate, now };
   if (checks.hours && !withinHours(hours, d.appointmentDate, duration, zone)) return slotRefused(deps, "outside_business_hours", 400, slot);
 
+  // Minors policy (#177): the panel warns and never blocks a minor; the companion is kept only when the policy needs
+  // it, and a kept companion must be a name, not a phrase such as "su mamá" (owner, 8-dic).
+  const minors: MinorsInput = { policy: minorsPolicyOf(tenant.minorsPolicy), age: d.clientAge, companionName: d.companionName };
+  if (isRefusedCompanion(minors)) return fail(400, "companion_full_name_required");
+
   const userId = await deps.guestUserId(tenant.id, d.clientPhone, d.clientName);
   const referral = d.requesterPhone
     ? referralOf(true, d.requesterPhone, await deps.knownPatientName(tenant.id, d.requesterPhone))
@@ -280,6 +300,7 @@ export async function createCore(
     customerPhone: d.clientPhone,
     customerEmail: d.clientEmail,
     customerAge: d.clientAge,
+    companionName: storedCompanionName(minors),
     modality: modality.modality,
     notes: d.notes,
     petName: pet || null,
@@ -295,7 +316,7 @@ export async function createCore(
   if (!result.ok) return slotRefused(deps, "slot_unavailable", 409, slot);
 
   const synced = await calendarSyncedFor(deps, tenant.id, result.appointment);
-  return { status: 201, body: visitBody(role, result.appointment, synced) };
+  return { status: 201, body: { ...visitBody(role, result.appointment, synced), minorsNotice: panelMinorsNotice(minors) } };
 }
 
 // ── Edit ─────────────────────────────────────────────────────────────────────
@@ -353,6 +374,38 @@ function modalityAfterEdit(
   return resolved.ok ? { ok: true, modality: resolved.modality } : { ok: false, error: resolved.error };
 }
 
+/**
+ * The companion after an edit (#177). Recomputed only when the age or the companion is sent. Under WITH_COMPANION:
+ * kept for a minor, removed otherwise. Under another policy (the business changed it after the booking) a stored
+ * companion stays until the age is 18 or more; none is added, replaced or cleared (owner, 7-dic).
+ * A companion that arrives changed and would be kept must be a name (owner, 8-dic): `refused`. The one already stored
+ * is not checked again, so an older visit can still be edited. `input` is what the notice reads.
+ */
+function companionAfterEdit(
+  tenant: PanelTenant,
+  visit: VisitRow,
+  d: { clientAge?: number; companionName?: string | null },
+): { changed: boolean; refused: boolean; next: string | null; input: MinorsInput } {
+  const policy = minorsPolicyOf(tenant.minorsPolicy);
+  const age = d.clientAge !== undefined ? d.clientAge : visit.customerAge;
+  const current = visit.companionName ?? null;
+  if (d.clientAge === undefined && d.companionName === undefined) {
+    return { changed: false, refused: false, next: current, input: { policy, age, companionName: current } };
+  }
+  const sent = d.companionName !== undefined && cleanCompanionName(d.companionName) !== current;
+  const next =
+    policy === "WITH_COMPANION"
+      ? storedCompanionName({ policy, age, companionName: sent ? d.companionName : current })
+      : keptCompanion(current, age);
+  const refused = sent && isRefusedCompanion({ policy, age, companionName: d.companionName });
+  return { changed: next !== current, refused, next, input: { policy, age, companionName: next } };
+}
+
+/** A companion stored before the policy changed: kept while the person is a minor; never a new one. */
+function keptCompanion(current: string | null, age: number | null): string | null {
+  return isMinor(age) ? current : null;
+}
+
 export async function editCore(
   input: { role: string; tenantId: string; appointment: VisitRow; body: unknown; now: Date },
   deps: PanelDeps
@@ -380,7 +433,11 @@ export async function editCore(
     modality = next.modality;
   }
 
+  const companion = companionAfterEdit(tenant, appointment, d);
+  if (companion.refused) return fail(400, "companion_full_name_required");
+
   const changes: VisitChanges = {
+    ...(companion.changed ? { companionName: companion.next } : {}),
     ...(productChanged ? { productId: product.id, durationMinutes: product.durationMinutes || DEFAULT_DURATION } : {}),
     ...(d.appointmentDate ? { appointmentDate: d.appointmentDate } : {}),
     ...(d.clientName !== undefined ? { customerName: d.clientName } : {}),
@@ -413,7 +470,7 @@ export async function editCore(
   }
 
   const { visit, synced } = await syncEditedEvent(deps, tenant, appointment, result.appointment, { productName: product.name, petName });
-  return { status: 200, body: visitBody(role, visit, synced) };
+  return { status: 200, body: { ...visitBody(role, visit, synced), minorsNotice: panelMinorsNotice(companion.input) } };
 }
 
 // ── Reopen (owner decision of 2026-11-14) ────────────────────────────────────

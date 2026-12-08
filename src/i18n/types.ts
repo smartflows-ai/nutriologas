@@ -14,6 +14,12 @@ export interface Translations {
     serviceModesOnline: string;
     serviceModesBoth: string;
     serviceModesNeedsAddress: string;
+    // #177: minors policy
+    minorsPolicyLabel: string;
+    minorsPolicyHint: string;
+    minorsPolicyAllowed: string;
+    minorsPolicyWithCompanion: string;
+    minorsPolicyNotServed: string;
     timeZoneLabel: string;
     timeZoneHint: string;
     timeZoneDetected: string;
@@ -82,6 +88,9 @@ export interface Translations {
     locationLine: string;
     bookedByLine: string;
     bookedByAnon: string;
+    // #177: minors line of a reminder or confirmation
+    companionLine: string;
+    minorsGeneralLine: string;
   };
   nav: {
     features: string;
@@ -870,6 +879,7 @@ export interface Translations {
           bookingLimit: string;
           unsupportedMedia: string;
           itemInquiry: string;
+          minorsNotServed: string;
         };
         needsHelp: string;
         waiting: string;
@@ -1380,6 +1390,11 @@ export interface Translations {
     emailOptional: string;
     age: string;
     agePlaceholder: string;
+    // #177: minors policy of the business
+    companionNotice: string;
+    companionName: string;
+    companionPlaceholder: string;
+    minorsNotServedNotice: string;
     modality: string;
     modalityInPerson: string;
     modalityOnline: string;
@@ -1497,6 +1512,9 @@ export interface Translations {
     modalityInPerson: string;
     modalityOnline: string;
     ageYears: string;
+    // #177: minors policy
+    ageUnknown: string;
+    companion: string;
     openMeeting: string;
     consultFallback: string;
     openCalendar: string;
@@ -1584,6 +1602,14 @@ export interface Translations {
       phoneLocked: string;
       name: string;
       age: string;
+      // #177: minors policy (the panel warns, never blocks)
+      companionName: string;
+      companionHint: string;
+      minorsNotice: {
+        age_unknown: string;
+        companion_missing: string;
+        minor_not_served: string;
+      };
       email: string;
       emailOptional: string;
       modality: string;
@@ -1637,6 +1663,9 @@ export interface Translations {
     colService: string;
     colStatus: string;
     colAge: string;
+    // #177: minors policy (warns, never blocks)
+    colCompanion: string;
+    companionHint: string;
     colEmail: string;
     optional: string;
     minutes: string;
@@ -1699,6 +1728,11 @@ export interface Translations {
     warnOverlapApp: string;
     warnOverlapCalendar: string;
     warnSamePhone: string;
+    warnMinors: {
+      age_unknown: string;
+      companion_missing: string;
+      minor_not_served: string;
+    };
     warnKnownOtherName: string;
     phoneAmbiguous: string;
     pageOf: string;
@@ -1720,6 +1754,7 @@ export interface Translations {
       status_invalid: string;
       age_invalid: string;
       email_invalid: string;
+      companion_not_full: string;
     };
     /** Standard names of the calendar's event colors, by color number. */
   };
@@ -2115,6 +2150,10 @@ export interface Translations {
     // Ticket #103: visits created, edited, deleted and restored from /admin/citas.
     name_required: string;
     full_name_required: string;
+    // #177: minors policy of the business
+    companion_required: string;
+    companion_full_name_required: string;
+    minors_not_served: string;
     field_not_allowed: string;
     email_invalid: string;
     field_not_editable: string;

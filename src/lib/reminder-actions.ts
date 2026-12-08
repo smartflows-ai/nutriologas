@@ -7,7 +7,7 @@ import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { cancelAppointment } from "@/lib/appointments-service";
 import { customerMeetUrl } from "@/lib/short-links";
 import { timeZoneLabel } from "@/lib/time-zones";
-import { clinicLongDate, clinicTime, customerTexts, renderTemplate, withLocation, withMeetingLink } from "@/lib/reminder-messages";
+import { clinicLongDate, clinicTime, customerTexts, renderTemplate, withLocation, withMeetingLink, withMinorsLine } from "@/lib/reminder-messages";
 import { cancelNoticeText } from "@/lib/cancel-notice";
 import { locationTextForBot } from "@/lib/location";
 
@@ -61,6 +61,10 @@ export interface VisitForAction {
   meetUrl?: string | null;
   /** Address plus directions link (placeTextOf); empty or missing when the business has no physical place (#74). */
   locationText?: string | null;
+  /** Minors line of the confirmation (#177): the companion, the visit's age and the business policy. */
+  companionName?: string | null;
+  customerAge?: number | null;
+  minorsPolicy?: string | null;
 }
 
 function visitValues(visit: VisitForAction) {
@@ -111,12 +115,13 @@ export async function releaseVisit(
  */
 export function ownerConfirmationText(visit: VisitForAction): string {
   // Online: the video link; in person: the address with its directions link (ticket #74). Never both.
-  return withLocation(
+  const text = withLocation(
     withMeetingLink(renderTemplate(customerTexts(visit.messageLanguage).ownerConfirmedText, visitValues(visit)), visit, visit.messageLanguage),
     visit,
     visit.locationText,
     visit.messageLanguage,
   );
+  return withMinorsLine(text, visit, visit.minorsPolicy, visit.messageLanguage);
 }
 
 /** Marks the visit confirmed by the customer (or by the owner on their behalf) and tells the customer. */
@@ -153,8 +158,10 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
       modality: true,
       meetUrl: true,
       meetShortCode: true,
+      companionName: true,
+      customerAge: true,
       product: { select: { name: true } },
-      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true } },
+      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, minorsPolicy: true } },
     },
   });
   if (!row) return null;
@@ -176,6 +183,9 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
     modality: row.modality,
     meetUrl: row.meetUrl ? customerMeetUrl({ meetUrl: row.meetUrl, meetShortCode: row.meetShortCode }, row.tenant) || null : null,
     locationText: placeTextOf(row.tenant),
+    companionName: row.companionName,
+    customerAge: row.customerAge,
+    minorsPolicy: row.tenant.minorsPolicy,
   };
 }
 

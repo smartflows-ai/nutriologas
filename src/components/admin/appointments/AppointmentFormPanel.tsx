@@ -10,6 +10,7 @@ import { useTranslation } from "@/i18n";
 import { clinicDateKeyOf } from "@/lib/clinic-time";
 import { PHONE_COUNTRIES } from "@/lib/phone";
 import { fill } from "@/lib/utils";
+import { MAX_COMPANION_NAME } from "@/lib/minors-policy";
 import { AlternativesPicker, SlotGrid } from "./SlotGrid";
 import { useAppointmentForm, type FormTarget } from "./useAppointmentForm";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
@@ -219,6 +220,35 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
               <label htmlFor="appt-age" className={LABEL}>{t.agenda.form.age}</label>
               <input id="appt-age" type="number" inputMode="numeric" min={0} max={120} value={v.age} onChange={(e) => set.age(e.target.value)} placeholder={t.booking.agePlaceholder} className={INPUT} required />
             </div>
+
+            {f.asksCompanion && (
+              <div className="md:col-span-2">
+                <label htmlFor="appt-companion" className={LABEL}>{t.agenda.form.companionName}</label>
+                <input
+                  id="appt-companion"
+                  type="text"
+                  maxLength={MAX_COMPANION_NAME}
+                  autoComplete="off"
+                  value={v.companion}
+                  onChange={(e) => set.companion(e.target.value)}
+                  onBlur={set.companionTouched}
+                  placeholder={t.booking.companionPlaceholder}
+                  className={INPUT}
+                  aria-invalid={v.companionIssue}
+                  aria-describedby={v.companionIssue ? "appt-companion-issue appt-companion-hint" : "appt-companion-hint"}
+                />
+                {v.companionIssue && (
+                  <p id="appt-companion-issue" className="text-xs text-red-600 dark:text-red-400 mt-1">{t.apiErrors.companion_full_name_required}</p>
+                )}
+                <p id="appt-companion-hint" className="text-xs text-gray-600 dark:text-gray-300 mt-1">{t.agenda.form.companionHint}</p>
+              </div>
+            )}
+
+            {f.minorsNotice && (
+              <p role="status" className="md:col-span-2 text-xs text-gray-600 dark:text-gray-300">
+                {t.agenda.form.minorsNotice[f.minorsNotice]}
+              </p>
+            )}
 
             {f.usesPets && !isEdit && (
               <>

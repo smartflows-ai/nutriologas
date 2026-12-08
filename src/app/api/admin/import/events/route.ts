@@ -77,6 +77,8 @@ export async function GET(req: NextRequest) {
         series: view.series,
         colors: view.colors.map((c) => ({ ...c, hex: c.colorId ? colors.event[c.colorId] ?? null : colors.calendar })),
         services,
+        // The table warns about minors and asks the companion (#177); importing is never blocked by it.
+        minorsPolicy: tenant.minorsPolicy,
       },
       { headers: { "Cache-Control": "no-store" } }
     );

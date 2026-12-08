@@ -113,7 +113,9 @@ export async function POST(req: NextRequest) {
     // (it is their own number) so they confirm them before booking; email is null when they gave none.
     // A stored name without a surname goes out as null (ticket #128): the prompt then asks for it before booking.
     patient: contextPatientView(known),
-    intake: intakeNeeds(known),
+    // A registered patient without age is asked it when the business has a minors policy (#177); the policy itself
+    // is never sent to the agent.
+    intake: intakeNeeds(known, bot.minorsPolicy),
     modalityMode: modalityModeOf(bot.serviceModes),
     // Read-only catalog: the agent may quote these prices but cannot change them.
     // bookable = sold by appointment; false means information only (no date, no booking tools).

@@ -190,6 +190,12 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
               )}
             </span>
           )}
+          {appt.ageUnknown && (
+            <span className="text-xs text-gray-500 dark:text-gray-400">{t.agenda.ageUnknown}</span>
+          )}
+          {appt.companionName && (
+            <span className="text-xs text-gray-500 dark:text-gray-400 break-words">{fill(t.agenda.companion, { name: appt.companionName })}</span>
+          )}
           {appt.referredByKey && (
             <span className="text-xs text-gray-500 dark:text-gray-400">
               {fill(t.agenda.referredBy, { name: appt.referredByName || `+${appt.referredByKey}` })}

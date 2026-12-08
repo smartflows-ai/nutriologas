@@ -11,6 +11,7 @@ import { ownerNameIsFilled } from "@/lib/owner-name";
 import { isSameWhatsAppNumber } from "@/lib/whatsapp-number";
 import { isValidTimeZone } from "@/lib/clinic-time";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
+import { MINORS_POLICIES } from "@/lib/minors-policy";
 import { chooseTimeZone, shouldDetectTimeZone, timeZoneSourceOf } from "@/lib/time-zone-choice";
 import { lookupTimeZone, realTimeZoneLookupDeps } from "@/lib/time-zone-lookup";
 import {
@@ -34,6 +35,8 @@ const updateBusinessSchema = z.object({
   longitude: z.number().nullable().optional(),
   // How the business sees patients; with BOTH the bot and the web ask each visit (see patient-intake.ts).
   serviceModes: z.enum(["IN_PERSON", "ONLINE", "BOTH"]).optional(),
+  // Whether the business books minors (#177): ALLOWED (default), WITH_COMPANION or NOT_SERVED.
+  minorsPolicy: z.enum(MINORS_POLICIES).optional(),
   // The business time zone (IANA). Checked below with isValidTimeZone: answers time_zone_invalid.
   timeZone: z.string().trim().max(64).optional(),
   // Ticket #127: the owner saw the visits that will show another hour on the new zone and accepts it.
@@ -65,6 +68,8 @@ export async function GET() {
         latitude: true,
         longitude: true,
         serviceModes: true,
+        minorsPolicy: true,
+        isBookingEnabled: true,
         timeZone: true,
         timeZoneSource: true,
       },
@@ -89,6 +94,9 @@ export async function GET() {
       latitude: tenant.latitude,
       longitude: tenant.longitude,
       serviceModes: tenant.serviceModes,
+      // The minors setting shows only to a business that books visits (#177).
+      minorsPolicy: tenant.minorsPolicy,
+      isBookingEnabled: tenant.isBookingEnabled,
       timeZone: usableTimeZone(tenant.timeZone),
       timeZoneSource: timeZoneSourceOf(tenant.timeZoneSource),
       tenant,
@@ -203,6 +211,7 @@ export async function PATCH(req: Request) {
         logoUrl: logoUrl || null,
         ...(ownerName !== undefined ? { ownerName: ownerName || null } : {}),
         ...(parsed.data.serviceModes ? { serviceModes: parsed.data.serviceModes } : {}),
+        ...(parsed.data.minorsPolicy ? { minorsPolicy: parsed.data.minorsPolicy } : {}),
         ...(locationData ?? {}),
         ...(hoursData !== undefined ? { businessHours: hoursData } : {}),
         timeZone: zone.timeZone,
@@ -223,6 +232,7 @@ export async function PATCH(req: Request) {
         latitude: true,
         longitude: true,
         serviceModes: true,
+        minorsPolicy: true,
         timeZone: true,
         timeZoneSource: true,
       },

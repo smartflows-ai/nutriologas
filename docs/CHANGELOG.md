@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 > Note of 2026-12-06: the six sections below that name a pull request are merged and in production. The older sections keep the "[Unreleased]" label they were written with; it is a label of this file, not their state.
 
+## 2026-12-07 — Minors when booking, a policy per business, ticket #177
+
+### Added
+- `Tenant.minorsPolicy` (`ALLOWED` by default, `WITH_COMPANION`, `NOT_SERVED`) and `Appointment.companionName`, in `prisma/sql/38-minors-policy` (additive, applied to the database before this code). A minor is under 18, the same for every business.
+- The owner picks the policy in "Negocio" (only when the business books visits).
+- The bot: `bot/book` asks the age that is missing, asks first name and surname of the adult companion (`companionName`), or hands the chat to a person and books nothing (`minors_not_served`, a new server-only help reason that pauses the bot). `bot/context` asks the age of a registered patient without it when there is a policy.
+- The public booking page shows the notice and the companion field, or the "not served" message; the server decides and the public answer never carries the companion.
+- The panel and the import warn and never block a minor; a companion written as a phrase ("su mamá") is refused there too, as on the bot and the web. The agenda card shows the companion and "Edad sin registrar".
+- Reminders and confirmations carry the companion line, or a general line for a visit without age under `WITH_COMPANION`.
+
+### Tests
+- New: `minors-policy`, `minors-bot`, `minors-web`, `minors-panel`, `minors-messages`, `minors-settings`, `minors-import`. Updated: `import-rows` (the clean row has `companionName`), `ola-23-nov-wiring` (`intakeNeeds(known, bot.minorsPolicy)`).
+
 ## 2026-12-06 — WhatsApp files on for every business, ticket #213 (PR #214)
 
 ### Changed

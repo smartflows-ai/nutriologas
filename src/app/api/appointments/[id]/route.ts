@@ -177,7 +177,7 @@ export async function PATCH(
       const tenant = patientPhone
         ? await prisma.tenant.findUnique({
             where: { id: tenantId },
-            select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true },
+            select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, minorsPolicy: true },
           })
         : null;
 
@@ -203,6 +203,10 @@ export async function PATCH(
             meetUrl: customerMeetUrl({ meetUrl: updated.meetUrl, meetShortCode: updated.meetShortCode }, tenant) || null,
             // In person: the address with its directions link (ticket #74).
             locationText: placeTextOf(tenant),
+            // The minors line (#177).
+            companionName: updated.companionName,
+            customerAge: updated.customerAge,
+            minorsPolicy: tenant.minorsPolicy,
           }),
           updated,
           tenant.messageLanguage

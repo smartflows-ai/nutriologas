@@ -9,7 +9,8 @@ import { translateApiError } from "@/i18n/validation";
 import { markSlots } from "@/lib/business-hours";
 import { clinicDateKeyOf, clinicDateTime, clinicTimeOf } from "@/lib/clinic-time";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
-import { isSyntheticEmail } from "@/lib/patient-intake";
+import { isSyntheticEmail, parseAge } from "@/lib/patient-intake";
+import { cleanCompanionName, isMinor, isPlausibleCompanionName, panelMinorsNotice, type MinorsPolicy } from "@/lib/minors-policy";
 import { patientKeyOf } from "@/lib/patient-key";
 import { buildFullPhone, defaultDialCodeForZone, splitFullPhone } from "@/lib/phone";
 import type { VisitPrefill } from "@/lib/chat-appointment";
@@ -69,6 +70,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
       time: clinicTimeOf(at, zone),
       name: visit.customerName ?? "",
       age: visit.customerAge != null ? String(visit.customerAge) : "",
+      companion: visit.companionName ?? "",
       email,
       modality: (visit.modality ?? "") as VisitModality | "",
       notes: visit.notes ?? "",
@@ -80,6 +82,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
 
   const [services, setServices] = useState<ServiceOption[] | null>(null);
   const [usesPets, setUsesPets] = useState(false);
+  const [minorsPolicy, setMinorsPolicy] = useState<MinorsPolicy>("ALLOWED");
   const [productId, setProductId] = useState(original?.productId ?? prefill?.productId ?? "");
   const [day, setDay] = useState(original?.day ?? clinicDateKeyOf(new Date(), zone));
   const [time, setTime] = useState(original?.time ?? "");
@@ -92,6 +95,10 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   const [name, setName] = useState(original?.name ?? "");
   const [nameTouched, setNameTouched] = useState(false);
   const [age, setAge] = useState(original?.age ?? "");
+  // Adult who comes with a minor (#177): asked only under WITH_COMPANION; optional. Empty saves the visit with a notice;
+  // a text must be a name, not a phrase such as "su mamá" (owner, 8-dic).
+  const [companion, setCompanion] = useState(original?.companion ?? "");
+  const [companionTouched, setCompanionTouched] = useState(false);
   const [email, setEmail] = useState(original?.email ?? "");
   const [modality, setModality] = useState<VisitModality | "">(original?.modality ?? "");
   const [notes, setNotes] = useState(original?.notes ?? "");
@@ -113,6 +120,9 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   const known = useKnownPatient(fullPhone, target.mode === "create");
   const requester = useKnownPatient(fullRequester, target.mode === "create" && forOther);
   const service = services?.find((s) => s.id === productId) ?? null;
+  const asksCompanion = minorsPolicy === "WITH_COMPANION" && isMinor(parseAge(age));
+  // A warning while typing (#177); the visit is saved anyway.
+  const minorsNotice = panelMinorsNotice({ policy: minorsPolicy, age: parseAge(age), companionName: companion });
 
   // Services once.
   useEffect(() => {
@@ -121,6 +131,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
       .then((d) => {
         setServices(Array.isArray(d.services) ? d.services : []);
         setUsesPets(Boolean(d.usesPets));
+        if (d.minorsPolicy === "WITH_COMPANION" || d.minorsPolicy === "NOT_SERVED") setMinorsPolicy(d.minorsPolicy);
       })
       .catch(() => setServices([]));
   }, []);
@@ -165,6 +176,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     clientName: name,
     clientPhone: fullPhone,
     clientAge: age,
+    companionName: asksCompanion ? companion : undefined,
     clientEmail: email,
     modality: service?.modalityMode === "ASK" ? modality : undefined,
     notes,
@@ -184,6 +196,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     if (new Date(at).getTime() !== new Date(visit.appointmentDate).getTime()) body.appointmentDate = at;
     if (name !== original.name) body.clientName = name;
     if (age !== original.age) body.clientAge = age;
+    if (companion !== original.companion) body.companionName = companion;
     if (email !== original.email) body.clientEmail = email;
     if (modality !== original.modality) body.modality = modality;
     if (notes !== original.notes) body.notes = notes;
@@ -195,6 +208,12 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   // edited without touching its name keeps the name it has.
   const nameNeedsCheck = !original || name !== original.name;
   const nameIssue = nameTouched && name.trim() !== "" && nameNeedsCheck && !isPlausibleFullName(name);
+  // The companion is checked only when it would be saved and it changed: an older visit keeps the one it has.
+  const companionText = cleanCompanionName(companion);
+  const companionChanged = !original || companionText !== cleanCompanionName(original.companion);
+  const companionWrong = asksCompanion && companionChanged && companionText !== null && !isPlausibleCompanionName(companionText);
+  // Shown under the field once the person leaves it, like the name: not while the surname is still being typed.
+  const companionIssue = companionTouched && companionWrong;
 
   const submit = async (options: { override?: boolean; slot?: FreeSlot } = {}) => {
     if (busy) return;
@@ -207,6 +226,11 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     if (nameNeedsCheck && !isPlausibleFullName(name)) {
       setNameTouched(true);
       setError(t.apiErrors.full_name_required);
+      return;
+    }
+    if (companionWrong) {
+      setCompanionTouched(true);
+      setError(t.apiErrors.companion_full_name_required);
       return;
     }
     const body = visit ? editBody(at, override) : createBody(at, override);
@@ -258,7 +282,9 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     services,
     service,
     usesPets,
-    fields: { productId, day, time, manualTime, dial, phone, name, nameIssue, age, email, modality, notes, alreadyConfirmed, whatsappConsent, petName, petSpecies, forOther, requesterDial, requesterPhone },
+    asksCompanion,
+    minorsNotice,
+    fields: { productId, day, time, manualTime, dial, phone, name, nameIssue, age, companion, companionIssue, email, modality, notes, alreadyConfirmed, whatsappConsent, petName, petSpecies, forOther, requesterDial, requesterPhone },
     set: {
       productId: (v: string) => {
         setProductId(v);
@@ -275,6 +301,8 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
       name: setName,
       nameTouched: () => setNameTouched(true),
       age: setAge,
+      companion: setCompanion,
+      companionTouched: () => setCompanionTouched(true),
       email: setEmail,
       modality: setModality,
       notes: setNotes,

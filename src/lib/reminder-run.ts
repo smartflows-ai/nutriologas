@@ -15,7 +15,7 @@ import {
   shouldHoldForQuietHours,
   underSendCap,
 } from "@/lib/wa-pacing";
-import { clinicLongDate, clinicTime, customerTexts, placeLine, placeText, renderTemplate, usableTemplate, withBookedBy, withPlaceAfterDetails, withLocation, withMeetingLink } from "@/lib/reminder-messages";
+import { clinicLongDate, clinicTime, customerTexts, placeLine, placeText, renderTemplate, usableTemplate, withBookedBy, withMinorsLine, withPlaceAfterDetails, withLocation, withMeetingLink } from "@/lib/reminder-messages";
 
 export interface ReminderTenant {
   name: string;
@@ -36,6 +36,8 @@ export interface ReminderTenant {
   messagingEnforcedAt?: Date | null;
   quietHoursStartMin?: number | null;
   quietHoursEndMin?: number | null;
+  /** Minors policy (#177): a visit without age under WITH_COMPANION gets a general line. Optional for older callers. */
+  minorsPolicy?: string | null;
 }
 
 export interface ReminderVisit {
@@ -60,6 +62,9 @@ export interface ReminderVisit {
   /** Set when someone else booked the visit for this patient: the message says who. */
   referredByKey?: string | null;
   referredByName?: string | null;
+  /** Adult who comes with a minor, and the visit's age (#177): the minors line of the reminder. */
+  companionName?: string | null;
+  customerAge?: number | null;
   /** Ban prevention: the customer opted out, and the consent captured for this visit (if any). */
   optedOutAt?: Date | null;
   whatsappConsentAt?: Date | null;
@@ -138,7 +143,8 @@ function reminderText(visit: ReminderVisit, requestConfirmation: boolean, releas
   if (confirmationSource !== null && hasVisitDetailTags(confirmationSource)) {
     const body = renderTemplate(confirmationSource, { ...values, hora_limite: clinicTime(releaseInstant as Date, t.messageLanguage, t.timeZone) });
     const line = hasLocationTag(confirmationSource) ? null : placeLine(visit, t.locationText, t.messageLanguage);
-    return withBookedBy(line ? withPlaceAfterDetails(confirmationSource, body, line) : body, visit, t.messageLanguage);
+    const placed = line ? withPlaceAfterDetails(confirmationSource, body, line) : body;
+    return withBookedBy(withMinorsLine(placed, visit, t.minorsPolicy, t.messageLanguage), visit, t.messageLanguage);
   }
   const reminderSource = usableTemplate(t.reminderTemplate, "reminder", texts.reminderTemplate, warn("reminder"));
   // The business's own reminder text is sent as written: the default footer is only added under the default text.
@@ -156,7 +162,8 @@ function reminderText(visit: ReminderVisit, requestConfirmation: boolean, releas
   const headWithPlace = placedByBusiness
     ? head
     : withLocation(withMeetingLink(head, visit, t.messageLanguage), visit, t.locationText, t.messageLanguage);
-  return withBookedBy(tail === null ? headWithPlace : `${headWithPlace}\n\n${tail}`, visit, t.messageLanguage);
+  const full = tail === null ? headWithPlace : `${headWithPlace}\n\n${tail}`;
+  return withBookedBy(withMinorsLine(full, visit, t.minorsPolicy, t.messageLanguage), visit, t.messageLanguage);
 }
 
 async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps, dryRun: boolean, canSend: boolean): Promise<Outcome> {

@@ -134,6 +134,8 @@ export interface PanelCreate {
   readonly clientName: string;
   readonly clientPhone: string;
   readonly clientAge: number;
+  /** Adult who comes with a minor (#177), optional; the core keeps it only under WITH_COMPANION. */
+  readonly companionName: string | null;
   readonly clientEmail: string | null;
   readonly modality: Modality | null;
   readonly notes: string | null;
@@ -193,6 +195,8 @@ export function parsePanelCreate(body: unknown, now: Date): RuleResult<PanelCrea
   const petName = optionalText(b.petName, MAX_PET_NAME);
   const petSpecies = optionalText(b.petSpecies, MAX_PET_NAME);
   if (petName === "too_long" || petSpecies === "too_long") return { ok: false, error: "validation_failed" };
+  const companionName = optionalText(b.companionName, MAX_NAME);
+  if (companionName === "too_long") return { ok: false, error: "validation_failed" };
   const requester = refuseOtherPerson(b);
   if (!requester.ok) return requester;
 
@@ -204,6 +208,7 @@ export function parsePanelCreate(body: unknown, now: Date): RuleResult<PanelCrea
       clientName: name.data,
       clientPhone: phone,
       clientAge: age.data,
+      companionName,
       clientEmail: email.data,
       modality: modality.data,
       notes: notes.data,
@@ -224,6 +229,8 @@ export interface PanelEdit {
   readonly appointmentDate?: Date;
   readonly clientName?: string;
   readonly clientAge?: number;
+  /** Sent empty clears it; the core keeps it only for a minor under WITH_COMPANION (#177). */
+  readonly companionName?: string | null;
   readonly clientEmail?: string | null;
   readonly modality?: Modality | null;
   readonly notes?: string | null;
@@ -258,6 +265,11 @@ export function parsePanelEdit(body: unknown, now: Date): RuleResult<PanelEdit> 
     const age = parseAgeField(b.clientAge);
     if (!age.ok) return age;
     out.clientAge = age.data;
+  }
+  if (b.companionName !== undefined) {
+    const companionName = optionalText(b.companionName, MAX_NAME);
+    if (companionName === "too_long") return { ok: false, error: "validation_failed" };
+    out.companionName = companionName;
   }
   if (b.clientEmail !== undefined) {
     const email = parseEmail(b.clientEmail);

@@ -37,6 +37,8 @@ model Tenant {
   isTriageEnabled    Boolean @default(false)
   // How the business sees patients: in person, online or both. Both means the bot and the web ask each visit.
   serviceModes       ServiceModes @default(IN_PERSON)
+  // Whether the business books minors (under 18): as today, only with an adult companion, or not at all (#177).
+  minorsPolicy       MinorsPolicy @default(ALLOWED)
   // Plan tools the owner has activated in the App Store (registry ids, see src/lib/capabilities.ts).
   enabledTools       String[] @default([])
   vertical           BusinessVertical @default(ECOMMERCE) @map("businessVertical")
@@ -731,6 +733,13 @@ enum ServiceModes {
   BOTH
 }
 
+// Per-business policy for minors when booking (#177): as today, with an adult companion, or not served.
+enum MinorsPolicy {
+  ALLOWED
+  WITH_COMPANION
+  NOT_SERVED
+}
+
 enum AppointmentStatus {
   PENDING
   CONFIRMED
@@ -752,6 +761,7 @@ model Appointment {
   customerPhone   String?
   customerEmail   String?           // email que escribió el cliente al agendar (opcional: sin correo no hay invitación)
   customerAge     Int?              // edad del paciente al agendar (0 a 120); se copia de su última cita
+  companionName   String?           // adult who comes with a minor, first name and surname; only under WITH_COMPANION (#177)
   modality        AppointmentModality? // presencial o en línea; null en citas anteriores
   meetUrl         String?           // enlace de la videoconsulta cuando la cita es en línea
   meetShortCode   String?           // código del enlace corto del paciente (/online/<código>), único por negocio
