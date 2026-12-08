@@ -23,6 +23,7 @@ test("marking handled clears the whole help state but keeps who is in charge", (
     helpOwnerNotifiedAt: null,
     helpTakenAt: null,
     helpCustomerWroteAt: null,
+    helpProductId: null,
   });
   assert.equal("assignedToId" in resolvePatch(), false);
 });

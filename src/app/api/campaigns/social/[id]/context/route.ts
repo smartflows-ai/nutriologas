@@ -33,7 +33,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const products = campaign.productIds.length > 0
     ? await prisma.product.findMany({
         where: { id: { in: campaign.productIds }, tenantId, deletedAt: null },
-        select: { id: true, name: true, description: true, price: true, priceMode: true, images: true, slug: true },
+        select: { id: true, name: true, description: true, price: true, priceMode: true, botHandling: true, images: true, slug: true },
       })
     : [];
 

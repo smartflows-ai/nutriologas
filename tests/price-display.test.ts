@@ -18,6 +18,7 @@ const copy: PriceCopy = {
   from: "From {amount}",
   onRequest: "Price after assessment",
   free: "Free",
+  staffOnly: "Ask us",
   footnote: "The final price is confirmed after the assessment.",
 };
 const money = (n: number) => `$${n.toFixed(2)}`;

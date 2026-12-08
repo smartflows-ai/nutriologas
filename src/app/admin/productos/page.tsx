@@ -8,7 +8,9 @@ import { translateValidation, translateApiError } from "@/i18n/validation";
 import { localeFor, fill } from "@/lib/utils";
 import { priceViewFor, type PriceMode } from "@/lib/price-display";
 import { getProductFormProfile, type ProductFormType } from "@/lib/product-form-profiles";
-import { Plus, Pencil, Trash2, X, Check, Package, UploadCloud, ImageIcon, Calendar, Clock, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Trash2, X, Check, Package, UploadCloud, ImageIcon, Calendar, Clock, AlertTriangle, UserRound } from "lucide-react";
+import StatusBadge from "@/components/ui/StatusBadge";
+import { needsStaff, type BotHandling } from "@/lib/item-handoff";
 import ImageCropperModal from "@/components/admin/ImageCropperModal";
 import FormPanel from "@/components/admin/FormPanel";
 import ConfirmModal from "@/components/shared/ConfirmModal";
@@ -33,6 +35,7 @@ interface Product {
   requiresBooking?: boolean;
   capacity?: number | null;
   visitModes?: "IN_PERSON" | "ONLINE" | "BOTH" | null;
+  botHandling?: BotHandling;
 }
 
 // An empty price input becomes undefined (not NaN): an on-request item has no price to type.
@@ -47,6 +50,8 @@ export default function ProductosPage() {
   const { vertical, isBookingEnabled, serviceModes } = useTenantMeta();
   const profile = getProductFormProfile(vertical, isBookingEnabled);
   const [products, setProducts] = useState<Product[]>([]);
+  // The owner's list always shows the stored price, also for an item whose price customers do not see.
+  const ownPrice = (p: Product) => priceViewFor({ price: p.price, priceMode: p.priceMode }, t.price, locale).text;
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [loading, setLoading] = useState(false);
@@ -89,6 +94,10 @@ export default function ProductosPage() {
   const isActiveValue = watch("isActive");
   const priceModeValue = (watch("priceMode") ?? "FIXED") as PriceMode;
   const targetValue = watch("assessmentProductId");
+  const handlingValue = (watch("botHandling") ?? "AUTO") as BotHandling;
+  const categoryValue = (watch("category") ?? "").trim();
+  const handlingHint =
+    handlingValue === "STAFF_ONLY" ? t.productsAdmin.handlingHintStaff : handlingValue === "INFO_THEN_STAFF" ? t.productsAdmin.handlingHintInfo : t.productsAdmin.handlingHintAuto;
   // Services a customer can book to learn the price of an on-request one (visible, bookable, fixed price).
   const [targetOptions, setTargetOptions] = useState<Array<{ id: string; name: string }>>([]);
   useEffect(() => {
@@ -99,7 +108,7 @@ export default function ProductosPage() {
         const list: Product[] = data?.products ?? [];
         setTargetOptions(
           list
-            .filter((p) => p.isActive && p.requiresBooking && (p.priceMode ?? "FIXED") === "FIXED" && p.id !== editing?.id)
+            .filter((p) => p.isActive && p.requiresBooking && !needsStaff(p) && (p.priceMode ?? "FIXED") === "FIXED" && p.id !== editing?.id)
             .map((p) => ({ id: p.id, name: p.name }))
         );
       })
@@ -166,6 +175,7 @@ export default function ProductosPage() {
       capacity: null,
       visitModes: null,
       requiresBooking: profile.defaultType === "SERVICE" && isBookingEnabled,
+      botHandling: "AUTO",
     });
     setOpen(true);
   };
@@ -186,6 +196,7 @@ export default function ProductosPage() {
       capacity: p.capacity ?? null,
       visitModes: p.visitModes ?? null,
       requiresBooking: p.requiresBooking ?? false,
+      botHandling: p.botHandling ?? "AUTO",
     });
     setImages(p.images ?? []);
     setUploadError("");
@@ -428,6 +439,7 @@ export default function ProductosPage() {
                     </div>
                     {errors.price && <p className="text-red-500 text-xs mt-1 font-medium">{translateValidation(t, errors.price.message)}</p>}
                     {priceModeValue === "FIXED" && selectedItemType !== "PHYSICAL" && <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.freePriceHint}</p>}
+                    {handlingValue === "STAFF_ONLY" && <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.handlingPriceHidden}</p>}
                   </div>
                   )}
                   <div>
@@ -470,12 +482,13 @@ export default function ProductosPage() {
 
                 {selectedItemType === "SERVICE" && isBookingEnabled && !targetValue && (
                   <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800">
-                    <input {...register("requiresBooking")} type="checkbox" id="requiresBooking" className="w-4 h-4 accent-primary rounded cursor-pointer" />
+                    <input {...register("requiresBooking")} disabled={handlingValue !== "AUTO"} type="checkbox" id="requiresBooking" className="w-4 h-4 accent-primary rounded cursor-pointer disabled:opacity-40" />
                     <div>
                       <label htmlFor="requiresBooking" className="text-xs font-semibold text-gray-900 dark:text-gray-200 block cursor-pointer">{t.productsAdmin.bookingEnable}</label>
                       <p className="text-xs text-gray-500">{t.productsAdmin.bookingEnableDesc}</p>
                       {bookingValue && !isActiveValue && <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.bookingNeedsVisible}</p>}
                       {!bookingValue && <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.bookingOffHint}</p>}
+                      {handlingValue !== "AUTO" && <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">{t.productsAdmin.handlingBookingOff}</p>}
                     </div>
                   </div>
                 )}
@@ -498,6 +511,16 @@ export default function ProductosPage() {
                 )}
 
                 <div>
+                  <label htmlFor="botHandling" className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1.5">{t.productsAdmin.handling}</label>
+                  <select id="botHandling" {...register("botHandling")} className="input bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800">
+                    <option value="AUTO">{t.productsAdmin.handlingAuto}</option>
+                    <option value="INFO_THEN_STAFF">{t.productsAdmin.handlingInfo}</option>
+                    <option value="STAFF_ONLY">{t.productsAdmin.handlingStaff}</option>
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">{handlingHint}</p>
+                </div>
+
+                <div>
                   <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1.5">{selectedItemType === "SERVICE" ? t.productsAdmin.specialty : t.crm.products.modal.category}</label>
                   <input {...register("category")} list="product-category-options" autoComplete="off" className="input bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800" placeholder={selectedItemType === "SERVICE" ? t.productsAdmin.specialtyPlaceholder : ""} />
                   <datalist id="product-category-options">
@@ -518,6 +541,7 @@ export default function ProductosPage() {
                     </div>
                   )}
                 </div>
+
               </div>
             </div>
 
@@ -556,13 +580,14 @@ export default function ProductosPage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="font-semibold text-gray-900 dark:text-white text-sm truncate">{p.name}</p>
+                    {needsStaff(p) && <StatusBadge icon={UserRound}>{t.productsAdmin.handlingBadge}</StatusBadge>}
                     {p.itemType === "SERVICE" && (
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-gray-100 dark:bg-gray-800 text-primary dark:bg-gray-800 dark:text-primary">
                         {t.productsAdmin.bookingBadge}
                       </span>
                     )}
                   </div>
-                  <p className="text-primary font-semibold text-sm">{priceViewFor(p, t.price, locale).text}</p>
+                  <p className="text-primary font-semibold text-sm">{ownPrice(p)}</p>
                   <div className="flex gap-2 mt-1">
                     <span className={`badge text-xs ${p.isActive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>{p.isActive ? t.crm.products.active : t.crm.products.inactive}</span>
                     {p.itemType === "SERVICE" ? (
@@ -604,6 +629,7 @@ export default function ProductosPage() {
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-medium text-gray-900 dark:text-white">{p.name}</span>
+                            {needsStaff(p) && <StatusBadge icon={UserRound}>{t.productsAdmin.handlingBadge}</StatusBadge>}
                             {p.itemType === "SERVICE" && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-primary dark:bg-gray-800 dark:text-primary">
                                 <Clock size={10} /> {t.productUi.service} {p.durationMinutes ? `• ${p.durationMinutes}m` : ""}
@@ -613,7 +639,7 @@ export default function ProductosPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-semibold text-primary">{priceViewFor(p, t.price, locale).text}</td>
+                    <td className="px-4 py-3 font-semibold text-primary">{ownPrice(p)}</td>
                     <td className="px-4 py-3">
                       {p.itemType === "SERVICE" ? (
                         <span className="text-xs text-gray-400 italic flex items-center gap-1">

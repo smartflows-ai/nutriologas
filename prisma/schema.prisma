@@ -272,6 +272,7 @@ model WhatsAppChat {
   helpTakenAt DateTime?
   helpAssignedAt DateTime? // when the owner put the assistant in charge (the in-app notice and the WhatsApp reminder start from it)
   helpCustomerWroteAt DateTime? // the customer wrote again while the chat needed a person and nobody had taken it
+  helpProductId String? // catalog item the customer asked about (item_inquiry); prisma/sql/37-product-bot-handling
   // Opt-out (feat/whatsapp-ban-prevention): the customer asked to stop receiving messages. src/lib/wa-optout.ts
   optedOutAt  DateTime?
   optedOutSource String? // inbound_keyword | panel
@@ -448,6 +449,7 @@ model Product {
   capacity        Int?      // cupo máximo (null = sin límite)
   serviceConfig   Json?     // configuración específica por vertical
   visitModes      ServiceModes? // cómo se atiende este servicio; null = igual que el negocio (Tenant.serviceModes)
+  botHandling     BotHandling @default(AUTO) // who handles it with the customer: the bot and the web, or a person
 
   orderItems      OrderItem[]
   appointments    Appointment[]
@@ -709,6 +711,12 @@ model AiTokenLedger {
 enum AppointmentModality {
   IN_PERSON
   ONLINE
+}
+
+enum BotHandling {
+  AUTO
+  INFO_THEN_STAFF
+  STAFF_ONLY
 }
 
 enum PriceMode {

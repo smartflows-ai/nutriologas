@@ -5,6 +5,7 @@ import { clinicDateTime, isRealClinicTime } from "@/lib/clinic-time";
 import { getBusyPeriods, isSlotFree } from "@/lib/calendar-sync";
 import { daySlots, parseBusinessHours } from "@/lib/business-hours";
 import { isBookable } from "@/lib/bookable";
+import { needsStaff } from "@/lib/item-handoff";
 
 import { resolveTenantSlug } from "@/lib/tenant";
 import { getServerSession } from "next-auth";
@@ -14,6 +15,12 @@ import { apiError } from "@/lib/api-errors";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
 
 export const dynamic = "force-dynamic";
+
+/** The owner or staff of this business: the panel books every item, also the ones a person handles. */
+async function isTeamOf(tenantId: string): Promise<boolean> {
+  const session = await getServerSession(authOptions);
+  return Boolean(session?.user && session.user.tenantId === tenantId && can(session.user.role, "appointments.book"));
+}
 
 /**
  * `exclude=<visit id>`: when the panel moves a visit, the visit does not block its own slot (ticket #103).
@@ -61,6 +68,8 @@ export async function GET(req: NextRequest) {
     if (!product) {
       return apiError("product_not_found", 404);
     }
+
+    if (needsStaff(product) && !(await isTeamOf(tenant.id))) return apiError("needs_staff", 400);
 
     if (!isBookable(product, tenant)) {
       return apiError("not_bookable", 400);

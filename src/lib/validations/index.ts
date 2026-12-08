@@ -51,6 +51,8 @@ export const productBaseSchema = z.object({
   capacity: z.number().int().positive().optional().nullable(),
   serviceConfig: z.record(z.any()).optional().nullable(),
   visitModes: z.enum(["IN_PERSON", "ONLINE", "BOTH"]).optional().nullable(),
+  // Who handles it with the customer (src/lib/item-handoff.ts).
+  botHandling: z.enum(["AUTO", "INFO_THEN_STAFF", "STAFF_ONLY"]).optional(),
 });
 
 // The price fields depend on each other (a starting price needs an amount, on request has none), so the rule

@@ -67,6 +67,9 @@ export const CAPABILITIES: Capability[] = [
   // Sub-feature of WhatsApp: the owner list of visits waiting for the customer's SI. Not a separate store card;
   // the App Store lists it as a line inside the WhatsApp card, and the tab and its APIs are the lock.
   { id: "confirmations", section: "apps", route: "/admin/whatsapp", ai: false, verticals: "all", enforcedPlan: "PLUS", targetPlan: "PLUS", gates: { isBooking: true, providersReq: ["WHATSAPP"] } },
+  // Items a person handles (Product.botHandling): set in the product form, enforced by the bot and the website. Not a
+  // store card; every plan and vertical.
+  { id: "staff-handoff", section: "apps", route: "/admin/productos", ai: true, verticals: "all", enforcedPlan: "START", targetPlan: "START", gates: {} },
   { id: "social-campaign", section: "apps", route: "/admin/social-campaign", ai: true, verticals: "all", enforcedPlan: "PRO", targetPlan: "PRO", gates: { providersReq: ["FACEBOOK"] } },
 ];
 

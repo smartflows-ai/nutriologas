@@ -17,6 +17,8 @@ import { buildCalendarText } from "@/lib/appointment-calendar-text";
 import { buildSlot, formatSlotTime, isInternalKeyValid, resolveBotTenant } from "@/lib/bot";
 import { clinicWeekdayOf } from "@/lib/clinic-time";
 import { isBookable } from "@/lib/bookable";
+import { needsStaff } from "@/lib/item-handoff";
+import { needsStaffBody } from "@/lib/item-handoff-data";
 import { cleanPetName } from "@/lib/pets";
 import { patientKeyOf } from "@/lib/patient-key";
 import { getKnownPatient } from "@/lib/patients";
@@ -80,6 +82,10 @@ export async function POST(req: NextRequest) {
   const resolved = await findServiceForBot(bot, { productId, serviceName });
   if (!resolved.ok) return Response.json(serviceNotFoundBody(resolved.options), { status: 404 });
   const product = resolved.service;
+  // A person handles it: nothing is booked and the chat is passed over (the team books it from the panel).
+  if (needsStaff(product)) {
+    return Response.json(await needsStaffBody(bot, { customerPhone: String(customerPhone) }, product), { status: 400 });
+  }
   if (!isBookable(product, bot)) {
     // A service whose price is defined at another one (the injury that points to the general consultation) is not
     // booked itself: tell the agent which service to offer and book instead.

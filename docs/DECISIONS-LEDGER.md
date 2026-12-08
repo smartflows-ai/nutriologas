@@ -953,3 +953,19 @@ Decision: the logout is sent at once and the removal waits for Evolution to repo
 Why: Evolution answers the logout with 200 and closes the session seconds or minutes later (2026-11-24, `doctorgcenter`); a single request that waits would be cut by the serverless time limit, and the owner would see an error for a removal that did happen. The owner asked for no automatic resume.
 
 Consequences: a disconnect interrupted by a full page reload stays marked until the owner presses disconnect again. A background sweep would finish it without the owner, and is a separate decision (needs an approved scheduler: n8n or a Vercel cron). A failed delete keeps the row and its token so the owner can retry; a logout that gets no answer does not start the disconnect.
+
+## 2026-12-07 — Claude — A person handles an item by a field of the item, not by vertical or category (branch feat/item-staff-handoff)
+
+Decision: `Product.botHandling` is chosen per item (copyable to a category), applies to the bot and the website, and never to the panel. The server enforces it (no price for `STAFF_ONLY`, `needs_staff` on booking tools, hand-off raised by the server); the name match only acts when exactly one flagged item is named. The team books the visit; the bot still moves or cancels it.
+
+Why: health businesses asked for it, and the same need exists in other verticals. It is a property of the item. Turning `requiresBooking` off would also stop the team from booking it. A prompt instruction alone has failed before, so the rules that matter live in the server.
+
+Consequences: synonyms are left to the model; category rules that new items inherit, and letting the assistant authorize the bot to book, are later work.
+
+## 2026-12-07 — Claude — The category batch is removed for now (branch feat/item-staff-handoff)
+
+Decision: the "apply to the whole category" checkbox and its API field are removed. The handling is set per item only.
+
+Why: the owner does not need it yet, and I built it from the plan without confirming it. The earlier entry of this same day describes it and is kept as it was written.
+
+Consequences: a category with many items is set one by one until the owner asks for the batch again.

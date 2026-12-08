@@ -2,7 +2,10 @@
 
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { MessageSquare, Settings, Send, User, Bot, BotOff, Bell, BellOff, RefreshCw, ChevronLeft, X, Check, PanelLeftClose, PanelLeftOpen, Trash2, Lightbulb, UserCheck, MessageCircle } from "lucide-react";
+import { MessageSquare, Settings, Send, User, Bot, BotOff, Bell, BellOff, RefreshCw, ChevronLeft, X, Check, PanelLeftClose, PanelLeftOpen, Trash2, Lightbulb, UserCheck, MessageCircle, CalendarPlus } from "lucide-react";
+import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFormPanel";
+import { visitPrefillFromChat, type VisitPrefill } from "@/lib/chat-appointment";
+import { localeFor } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "@/i18n";
@@ -13,8 +16,9 @@ import PendingConfirmations from "@/components/admin/PendingConfirmations";
 import ReminderMessagesCard from "@/components/admin/ReminderMessagesCard";
 import ReminderSettingsCard from "@/components/admin/ReminderSettingsCard";
 import WhatsAppRiskCard from "@/components/admin/WhatsAppRiskCard";
-import { useCan, useCanOpen } from "@/components/admin/TenantMeta";
+import { useCan, useCanOpen, useTenantMeta } from "@/components/admin/TenantMeta";
 import { toast } from "@/hooks/useToast";
+import { toast as agendaToast } from "sonner";
 import FilterChip from "@/components/ui/FilterChip";
 import HelpRowBadge from "@/components/admin/whatsapp/HelpRowBadge";
 import HelpBanner, { type HelpAssistant } from "@/components/admin/whatsapp/HelpBanner";
@@ -46,7 +50,12 @@ export default function WhatsAppPage() {
 }
 
 function WhatsAppPageContent() {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
+  // "Agendar cita" from the chat: the same form as Citas, opened over the conversation.
+  const { isBookingEnabled } = useTenantMeta();
+  const canBook = useCan("appointments.book");
+  const canOverbook = useCan("appointments.overbook");
+  const [visitPrefill, setVisitPrefill] = useState<VisitPrefill | null>(null);
   // Deleting a chat is ADMIN only (src/lib/permissions.ts); the API answers 403 to anyone else.
   const canDeleteChat = useCan("whatsapp.chats.delete");
   // The App Store (connect WhatsApp) is ADMIN only.
@@ -539,6 +548,17 @@ function WhatsAppPageContent() {
                     <p className="text-xs text-gray-500">{selectedChat.remoteJid.split('@')[0]}</p>
                   </div>
                   <div className="ml-auto flex items-center gap-3">
+                    {isBookingEnabled && canBook && (
+                      <button
+                        type="button"
+                        onClick={() => setVisitPrefill(visitPrefillFromChat(selectedChat))}
+                        aria-label={t.agenda.newAppointment}
+                        className="btn-secondary inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 text-sm"
+                      >
+                        <CalendarPlus size={16} aria-hidden="true" />
+                        <span className="hidden sm:inline">{t.agenda.newAppointment}</span>
+                      </button>
+                    )}
                     <span className="text-xs text-gray-500">{botOn ? t.crm.whatsapp.botOnState : t.crm.whatsapp.botOffState}</span>
                     <button
                       type="button"
@@ -557,6 +577,7 @@ function WhatsAppPageContent() {
                 {needsHelp(selectedChat) && (
                   <HelpBanner
                     helpReason={selectedChat.helpReason ?? null}
+                    itemName={selectedChat.helpProductName ?? null}
                     helpPriority={selectedChat.helpPriority ?? 0}
                     helpRequestedAt={selectedChat.helpRequestedAt ?? null}
                     wroteAgain={customerWroteAgain(selectedChat)}
@@ -809,6 +830,21 @@ function WhatsAppPageContent() {
       )}
 
       {/* Delete Confirmation Modal */}
+      {/* New visit for the open chat: the same panel and rules as Citas. */}
+      {visitPrefill && (
+        <AppointmentFormPanel
+          target={{ mode: "create", prefill: visitPrefill }}
+          canOverbook={canOverbook}
+          locale={localeFor(lang)}
+          onClose={() => setVisitPrefill(null)}
+          onSaved={(_kind, calendarSynced) => {
+            setVisitPrefill(null);
+            agendaToast.success(t.agenda.toastCreated);
+            if (!calendarSynced) agendaToast.warning(t.agenda.toastCalendarNotUpdated);
+          }}
+        />
+      )}
+
       {confirmDelete && (
         <div
           className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200"

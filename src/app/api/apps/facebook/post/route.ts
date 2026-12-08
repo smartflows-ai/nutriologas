@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   if (productId) {
     product = await prisma.product.findFirst({
       where: { id: productId, tenantId, isActive: true, deletedAt: null },
-      select: { name: true, description: true, price: true, priceMode: true, images: true },
+      select: { name: true, description: true, price: true, priceMode: true, botHandling: true, images: true },
     });
   }
 

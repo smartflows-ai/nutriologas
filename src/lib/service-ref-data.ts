@@ -23,6 +23,7 @@ const SERVICE_SELECT = {
   visitModes: true,
   priceMode: true,
   assessmentProductId: true,
+  botHandling: true,
 } satisfies Prisma.ProductSelect;
 
 export type BotService = Prisma.ProductGetPayload<{ select: typeof SERVICE_SELECT }>;
