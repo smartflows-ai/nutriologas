@@ -10,7 +10,7 @@ import { shouldAlertOwner } from "@/lib/owner-alert";
 import { raiseHelpOnChat, type HelpChatRow, type HelpTenant } from "@/lib/help-requests";
 import { HELP_CHAT_SELECT, HELP_TENANT_SELECT, realHelpDeps } from "@/lib/help-data";
 import { personRequestAllowed } from "@/lib/help-person-check";
-import { needsStaff } from "@/lib/item-handoff";
+import { askedItemId, needsStaff } from "@/lib/item-handoff";
 import { alreadyOpenBody, alreadyRaisedBody, requestAlreadyOpen, serverReasonOpen } from "@/lib/help-already-raised";
 
 // Reasons only the server raises. "opted_out" comes from the inbound detection in whatsapp/sync, which also records
@@ -34,13 +34,16 @@ export async function handleHelpRequest(req: NextRequest, defaultReason: HelpRea
 
   // item_inquiry names the item. One that no person handles never pauses the bot (the model chose the wrong one).
   let askedProductId: string | undefined;
-  if (reason === "item_inquiry" && typeof productId === "string" && productId) {
-    const product = await prisma.product.findFirst({
-      where: { id: productId, tenantId: bot.tenantId, isActive: true, deletedAt: null },
-      select: { botHandling: true },
-    });
-    if (!product || !needsStaff(product)) return Response.json({ raised: false, reason: "not_flagged" });
-    askedProductId = productId;
+  if (reason === "item_inquiry") {
+    const itemId = askedItemId(productId);
+    const product = itemId
+      ? await prisma.product.findFirst({
+          where: { id: itemId, tenantId: bot.tenantId, isActive: true, deletedAt: null },
+          select: { botHandling: true },
+        })
+      : null;
+    if (!itemId || !product || !needsStaff(product)) return Response.json({ raised: false, reason: "not_flagged" });
+    askedProductId = itemId;
   }
 
   // The model path: a request the server already raised (and is still open) is final (guardServerReasons).

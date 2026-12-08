@@ -40,3 +40,9 @@ test("moving or cancelling a visit through the bot is unchanged", () => {
     assert.equal(read(path).includes("needsStaff"), false, path);
   }
 });
+
+test("the help route refuses item_inquiry unless it names an item a person handles", () => {
+  const source = read("src/lib/help-handler.ts");
+  assert.ok(source.includes('if (reason === "item_inquiry")'));
+  assert.ok(source.indexOf("askedItemId(productId)") < source.indexOf("prisma.product.findFirst"));
+});

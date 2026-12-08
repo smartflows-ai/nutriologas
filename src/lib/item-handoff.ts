@@ -8,6 +8,11 @@ export type BotHandling = (typeof BOT_HANDLINGS)[number];
 /** Shorter names are too likely to appear in a message by chance; the agent still handles them from the catalog. */
 const MIN_NAME_LENGTH = 4;
 
+/** The product id the model or the server names for item_inquiry: only a non-empty text counts. */
+export function askedItemId(productId: unknown): string | null {
+  return typeof productId === "string" && productId.length > 0 ? productId : null;
+}
+
 export interface HandledItem {
   botHandling?: string | null;
 }

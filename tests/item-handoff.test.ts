@@ -3,7 +3,7 @@
 // Catalog items a person handles: the mode, the name match on the customer's message and what the bot is given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handlingOf, hidesDetails, matchStaffItem, needsStaff, redactForBot } from "../src/lib/item-handoff";
+import { askedItemId, handlingOf, hidesDetails, matchStaffItem, needsStaff, redactForBot } from "../src/lib/item-handoff";
 import { staffReplyText } from "../src/lib/item-handoff-text";
 
 const item = (id: string, name: string, botHandling: string = "AUTO") => ({ id, name, botHandling });
@@ -93,4 +93,11 @@ test("STAFF_ONLY gives the bot no price and no description", () => {
 test("the reply names the item and the person, in the business language", () => {
   assert.equal(staffReplyText("es", "Botox", "assistant"), "Sobre *Botox*, un asistente te atenderá por este chat.");
   assert.equal(staffReplyText("en", "Botox", "guide"), "About *Botox*, a guide will help you in this chat.");
+});
+
+test("item_inquiry without a product id is not a question about an item", () => {
+  assert.equal(askedItemId(undefined), null);
+  assert.equal(askedItemId(""), null);
+  assert.equal(askedItemId(42), null);
+  assert.equal(askedItemId("prod_1"), "prod_1");
 });
