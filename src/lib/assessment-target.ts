@@ -6,7 +6,7 @@ import { resolveAssessmentTarget } from "@/lib/price-display";
 
 const CANDIDATE_SELECT = {
   id: true, tenantId: true, name: true, slug: true, isActive: true, deletedAt: true,
-  requiresBooking: true, price: true, priceMode: true,
+  requiresBooking: true, price: true, priceMode: true, botHandling: true,
 } as const;
 
 /** True when `targetId` may be saved as the assessment service of the product `ownerId` (null for a new product). */

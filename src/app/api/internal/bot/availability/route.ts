@@ -7,6 +7,8 @@ import { prisma } from "@/lib/db";
 import { buildSlot, isInternalKeyValid, resolveBotTenant } from "@/lib/bot";
 import { blocksForDate, daySlots, insideBusinessHours, longestBlockMinutes, slotWithinHours } from "@/lib/business-hours";
 import { isBookable } from "@/lib/bookable";
+import { needsStaff } from "@/lib/item-handoff";
+import { needsStaffBody } from "@/lib/item-handoff-data";
 import { serviceNotFoundBody } from "@/lib/service-ref";
 import { findServiceForBot } from "@/lib/service-ref-data";
 import { modalityModeFor } from "@/lib/patient-intake";
@@ -29,7 +31,7 @@ function invalid(error: string, message: string) {
 export async function POST(req: NextRequest) {
   if (!isInternalKeyValid(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
 
-  const { instance, productId, serviceName, date, after, time: timeParam, edge: edgeParam } = await req.json().catch(() => ({}));
+  const { instance, productId, serviceName, date, after, time: timeParam, edge: edgeParam, customerPhone, remoteJid, remoteJidAlt } = await req.json().catch(() => ({}));
   // The agent sends empty strings for optional fields it leaves out: they count as not sent.
   const wantedTime = timeParam === "" || timeParam === null ? undefined : timeParam;
   const wantedEdge = edgeParam === "" || edgeParam === null ? undefined : edgeParam;
@@ -64,6 +66,9 @@ export async function POST(req: NextRequest) {
   const resolved = await findServiceForBot(bot, { productId, serviceName });
   if (!resolved.ok) return Response.json(serviceNotFoundBody(resolved.options), { status: 404 });
   const product = resolved.service;
+  if (needsStaff(product)) {
+    return Response.json(await needsStaffBody(bot, { customerPhone, remoteJid, remoteJidAlt }, product), { status: 400 });
+  }
   if (!isBookable(product, bot)) {
     return Response.json(
       { success: false, error: "not_bookable", message: "Este artículo no se agenda con cita." },

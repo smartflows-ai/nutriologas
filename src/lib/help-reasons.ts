@@ -19,7 +19,8 @@ export type HelpReason =
   | "urgency"
   | "opted_out"
   | "booking_limit"
-  | "unsupported_media";
+  | "unsupported_media"
+  | "item_inquiry";
 
 interface HelpReasonInfo {
   readonly priority: HelpPriority;
@@ -55,6 +56,8 @@ export const HELP_REASONS: Readonly<Record<HelpReason, HelpReasonInfo>> = {
   // The patient sent an audio, image, video or document the bot cannot read (#139): the server raises it from bot/media.
   // Owner decision: a person has to see the file, so the bot steps aside in that chat until it is marked handled.
   unsupported_media: { priority: HELP_PRIORITY.MEDIUM, labelKey: "unsupportedMedia", enabled: true, pausesBot: true, tenantWide: false },
+  // The customer asked about a catalog item a person handles (Product.botHandling, src/lib/item-handoff.ts).
+  item_inquiry: { priority: HELP_PRIORITY.MEDIUM, labelKey: "itemInquiry", enabled: true, pausesBot: true, tenantWide: false },
 };
 
 export function isHelpReason(value: unknown): value is HelpReason {

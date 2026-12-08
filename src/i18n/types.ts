@@ -62,6 +62,8 @@ export interface Translations {
     mapPointPinTitle: string;
   };
   customerMessages: {
+    itemHandoff: string;
+    itemHandoffWho: { assistant: string; guide: string; staff: string };
     locale: string;
     reminderTemplate: string;
     confirmationTemplate: string;
@@ -867,6 +869,7 @@ export interface Translations {
           optedOut: string;
           bookingLimit: string;
           unsupportedMedia: string;
+          itemInquiry: string;
         };
         needsHelp: string;
         waiting: string;
@@ -1331,6 +1334,7 @@ export interface Translations {
     backToTop: string;
   };
   price: {
+    staffOnly: string;
     from: string;
     onRequest: string;
     free: string;
@@ -1753,6 +1757,17 @@ export interface Translations {
     understood: string;
   };
   productsAdmin: {
+    handling: string;
+    handlingAuto: string;
+    handlingInfo: string;
+    handlingStaff: string;
+    handlingHintAuto: string;
+    handlingHintInfo: string;
+    handlingHintStaff: string;
+    handlingCategory: string;
+    handlingBookingOff: string;
+    handlingPriceHidden: string;
+    handlingBadge: string;
     uploadError: string;
     bookingBadge: string;
     agenda: string;
@@ -2090,6 +2105,7 @@ export interface Translations {
     phone_required: string;
     age_required: string;
     modality_required: string;
+    needs_staff: string;
     price_not_fixed: string;
     assessment_target_invalid: string;
     modality_not_available: string;

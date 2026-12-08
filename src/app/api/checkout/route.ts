@@ -2,6 +2,7 @@
 // Initiates a Conekta hosted payment checkout.
 // Returns { orderId, checkoutRequestId } so the frontend can mount the iframe.
 import { partitionPurchasable } from "@/lib/price-display";
+import { needsStaff } from "@/lib/item-handoff";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -98,6 +99,9 @@ export async function POST(req: Request) {
   if (products.length !== items.length) {
     return apiError("product_unavailable", 400);
   }
+
+  // An item a person handles is sold by the team, never charged here.
+  if (products.some(needsStaff)) return apiError("needs_staff", 400);
 
   // A starting price, a price defined after the assessment or a free item is never charged as if it were final.
   if (partitionPurchasable(products).refused.length > 0) {

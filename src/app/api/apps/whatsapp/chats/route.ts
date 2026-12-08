@@ -30,12 +30,21 @@ export async function GET(req: NextRequest) {
         helpRequestedAt: true,
         helpTakenAt: true,
         helpCustomerWroteAt: true,
+        helpProductId: true,
         optedOutAt: true,
         assignedToId: true,
         assignedTo: { select: { name: true, email: true } },
       }
     });
-    const chats = [...found].sort((a, b) => compareChatsForViewer(a, b, viewerId));
+    // The name of the item each chat asked about, read with the same business filter.
+    const askedIds = found.map((c) => c.helpProductId).filter((id): id is string => Boolean(id));
+    const asked = askedIds.length
+      ? await prisma.product.findMany({ where: { tenantId, id: { in: askedIds } }, select: { id: true, name: true } })
+      : [];
+    const nameOf = new Map(asked.map((p) => [p.id, p.name]));
+    const chats = [...found]
+      .sort((a, b) => compareChatsForViewer(a, b, viewerId))
+      .map((chat) => ({ ...chat, helpProductName: chat.helpProductId ? nameOf.get(chat.helpProductId) ?? null : null }));
 
     // Only the owner assigns chats, so only the owner receives the list of assistants to choose from.
     const assistants = canAssignHelp(access.role)

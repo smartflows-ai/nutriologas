@@ -59,6 +59,8 @@ export const es: Translations = {
     mapPointMissing: "Tu dirección todavía no tiene un punto en el mapa, así que el enlace \"Cómo llegar\" que reciben tus clientes puede abrir otro lugar. Busca tu local abajo y elige la opción correcta. Puedes guardar sin él.",
   },
   customerMessages: {
+    itemHandoff: "Sobre *{item}*, {who} te atenderá por este chat.",
+    itemHandoffWho: { assistant: "un asistente", guide: "un guía", staff: "una persona del equipo" },
     locale: "es-MX",
     reminderTemplate: "Recordatorio de tu cita en *[Nombre del negocio]*.\n\n*Servicio:* [Servicio]\n*Fecha:* [Fecha]\n*Hora:* [Hora] ([Zona horaria])",
     confirmationTemplate: "¿Confirmas tu cita? Responde *SI* para confirmarla. Si no la confirmas antes de las [Hora límite], se cancelará y el horario quedará libre.",
@@ -994,6 +996,7 @@ export const es: Translations = {
           optedOut: "Pidió no recibir mensajes",
           bookingLimit: "Pasó el límite de citas activas",
           unsupportedMedia: "Mandó un archivo",
+          itemInquiry: "Preguntó por un artículo con atención",
         },
         needsHelp: "Necesita ayuda",
         waiting: "Espera",
@@ -1518,6 +1521,7 @@ export const es: Translations = {
     backToTop: "Volver arriba"
   },
   price: {
+    staffOnly: "Consulta con nosotros",
     from: "Desde {amount}",
     onRequest: "Precio según valoración",
     free: "Gratis",
@@ -1937,6 +1941,17 @@ export const es: Translations = {
     understood: "Entendido"
   },
   productsAdmin: {
+    handling: "Quién lo atiende",
+    handlingAuto: "El asistente Newy y la web",
+    handlingInfo: "Informar y pasar con una persona",
+    handlingStaff: "Pasar con una persona sin dar detalles",
+    handlingHintAuto: "Se informa, se vende o se agenda como siempre.",
+    handlingHintInfo: "Se muestra la información y el precio; una persona atiende y agenda.",
+    handlingHintStaff: "No se da precio ni descripción; el chat pasa a una persona.",
+    handlingCategory: "Aplicar a todos los de la categoría {category}",
+    handlingBookingOff: "Lo atiende una persona: no se agenda desde la web ni desde el bot.",
+    handlingPriceHidden: "Solo para el panel: el precio no se muestra al cliente.",
+    handlingBadge: "Atiende una persona",
     uploadError: "Error al subir la imagen",
     bookingBadge: "CITA",
     agenda: "Agenda",
@@ -2272,6 +2287,7 @@ export const es: Translations = {
     phone_required: "Ingresa un número de WhatsApp válido para agendar.",
     age_required: "Ingresa la edad del paciente.",
     modality_required: "Elige si la cita es presencial o en línea.",
+    needs_staff: "Esto lo atiende una persona. Escríbenos por WhatsApp.",
     price_not_fixed: "Este artículo no tiene un precio fijo y no se puede comprar. Quítalo del carrito.",
     assessment_target_invalid: "El servicio elegido para conocer el precio ya no está disponible.",
     modality_not_available: "Este servicio no se ofrece de esa forma. Elige la modalidad que se indica.",

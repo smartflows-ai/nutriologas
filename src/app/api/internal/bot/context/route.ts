@@ -1,6 +1,8 @@
 // src/app/api/internal/bot/context/route.ts
 // POST: Tenant context for the WhatsApp agent, resolved from the Evolution instance name.
-import { priceFieldsFor } from "@/lib/price-text";
+import { priceCopyFor, priceFieldsFor } from "@/lib/price-text";
+import { matchStaffItem, redactForBot } from "@/lib/item-handoff";
+import { staffReplyText } from "@/lib/item-handoff-text";
 import { loadAssessmentTargets } from "@/lib/assessment-target";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
@@ -67,6 +69,7 @@ export async function POST(req: NextRequest) {
         durationMinutes: true,
         requiresBooking: true,
         visitModes: true,
+        botHandling: true,
       },
       orderBy: { name: "asc" },
     }),
@@ -80,6 +83,10 @@ export async function POST(req: NextRequest) {
   // Money of the prices, from the country of the business zone (ticket #120); MXN when the zone is unknown.
   const currency = currencyForTimeZone(bot.timeZone);
   const assessmentTargets = await loadAssessmentTargets({ id: bot.tenantId, isBookingEnabled: bot.isBookingEnabled }, products);
+
+  // The customer named an item a person handles: the workflow passes the chat over and sends this reply, with no model.
+  const asked = matchStaffItem(text, products);
+  const staffOnlyText = priceCopyFor(bot.messageLanguage).staffOnly;
 
   return Response.json({
     tenantId: bot.tenantId,
@@ -113,7 +120,11 @@ export async function POST(req: NextRequest) {
     // price is null when the price is defined after the assessment: there is no number to quote. priceText is the
     // sentence to use about the price (it already says the final price is confirmed after the assessment).
     // bookInstead: the service to offer and book to learn the price (an on-request service is not booked itself).
-    products: products.map((p) => ({
+    // handling and kind ATENCION_PERSONAL: a person handles it (item-handoff.ts); STAFF_ONLY carries no price.
+    itemHandoff: asked
+      ? { productId: asked.id, name: asked.name, reply: staffReplyText(bot.messageLanguage, asked.name, bot.staffTitle) }
+      : null,
+    products: products.map((p) => redactForBot({
       id: p.id,
       name: p.name,
       ...priceFieldsFor(p, bot.messageLanguage),
@@ -128,7 +139,7 @@ export async function POST(req: NextRequest) {
       // How this service is delivered. IN_PERSON or ONLINE: do not ask, but tell the customer. ASK: the customer chooses.
       modalityMode: isBookable(p, bot) ? modalityModeFor(bot.serviceModes, p.visitModes) : null,
       modalities: isBookable(p, bot) ? effectiveModes(bot.serviceModes, p.visitModes) : [],
-    })),
+    }, p, staffOnlyText)),
     faqs,
   });
 }

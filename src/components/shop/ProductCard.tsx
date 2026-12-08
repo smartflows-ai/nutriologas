@@ -7,6 +7,7 @@ import { useCartStore } from "@/store/cart";
 import { localeFor, fill } from "@/lib/utils";
 import { priceViewFor, isPurchasable, type PriceMode } from "@/lib/price-display";
 import { isBookable } from "@/lib/bookable";
+import { needsStaff } from "@/lib/item-handoff";
 import { toast } from "@/hooks/useToast";
 import { useTranslation } from "@/i18n";
 
@@ -23,6 +24,7 @@ interface Product {
   itemType?: "PHYSICAL" | "SERVICE" | "PACKAGE" | "SUBSCRIPTION";
   durationMinutes?: number | null;
   requiresBooking?: boolean;
+  botHandling?: string | null;
 }
 
 export default function ProductCard({ product, bookingEnabled }: { product: Product; bookingEnabled: boolean }) {
@@ -32,7 +34,8 @@ export default function ProductCard({ product, bookingEnabled }: { product: Prod
   const price = priceViewFor(product, t.price, locale);
   // A price that is not final is never added to the cart: the card links to the page, which has the right button.
   const canBuy = isPurchasable(product);
-  const isBooking = isBookable({ requiresBooking: product.requiresBooking ?? false }, { isBookingEnabled: bookingEnabled });
+  // An item a person handles is neither booked nor bought from the card: its page offers the WhatsApp question.
+  const isBooking = isBookable({ requiresBooking: product.requiresBooking ?? false }, { isBookingEnabled: bookingEnabled }) && !needsStaff(product);
 
   const handleAdd = (e: React.MouseEvent) => {
     e.preventDefault();

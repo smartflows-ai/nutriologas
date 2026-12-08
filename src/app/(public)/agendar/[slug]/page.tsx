@@ -1,6 +1,7 @@
 // src/app/(public)/agendar/[slug]/page.tsx
 import { prisma } from "@/lib/db";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { needsStaff } from "@/lib/item-handoff";
 import { getTenantSlug } from "@/lib/tenant";
 import { getVerticalProfile } from "@/lib/vertical-profile";
 import BookingFlow from "@/components/shop/BookingFlow";
@@ -36,6 +37,8 @@ export default async function AgendarPage({
   });
 
   if (!product || !product.isActive || product.deletedAt) notFound();
+  // A person handles it: its page offers the WhatsApp question instead of a booking.
+  if (needsStaff(product)) redirect(`/producto/${product.slug}`);
 
   return (
     <div className="min-h-[80vh] py-8">

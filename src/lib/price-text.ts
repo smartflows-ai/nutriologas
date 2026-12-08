@@ -3,6 +3,7 @@
 // the business language. Server-side counterpart of the screens' priceViewFor. Pure, no I/O.
 import { es } from "@/i18n/es";
 import { en } from "@/i18n/en";
+import { hidesDetails } from "@/lib/item-handoff";
 import { priceModeOf, priceTextForBot, type PriceCopy, type PriceMode, type PricedItem } from "@/lib/price-display";
 
 export function priceCopyFor(language: string): PriceCopy {
@@ -37,5 +38,5 @@ export function priceFieldsFor(
   language: string
 ): { price: number | null; priceMode: PriceMode; priceText: string } {
   const priceMode = priceModeOf(item);
-  return { price: priceMode === "ON_REQUEST" ? null : item.price, priceMode, priceText: priceTextFor(item, language) };
+  return { price: priceMode === "ON_REQUEST" || hidesDetails(item) ? null : item.price, priceMode, priceText: priceTextFor(item, language) };
 }

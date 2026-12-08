@@ -16,6 +16,8 @@ export interface HelpAssistant {
 
 interface Props {
   helpReason: string | null;
+  /** Catalog item the customer asked about, when the reason names one. */
+  itemName?: string | null;
   helpPriority: number;
   helpRequestedAt: string | null;
   isTaken: boolean;
@@ -45,9 +47,10 @@ export default function HelpBanner(props: Props) {
   return (
     <div className="border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 px-4 py-3 space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className={`inline-flex items-center gap-1.5 text-sm font-semibold ${HELP_TEXT_CLASS[tone]}`}>
+        <span className={`inline-flex items-center gap-1.5 text-sm font-semibold break-words min-w-0 ${HELP_TEXT_CLASS[tone]}`}>
           <Icon size={16} aria-hidden="true" />
           {help.needsHelp}: {reasonText(props.helpReason)}
+          {props.itemName ? ` (${props.itemName})` : ""}
         </span>
         <span className="text-xs text-gray-500 dark:text-gray-400">
           {priorityLabel}

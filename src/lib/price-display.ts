@@ -3,6 +3,7 @@
 // decides what every screen, the bot and the money paths do with it. Pure functions, no I/O: the callers pass
 // the translated texts and the money formatter.
 import { fill, formatPrice } from "@/lib/utils";
+import { hidesDetails, needsStaff } from "@/lib/item-handoff";
 
 export type PriceMode = "FIXED" | "FROM" | "ON_REQUEST";
 export type PriceKind = "fixed" | "from" | "onRequest" | "free";
@@ -10,6 +11,8 @@ export type PriceKind = "fixed" | "from" | "onRequest" | "free";
 export interface PricedItem {
   price: number;
   priceMode?: PriceMode | null;
+  /** Product.botHandling: an item a person handles (item-handoff.ts). */
+  botHandling?: string | null;
 }
 
 /** Texts (from the translation files). `from` carries an {amount} placeholder. */
@@ -18,6 +21,8 @@ export interface PriceCopy {
   onRequest: string;
   free: string;
   footnote: string;
+  /** Shown instead of a price for an item a person handles without details. */
+  staffOnly: string;
 }
 
 export interface PriceView {
@@ -37,6 +42,7 @@ export function priceModeOf(item: PricedItem): PriceMode {
 }
 
 export function priceView(item: PricedItem, copy: PriceCopy, formatAmount: (amount: number) => string): PriceView {
+  if (hidesDetails(item)) return { kind: "onRequest", amount: null, text: copy.staffOnly, footnote: null };
   const mode = priceModeOf(item);
   if (mode === "FIXED") {
     return item.price > 0
@@ -50,9 +56,9 @@ export function priceView(item: PricedItem, copy: PriceCopy, formatAmount: (amou
   return { kind: "onRequest", amount: null, text: copy.onRequest, footnote: copy.footnote };
 }
 
-/** Only a fixed price above zero can be added to a cart and charged. */
+/** Only a fixed price above zero, of an item no person handles, can be added to a cart and charged. */
 export function isPurchasable(item: PricedItem): boolean {
-  return priceModeOf(item) === "FIXED" && item.price > 0;
+  return !needsStaff(item) && priceModeOf(item) === "FIXED" && item.price > 0;
 }
 
 export function partitionPurchasable<T extends PricedItem>(items: readonly T[]): { purchasable: T[]; refused: T[] } {
@@ -85,6 +91,7 @@ export interface AssessmentCandidate {
   requiresBooking: boolean;
   price: number;
   priceMode?: PriceMode | null;
+  botHandling?: string | null;
 }
 
 /**
@@ -104,6 +111,8 @@ export function resolveAssessmentTarget(
   if (!candidate.isActive || candidate.deletedAt) return null;
   if (!tenant.isBookingEnabled || !candidate.requiresBooking) return null;
   if (priceModeOf(candidate) !== "FIXED") return null;
+  // An item a person handles cannot be the one the bot offers to book.
+  if (needsStaff(candidate)) return null;
   return { id: candidate.id, name: candidate.name, slug: candidate.slug };
 }
 
@@ -111,8 +120,8 @@ export function resolveAssessmentTarget(
 export function sortByPrice<T extends PricedItem>(items: readonly T[], direction: "asc" | "desc"): T[] {
   const sign = direction === "asc" ? 1 : -1;
   return [...items].sort((a, b) => {
-    const aAsk = priceModeOf(a) === "ON_REQUEST";
-    const bAsk = priceModeOf(b) === "ON_REQUEST";
+    const aAsk = priceModeOf(a) === "ON_REQUEST" || hidesDetails(a);
+    const bAsk = priceModeOf(b) === "ON_REQUEST" || hidesDetails(b);
     if (aAsk !== bAsk) return aAsk ? 1 : -1;
     return (a.price - b.price) * sign;
   });
@@ -177,6 +186,8 @@ export function storeAction(
   item: PricedItem,
   context: { bookable: boolean; target: { id: string; name: string; slug: string } | null }
 ): StoreAction {
+  // A person handles it: the customer asks on WhatsApp; no booking, no cart.
+  if (needsStaff(item)) return { kind: "ask" };
   if (priceModeOf(item) === "ON_REQUEST" && context.target) return { kind: "bookTarget", target: context.target };
   if (context.bookable) return { kind: "book" };
   if (isPurchasable(item)) return { kind: "cart" };
