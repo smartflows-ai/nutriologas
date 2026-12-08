@@ -2,6 +2,14 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: items a person handles (2026-12-07, branch `feat/item-staff-handoff`, not committed)
+
+- `prisma/sql/37-product-bot-handling` is NOT applied to any database. Before the code is merged: verify on a throwaway PostgreSQL, take a verified backup, get approval, apply (database first).
+- A local dev server pointing at production fails on product queries until the SQL is applied there.
+- n8n changes to paste by hand after the deploy: delivery kept outside the repo (`~/.n8n-backups/item-handoff/`).
+- Browser check not done: product form (handling selector, disabled booking box, price note), storefront of a handled item, chat button.
+- 29 tests already fail on `main` (not from this change).
+
 ### State on 2026-12-06, checked against `main` (`091f7b9`)
 
 Read-only check: no open pull request; the suite on `main` has 1887 tests, 1881 pass, 0 fail, 6 skipped. Every branch named in a section title below is merged: the title is history, the text under it says what is still open.

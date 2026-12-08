@@ -140,6 +140,15 @@ Live since 2026-11-27: SQL 36 is applied to the real database and the feature is
 ### Tests
 - `tests/time-zone-change.test.ts`, `tests/template-double-period.test.ts`, `tests/help-person-check.test.ts`, `tests/ola-23-nov-wiring.test.ts`; new cases in `patient-intake`, `time-zone-tag`, `location-line-text`, `theme-vars`. The suite passes (1181 tests).
 
+## [Unreleased] — items a person handles (branch `feat/item-staff-handoff`)
+
+### Added
+- Each product or service can be handled by a person, chosen per item: the bot passes the chat to the team ("Necesitan ayuda", reason `item_inquiry`) and the website offers the WhatsApp question instead of selling or booking it. Two modes (with or without details).
+- "Nueva cita" in the header of a WhatsApp chat opens the visit form over the conversation with the number and the asked item filled.
+
+### Tests
+- `tests/item-handoff.test.ts`, `item-handoff-store.test.ts`, `item-handoff-wiring.test.ts`, `chat-appointment.test.ts`.
+
 ## [Unreleased] — 2026-11-20 (third round)
 
 ### Changed
