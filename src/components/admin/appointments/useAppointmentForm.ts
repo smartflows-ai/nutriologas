@@ -12,11 +12,15 @@ import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import { isSyntheticEmail, parseAge } from "@/lib/patient-intake";
 import { cleanCompanionName, isMinor, isPlausibleCompanionName, panelMinorsNotice, type MinorsPolicy } from "@/lib/minors-policy";
 import { patientKeyOf } from "@/lib/patient-key";
-import { buildFullPhone, defaultDialCodeForZone } from "@/lib/phone";
+import { buildFullPhone, defaultDialCodeForZone, splitFullPhone } from "@/lib/phone";
+import type { VisitPrefill } from "@/lib/chat-appointment";
 import { isPlausibleFullName } from "@/lib/full-name";
 import type { AppointmentItem, FreeSlot, ServiceOption, VisitModality } from "./types";
 
-export type FormTarget = { readonly mode: "create" } | { readonly mode: "edit"; readonly visit: AppointmentItem };
+export type FormTarget =
+  /** prefill: a new visit started from a WhatsApp chat (src/lib/chat-appointment.ts). */
+  | { readonly mode: "create"; readonly prefill?: VisitPrefill }
+  | { readonly mode: "edit"; readonly visit: AppointmentItem };
 
 const LOOKUP_DELAY_MS = 500;
 const REFUSED_WITH_TIMES = new Set(["slot_unavailable", "outside_business_hours"]);
@@ -73,18 +77,21 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     };
   }, [visit, zone]);
 
+  const prefill = target.mode === "create" ? target.prefill : undefined;
+  const prefillPhone = prefill?.phone ? splitFullPhone(prefill.phone) : null;
+
   const [services, setServices] = useState<ServiceOption[] | null>(null);
   const [usesPets, setUsesPets] = useState(false);
   const [minorsPolicy, setMinorsPolicy] = useState<MinorsPolicy>("ALLOWED");
-  const [productId, setProductId] = useState(original?.productId ?? "");
+  const [productId, setProductId] = useState(original?.productId ?? prefill?.productId ?? "");
   const [day, setDay] = useState(original?.day ?? clinicDateKeyOf(new Date(), zone));
   const [time, setTime] = useState(original?.time ?? "");
   const [manualTime, setManualTime] = useState(false);
   const [slots, setSlots] = useState<{ time: string; available: boolean }[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   // First dial code: the country of the business zone (ticket #120).
-  const [dial, setDial] = useState(() => defaultDialCodeForZone(zone));
-  const [phone, setPhone] = useState("");
+  const [dial, setDial] = useState(() => prefillPhone?.dial ?? defaultDialCodeForZone(zone));
+  const [phone, setPhone] = useState(prefillPhone?.local ?? "");
   const [name, setName] = useState(original?.name ?? "");
   const [nameTouched, setNameTouched] = useState(false);
   const [age, setAge] = useState(original?.age ?? "");
@@ -128,6 +135,11 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
       })
       .catch(() => setServices([]));
   }, []);
+
+  // An asked item that cannot be booked is not left half chosen.
+  useEffect(() => {
+    if (target.mode === "create" && services && productId && !services.some((s) => s.id === productId)) setProductId("");
+  }, [services, productId, target.mode]);
 
   // A known patient fills the empty fields; nothing typed by hand is overwritten.
   useEffect(() => {

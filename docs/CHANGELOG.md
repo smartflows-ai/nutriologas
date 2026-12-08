@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## 2026-12-07 — Minors when booking, a policy per business, ticket #177
 
 ### Added
-- `Tenant.minorsPolicy` (`ALLOWED` by default, `WITH_COMPANION`, `NOT_SERVED`) and `Appointment.companionName`, in `prisma/sql/37-minors-policy` (additive, applied to the database before this code). A minor is under 18, the same for every business.
+- `Tenant.minorsPolicy` (`ALLOWED` by default, `WITH_COMPANION`, `NOT_SERVED`) and `Appointment.companionName`, in `prisma/sql/38-minors-policy` (additive, applied to the database before this code). A minor is under 18, the same for every business.
 - The owner picks the policy in "Negocio" (only when the business books visits).
 - The bot: `bot/book` asks the age that is missing, asks first name and surname of the adult companion (`companionName`), or hands the chat to a person and books nothing (`minors_not_served`, a new server-only help reason that pauses the bot). `bot/context` asks the age of a registered patient without it when there is a policy.
 - The public booking page shows the notice and the companion field, or the "not served" message; the server decides and the public answer never carries the companion.
@@ -152,6 +152,15 @@ Live since 2026-11-27: SQL 36 is applied to the real database and the feature is
 
 ### Tests
 - `tests/time-zone-change.test.ts`, `tests/template-double-period.test.ts`, `tests/help-person-check.test.ts`, `tests/ola-23-nov-wiring.test.ts`; new cases in `patient-intake`, `time-zone-tag`, `location-line-text`, `theme-vars`. The suite passes (1181 tests).
+
+## [Unreleased] — items a person handles (branch `feat/item-staff-handoff`)
+
+### Added
+- Each product or service can be handled by a person, chosen per item: the bot passes the chat to the team ("Necesitan ayuda", reason `item_inquiry`) and the website offers the WhatsApp question instead of selling or booking it. Two modes (with or without details).
+- "Nueva cita" in the header of a WhatsApp chat opens the visit form over the conversation with the number and the asked item filled.
+
+### Tests
+- `tests/item-handoff.test.ts`, `item-handoff-store.test.ts`, `item-handoff-wiring.test.ts`, `chat-appointment.test.ts`.
 
 ## [Unreleased] — 2026-11-20 (third round)
 

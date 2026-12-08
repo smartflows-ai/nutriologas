@@ -64,6 +64,8 @@ export const en: Translations = {
     mapPointMissing: "Your address has no point on the map yet, so the \"Directions\" link your customers get may open another place. Search for your place below and pick the right option. You can save without it.",
   },
   customerMessages: {
+    itemHandoff: "About *{item}*, {who} will help you in this chat.",
+    itemHandoffWho: { assistant: "an assistant", guide: "a guide", staff: "someone from the team" },
     locale: "en-US",
     reminderTemplate: "Reminder of your appointment at *[Business name]*.\n\n*Service:* [Service]\n*Date:* [Date]\n*Time:* [Time] ([Time zone])",
     confirmationTemplate: "Do you confirm your appointment? Reply *SI* to confirm it. If you do not confirm it before [Deadline time], it will be cancelled and the slot will be freed.",
@@ -1000,6 +1002,7 @@ export const en: Translations = {
           urgency: "Possible urgency",
           optedOut: "Asked to stop messages",
           bookingLimit: "Over the active visit limit",
+          itemInquiry: "Asked about an item the team handles",
           unsupportedMedia: "Sent a file",
           minorsNotServed: "Asked for a visit for a minor",
         },
@@ -1526,6 +1529,7 @@ export const en: Translations = {
     backToTop: "Back to top"
   },
   price: {
+    staffOnly: "Ask us",
     from: "From {amount}",
     onRequest: "Price after assessment",
     free: "Free",
@@ -1966,6 +1970,17 @@ export const en: Translations = {
     understood: "Got it"
   },
   productsAdmin: {
+    handling: "Who handles it",
+    handlingAuto: "The Newy assistant and the website",
+    handlingInfo: "Give the details, then pass to a person",
+    handlingStaff: "Pass to a person without details",
+    handlingHintAuto: "Described, sold or booked as usual.",
+    handlingHintInfo: "Details and price are shown; a person answers and books.",
+    handlingHintStaff: "No price or description is given; the chat goes to a person.",
+    handlingCategory: "Apply to everything in the category {category}",
+    handlingBookingOff: "A person handles it: it is not booked from the website or the bot.",
+    handlingPriceHidden: "Panel only: the customer does not see the price.",
+    handlingBadge: "A person handles it",
     uploadError: "Error uploading the image",
     bookingBadge: "BOOKING",
     agenda: "Schedule",
@@ -2301,6 +2316,7 @@ export const en: Translations = {
     phone_required: "Enter a valid WhatsApp number to book.",
     age_required: "Enter the patient's age.",
     modality_required: "Choose whether the visit is in person or online.",
+    needs_staff: "Someone from the team handles this. Write to us on WhatsApp.",
     price_not_fixed: "This item has no fixed price and cannot be purchased. Remove it from the cart.",
     assessment_target_invalid: "The service chosen to learn the price is no longer available.",
     modality_not_available: "This service is not offered that way. Choose the mode shown.",

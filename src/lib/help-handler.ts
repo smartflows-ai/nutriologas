@@ -10,6 +10,7 @@ import { shouldAlertOwner } from "@/lib/owner-alert";
 import { raiseHelpOnChat, type HelpChatRow, type HelpTenant } from "@/lib/help-requests";
 import { HELP_CHAT_SELECT, HELP_TENANT_SELECT, realHelpDeps } from "@/lib/help-data";
 import { personRequestAllowed } from "@/lib/help-person-check";
+import { askedItemId, needsStaff } from "@/lib/item-handoff";
 import { alreadyOpenBody, alreadyRaisedBody, requestAlreadyOpen, serverReasonOpen } from "@/lib/help-already-raised";
 
 // Reasons only the server raises. "opted_out" comes from the inbound detection in whatsapp/sync, which also records
@@ -25,15 +26,29 @@ const RECENT_LINES = 10;
 export async function handleHelpRequest(req: NextRequest, defaultReason: HelpReason | null): Promise<Response> {
   if (!isInternalKeyValid(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
 
-  const { instance, customerPhone, remoteJid, remoteJidAlt, reason: rawReason } = await req.json().catch(() => ({}));
+  const { instance, customerPhone, remoteJid, remoteJidAlt, reason: rawReason, productId } = await req.json().catch(() => ({}));
   const reason = rawReason === undefined || rawReason === null || rawReason === "" ? defaultReason : rawReason;
   if (!isHelpReason(reason) || SERVER_ONLY_REASONS.has(reason)) return Response.json({ error: "reason_invalid" }, { status: 400 });
 
   const bot = await resolveBotTenant(instance);
   if (!bot) return Response.json({ error: "Instancia de WhatsApp no encontrada" }, { status: 404 });
 
+  // item_inquiry names the item. One that no person handles never pauses the bot (the model chose the wrong one).
+  let askedProductId: string | undefined;
+  if (reason === "item_inquiry") {
+    const itemId = askedItemId(productId);
+    const product = itemId
+      ? await prisma.product.findFirst({
+          where: { id: itemId, tenantId: bot.tenantId, isActive: true, deletedAt: null },
+          select: { botHandling: true },
+        })
+      : null;
+    if (!itemId || !product || !needsStaff(product)) return Response.json({ raised: false, reason: "not_flagged" });
+    askedProductId = itemId;
+  }
+
   // The model path: a request the server already raised (and is still open) is final (guardServerReasons).
-  const result = await raiseHelpForContact(bot, { customerPhone, remoteJid, remoteJidAlt }, reason, { guardServerReasons: true });
+  const result = await raiseHelpForContact(bot, { customerPhone, remoteJid, remoteJidAlt }, reason, { guardServerReasons: true, productId: askedProductId });
   if (result.status === "already_raised") return Response.json(alreadyRaisedBody());
   if (result.status === "no_chat") return Response.json({ raised: false, reason: "no_chat" });
   if (result.status === "not_requested") return Response.json({ raised: false, reason: "not_requested" });
@@ -76,7 +91,7 @@ export async function raiseHelpForContact(
   bot: BotTenant,
   contact: HelpContact,
   reason: HelpReason,
-  options: { guardServerReasons?: boolean } = {},
+  options: { guardServerReasons?: boolean; productId?: string } = {},
 ): Promise<HelpContactResult> {
   const { customerPhone, remoteJid, remoteJidAlt } = contact;
   const digits =
@@ -145,6 +160,13 @@ export async function raiseHelpForContact(
     now,
   );
   const outcome = await raiseHelpOnChat(realHelpDeps, tenant as HelpTenant, row as HelpChatRow, reason, now, { quiet });
+  // Which item was asked about, for the band of the chat and to prefill a visit. A higher open reason keeps its own.
+  if (options.productId && (outcome.raised || alreadyOpen)) {
+    await prisma.whatsAppChat.updateMany({
+      where: { tenantId: bot.tenantId, id: { in: chats.map((chat) => chat.id) } },
+      data: { helpProductId: options.productId },
+    });
+  }
   return {
     status: "done",
     raised: outcome.raised,

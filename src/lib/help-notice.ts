@@ -18,6 +18,7 @@ const SUBJECT_ES: Readonly<Record<HelpReason, string>> = {
   opted_out: "un cliente pidió no recibir más mensajes (revisa que sea correcto)",
   booking_limit: "un cliente pidió más citas de las permitidas en un mismo día",
   unsupported_media: "un cliente mandó un archivo que el asistente no puede leer",
+  item_inquiry: "un cliente pregunta por algo que atiende una persona",
   minors_not_served: "un cliente pidió una cita para una persona menor de edad y el negocio no las agenda",
 };
 

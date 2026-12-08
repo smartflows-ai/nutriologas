@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     include: {
       products: {
         where: { isActive: true, deletedAt: null },
-        select: { name: true, price: true, priceMode: true, description: true, category: true },
+        select: { name: true, price: true, priceMode: true, botHandling: true, description: true, category: true },
       },
       theme: true,
       connectedApps: {

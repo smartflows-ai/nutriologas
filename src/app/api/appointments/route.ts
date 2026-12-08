@@ -17,6 +17,7 @@ import { patientKeyOf } from "@/lib/patient-key";
 import { checkWebVisitLimit } from "@/lib/booking-limit-data";
 import { parseBusinessHours, slotWithinHours } from "@/lib/business-hours";
 import { isBookable } from "@/lib/bookable";
+import { needsStaff } from "@/lib/item-handoff";
 import { dropLinkedExternal, fetchExternalAppointments } from "@/lib/external-calendar";
 import { agendaCounts, matchesAgendaFilter } from "@/lib/agenda-calendar-rows";
 import { omitReminderError } from "@/lib/reminder-state";
@@ -360,6 +361,9 @@ export async function POST(req: NextRequest) {
       return apiError(resolvedModality.error, 400);
     }
     const modality = resolvedModality.modality;
+
+    // An item a person handles is booked by the team from the panel, not on the website.
+    if (needsStaff(product)) return apiError("needs_staff", 400);
 
     // The item must be sold by appointment and the time must be inside business hours.
     if (!isBookable(product, tenant)) {

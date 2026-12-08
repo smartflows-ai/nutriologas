@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { locationTextForBot } from "@/lib/location";
 import { tenantPublicUrl } from "@/lib/tenant-url";
 import type { ServiceModes } from "@/lib/patient-intake";
-import { getVerticalProfile } from "@/lib/vertical-profile";
+import { getVerticalProfile, type StaffTitle } from "@/lib/vertical-profile";
 import { minorsPolicyOf, type MinorsPolicy } from "@/lib/minors-policy";
 import { BusinessHours, formatBusinessHours, parseBusinessHours, slotWithinHours, upcomingCalendarText } from "@/lib/business-hours";
 import { clinicDateTime, clinicTimeLabel, isRealClinicTime } from "@/lib/clinic-time";
@@ -36,6 +36,8 @@ export interface BotTenant {
   /** Whether the business books minors (#177). Applied by bot/book and bot/context; never sent to the agent. */
   minorsPolicy: MinorsPolicy;
   usesPets: boolean;
+  /** What the business calls its team members (vertical-profile.ts), for the hand-off reply. */
+  staffTitle: StaffTitle;
   waContext: string | null;
   waTemperature: number;
   isBookingEnabled: boolean;
@@ -109,6 +111,7 @@ export async function resolveBotTenant(instance: unknown): Promise<BotTenant | n
     serviceModes: app.tenant.serviceModes,
     minorsPolicy: minorsPolicyOf(app.tenant.minorsPolicy),
     usesPets: getVerticalProfile(app.tenant.vertical, app.tenant.isBookingEnabled).usesPets,
+    staffTitle: getVerticalProfile(app.tenant.vertical, app.tenant.isBookingEnabled).staffTitle,
     waContext: app.waContext,
     waTemperature: app.waTemperature ?? 0.7,
     isBookingEnabled: app.tenant.isBookingEnabled,

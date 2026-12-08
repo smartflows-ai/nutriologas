@@ -1,4 +1,4 @@
--- 37-minors-policy (ticket #177): per-business policy for minors (under 18) when booking.
+-- 38-minors-policy (ticket #177): per-business policy for minors (under 18) when booking.
 -- tenants.minorsPolicy: ALLOWED (as today, the default for every business), WITH_COMPANION (a minor comes with an
 -- adult, whose first name and surname are asked on each visit) or NOT_SERVED (a minor is not booked).
 -- appointments.companionName: that adult's name, kept only for a minor under WITH_COMPANION; null otherwise.

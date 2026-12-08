@@ -1,4 +1,4 @@
--- 37-minors-policy / down.sql: exact reverse of up.sql (ticket #177). Run only after the code that reads these
+-- 38-minors-policy / down.sql: exact reverse of up.sql (ticket #177). Run only after the code that reads these
 -- columns is gone.
 -- It deletes the stored data: every business's minors policy and every visit's companion name.
 -- Run in one transaction: psql -v ON_ERROR_STOP=1 -1 -f down.sql

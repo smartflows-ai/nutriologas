@@ -28,6 +28,7 @@ export function resolvePatch() {
     helpOwnerNotifiedAt: null,
     helpTakenAt: null,
     helpCustomerWroteAt: null,
+    helpProductId: null,
   };
 }
 
@@ -79,6 +80,7 @@ export interface ReactivatePatch {
   helpOwnerNotifiedAt?: null;
   helpTakenAt?: null;
   helpCustomerWroteAt?: null;
+  helpProductId?: null;
 }
 
 export function reactivateMessagingPatch(

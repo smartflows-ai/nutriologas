@@ -2,6 +2,14 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: items a person handles (2026-12-07, branch `feat/item-staff-handoff`, not committed)
+
+- `prisma/sql/37-product-bot-handling` is NOT applied to any database. Before the code is merged: verify on a throwaway PostgreSQL, take a verified backup, get approval, apply (database first).
+- A local dev server pointing at production fails on product queries until the SQL is applied there.
+- n8n changes to paste by hand after the deploy: delivery kept outside the repo (`~/.n8n-backups/item-handoff/`).
+- Browser check not done: product form (handling selector, disabled booking box, price note), storefront of a handled item, chat button.
+- 29 tests already fail on `main` (not from this change).
+
 ### State on 2026-12-06, checked against `main` (`091f7b9`)
 
 Read-only check: no open pull request; the suite on `main` has 1887 tests, 1881 pass, 0 fail, 6 skipped. Every branch named in a section title below is merged: the title is history, the text under it says what is still open.
@@ -16,7 +24,7 @@ Read-only check: no open pull request; the suite on `main` has 1887 tests, 1881 
 | #207 import screen on touch screens | PR #209 (2026-12-01) | Check on a real iPhone (0 of 14 cases run) |
 | #206 address text and map point | PR #208 (2026-12-03) | Confirm `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` in the hosting, then check in production |
 | #210 calendar events are not visits | PR #211 (2026-12-04, 00:07 UTC) | Screen not seen in production; Outlook not tested |
-| #177 minors when booking | `prisma/sql/37-minors-policy` applied before the code; the bot change pasted before the merge | The round on the test business with WhatsApp connected (bot, reminder and confirmation cases) |
+| #177 minors when booking | `prisma/sql/38-minors-policy` applied before the code; the bot change pasted before the merge | The round on the test business with WhatsApp connected (bot, reminder and confirmation cases) |
 
 - **Chat workflow**: the live version (`0f213d5e`, saved 2026-12-04 00:41 UTC) carries the rule "list the visits in the same turn" (seen in one real execution). Its documentation and test in `n8n/docs/` are pending. Second part, not started: `bot/context` returns the number's next visits on every turn.
 - **#154 measured in the workflow's executions on 2026-12-06** (read-only): for the two businesses on the old list no file reached the workflow after 2026-11-27; one execution of 2026-12-05 from a business that is not on the list still carries the file. 17 stored executions hold a file (the oldest ones were pruned); deleting them is the owner's step.

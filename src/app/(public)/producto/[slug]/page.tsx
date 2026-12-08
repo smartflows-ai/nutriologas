@@ -12,6 +12,7 @@ import ProductGallery from "@/components/shop/ProductGallery";
 import ReviewSection from "@/components/shop/ReviewSection";
 import { getTenantSlug } from "@/lib/tenant";
 import { isBookable } from "@/lib/bookable";
+import { needsStaff } from "@/lib/item-handoff";
 import { modalityModeFor } from "@/lib/patient-intake";
 
 async function getProduct(slug: string) {
@@ -35,7 +36,7 @@ async function getProduct(slug: string) {
   const targets = await loadAssessmentTargets({ id: tenant.id, isBookingEnabled: tenant.isBookingEnabled }, [product]);
   return {
     ...product,
-    bookable: isBookable(product, tenant),
+    bookable: isBookable(product, tenant) && !needsStaff(product),
     serviceModes: tenant.serviceModes,
     address: tenant.hasPhysicalLocation ? tenant.address : null,
     whatsappNumber: tenant.whatsappNumber,

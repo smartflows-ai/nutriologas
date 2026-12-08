@@ -1,5 +1,6 @@
 // src/app/api/orders/route.ts
 import { partitionPurchasable } from "@/lib/price-display";
+import { needsStaff } from "@/lib/item-handoff";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -29,6 +30,7 @@ export async function POST(req: Request) {
   const products = await prisma.product.findMany({
     where: { id: { in: items.map((i: any) => i.productId) }, tenantId },
   });
+  if (products.some(needsStaff)) return Response.json({ error: "needs_staff" }, { status: 400 });
   if (partitionPurchasable(products).refused.length > 0) {
     return Response.json({ error: "price_not_fixed" }, { status: 400 });
   }
