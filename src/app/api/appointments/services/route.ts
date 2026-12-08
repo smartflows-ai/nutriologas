@@ -8,6 +8,7 @@ import { requirePermission } from "@/lib/permission-guard";
 import { isBookable } from "@/lib/bookable";
 import { effectiveModes, modalityModeFor } from "@/lib/patient-intake";
 import { getVerticalProfile } from "@/lib/vertical-profile";
+import { minorsPolicyOf } from "@/lib/minors-policy";
 
 const DEFAULT_DURATION = 30;
 
@@ -22,7 +23,7 @@ export async function GET() {
 
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { isBookingEnabled: true, serviceModes: true, vertical: true },
+      select: { isBookingEnabled: true, serviceModes: true, vertical: true, minorsPolicy: true },
     });
     if (!tenant) return apiError("tenant_not_found", 404);
 
@@ -46,6 +47,8 @@ export async function GET() {
     return NextResponse.json({
       services,
       usesPets: getVerticalProfile(tenant.vertical, tenant.isBookingEnabled).usesPets,
+      // The form warns about minors and asks the companion (#177); it never blocks.
+      minorsPolicy: minorsPolicyOf(tenant.minorsPolicy),
     });
   } catch (error) {
     console.error("[GET /api/appointments/services] Error:", error);

@@ -14,6 +14,8 @@ import type { ImportViewRow } from "@/lib/import-view";
 import { EventColorDot } from "./EventColor";
 import { joinPhone, phoneParts } from "@/lib/import-phone";
 import { PHONE_COUNTRIES } from "@/lib/phone";
+import { MAX_COMPANION_NAME, isMinor, panelMinorsNotice } from "@/lib/minors-policy";
+import { parseAge } from "@/lib/patient-intake";
 import type { EditableRow, ImportData } from "./useImportTable";
 import { FIELD_TEXT, TOUCH_HIT, TOUCH_TARGET } from "./touch";
 
@@ -137,11 +139,18 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
           shape === "timed"
             ? `${dateFmt.format(start)} · ${timeFmt.format(start)} · ${fill(ti.minutes, { n: row.durationMinutes })}`
             : `${dateFmt.format(start)} · ${shape === "all_day" ? ti.allDayLabel : ti.stateAllDay}`;
+        // Minors policy (#177): a soft warning while typing; the row is imported anyway. Only a companion written as a
+        // phrase ("su mamá") is a problem of its own cell, like any other field (owner, 8-dic).
+        const policy = data.minorsPolicy ?? "ALLOWED";
+        const age = parseAge(edit.age);
+        const minorsNotice = row.importable ? panelMinorsNotice({ policy, age, companionName: edit.companion }) : null;
+        const asksCompanion = policy === "WITH_COMPANION" && isMinor(age);
         const warnings = [
           row.overlapApp ? ti.warnOverlapApp : null,
           row.overlapCalendar ? ti.warnOverlapCalendar : null,
           samePhone ? ti.warnSamePhone : null,
           storedName ? fill(ti.warnKnownOtherName, { name: storedName }) : null,
+          minorsNotice ? ti.warnMinors[minorsNotice] : null,
         ].filter((w): w is string => w !== null);
         const errors = {
           name: problemText(problems, "name"),
@@ -149,6 +158,7 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
           service: problemText(problems, "productId"),
           age: problemText(problems, "age"),
           email: problemText(problems, "email"),
+          companion: problemText(problems, "companionName"),
         };
         // Offered, never done on its own: the same person on other days of the calendar (owner, 30-nov).
         const copyCount = editable ? copyCountOf(row.eventId) : 0;
@@ -318,6 +328,21 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
                     onChange={(e) => onEdit(row.eventId, "email", e.target.value)}
                   />
                 </Field>
+                {asksCompanion && (
+                  <Field id={`${base}-companion`} label={ti.colCompanion} optional={ti.optional} error={errors.companion} hint={ti.companionHint}>
+                    <input
+                      id={`${base}-companion`}
+                      className={`input ${FIELD_TEXT}`}
+                      maxLength={MAX_COMPANION_NAME}
+                      autoComplete="off"
+                      value={edit.companion}
+                      disabled={!editable}
+                      aria-invalid={errors.companion ? true : undefined}
+                      aria-describedby={`${base}-companion-msg`}
+                      onChange={(e) => onEdit(row.eventId, "companion", e.target.value)}
+                    />
+                  </Field>
+                )}
               </div>
             )}
             {copyCount > 0 && (

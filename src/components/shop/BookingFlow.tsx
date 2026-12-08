@@ -24,6 +24,7 @@ import { timeZoneLabel } from "@/lib/time-zones";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import { modalityModeFor, parseAge } from "@/lib/patient-intake";
 import { isPlausibleFullName } from "@/lib/full-name";
+import { MAX_COMPANION_NAME, decideMinors, isMinor, minorsWebError, type MinorsPolicy } from "@/lib/minors-policy";
 import { BusinessHours, blocksForDate, markSlots } from "@/lib/business-hours";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
@@ -53,6 +54,8 @@ interface Props {
     handlesHealthData: boolean;
     // How the business sees patients: with "BOTH" the patient chooses in person or online.
     serviceModes: "IN_PERSON" | "ONLINE" | "BOTH";
+    // Whether the business books minors (#177): the form shows the rule, the server decides.
+    minorsPolicy: MinorsPolicy;
     // Office address shown for in person visits; null without a physical location.
     address: string | null;
   };
@@ -107,6 +110,11 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [age, setAge] = useState("");
+  // Adult who comes with a minor, asked only when the business books minors with a companion (#177).
+  const [companion, setCompanion] = useState("");
+  const minorAge = isMinor(parseAge(age));
+  const asksCompanion = tenant.minorsPolicy === "WITH_COMPANION" && minorAge;
+  const minorNotServed = tenant.minorsPolicy === "NOT_SERVED" && minorAge;
   const [modality, setModality] = useState<"IN_PERSON" | "ONLINE" | "">("");
   const [petName, setPetName] = useState("");
   const [petSpecies, setPetSpecies] = useState<string>("dog");
@@ -165,6 +173,11 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
       setError(t.apiErrors.age_required);
       return;
     }
+    const minorsCode = minorsWebError(decideMinors({ policy: tenant.minorsPolicy, age: parseAge(age), companionName: companion }));
+    if (minorsCode) {
+      setError(translateApiError(t, minorsCode) ?? t.booking.errorSchedule);
+      return;
+    }
     if (modalityMode === "ASK" && !modality) {
       setError(t.apiErrors.modality_required);
       return;
@@ -193,6 +206,7 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
           clientPhone: buildFullPhone(dialCode, phone),
           clientEmail: email.trim() || undefined,
           clientAge: age.trim(),
+          companionName: asksCompanion ? companion : undefined,
           modality: modalityMode === "ASK" ? modality : undefined,
           petName: tenant.usesPets ? petName : undefined,
           petSpecies: tenant.usesPets ? petSpecies : undefined,
@@ -550,6 +564,35 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
                 className="input bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-sm"
               />
             </div>
+
+            {asksCompanion && (
+              <div className="md:col-span-2">
+                <p role="status" className="mb-2 text-xs text-gray-600 dark:text-gray-300">
+                  {t.booking.companionNotice}
+                </p>
+                <label htmlFor="companion-name" className="block text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1">
+                  {t.booking.companionName}
+                </label>
+                <input
+                  id="companion-name"
+                  type="text"
+                  required
+                  maxLength={MAX_COMPANION_NAME}
+                  autoComplete="off"
+                  value={companion}
+                  onChange={(e) => setCompanion(e.target.value)}
+                  placeholder={t.booking.companionPlaceholder}
+                  className="input bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-sm"
+                />
+              </div>
+            )}
+
+            {minorNotServed && (
+              <div role="alert" className="md:col-span-2 p-4 bg-gray-50 dark:bg-gray-900 border border-gray-400 dark:border-gray-500 rounded-xl text-gray-900 dark:text-white text-xs font-medium flex items-center gap-2">
+                <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
+                <span>{t.booking.minorsNotServedNotice}</span>
+              </div>
+            )}
 
             {modalityMode === "ASK" && (
               <div className="md:col-span-2">

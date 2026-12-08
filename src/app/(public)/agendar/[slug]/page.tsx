@@ -5,6 +5,7 @@ import { getTenantSlug } from "@/lib/tenant";
 import { getVerticalProfile } from "@/lib/vertical-profile";
 import BookingFlow from "@/components/shop/BookingFlow";
 import { parseBusinessHours } from "@/lib/business-hours";
+import { minorsPolicyOf } from "@/lib/minors-policy";
 
 export default async function AgendarPage({
   params,
@@ -24,6 +25,7 @@ export default async function AgendarPage({
       isBookingEnabled: true,
       businessHours: true,
       serviceModes: true,
+      minorsPolicy: true,
       hasPhysicalLocation: true,
       address: true,
     },
@@ -59,6 +61,7 @@ export default async function AgendarPage({
           usesPets: getVerticalProfile(tenant.vertical, tenant.isBookingEnabled).usesPets,
           handlesHealthData: tenant.vertical === "HEALTH",
           serviceModes: tenant.serviceModes,
+          minorsPolicy: minorsPolicyOf(tenant.minorsPolicy),
           address: tenant.hasPhysicalLocation ? tenant.address : null,
         }}
         businessHours={parseBusinessHours(tenant.businessHours)}

@@ -44,8 +44,10 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       meetUrl: true,
       meetShortCode: true,
       whatsappConsentAt: true,
+      companionName: true,
+      customerAge: true,
       product: { select: { name: true } },
-      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, timeZone: true, cancellationTemplate: true } },
+      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, timeZone: true, cancellationTemplate: true, minorsPolicy: true } },
     },
   });
   if (!visit) return apiError("appointment_not_found", 404);
@@ -70,6 +72,10 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     meetUrl: customerMeetUrl({ meetUrl: visit.meetUrl, meetShortCode: visit.meetShortCode }, visit.tenant) || null,
     // In person: the address with its directions link (ticket #74).
     locationText: placeTextOf(visit.tenant),
+    // The minors line of the confirmation (#177).
+    companionName: visit.companionName,
+    customerAge: visit.customerAge,
+    minorsPolicy: visit.tenant.minorsPolicy,
   };
 
   if (parsed.data.action === "confirm") await confirmVisit(action);

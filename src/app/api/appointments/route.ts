@@ -25,6 +25,7 @@ import { can, omitClinicalNotes } from "@/lib/permissions";
 import { buildCalendarText } from "@/lib/appointment-calendar-text";
 import { guestEmailFor, parseAge, resolveModality } from "@/lib/patient-intake";
 import { isPlausibleFullName } from "@/lib/full-name";
+import { decideMinors, minorsPolicyOf, minorsWebError, omitCompanion, showsAgeUnknown } from "@/lib/minors-policy";
 import { getTenantTimeZone, usableTimeZone } from "@/lib/tenant-time-zone";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -96,12 +97,16 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   // Holes 4 and 5: the patients who asked not to receive WhatsApp messages, for the permission badge.
   const optedOutChats = await prisma.whatsAppChat.findMany({ where: { tenantId, optedOutAt: { not: null } }, select: { remoteJid: true } });
   const optedOutKeys = optedOutKeysOf(optedOutChats.map((c) => c.remoteJid));
+  // The label "edad sin registrar" (#177): only in a business with a minors policy.
+  const policyRow = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { minorsPolicy: true } });
+  const minorsPolicy = minorsPolicyOf(policyRow?.minorsPolicy);
 
   // Clinical notes only reach roles with "appointments.notes" (STAFF sees the agenda without them).
   const format = (a: (typeof nativeAppointments)[number]) => ({
     ...omitClinicalNotes(role, omitReminderError(a)),
     source: "native" as const,
     whatsappPermission: whatsappPermissionOf(a, patientKeyOf(a.customerPhone), optedOutKeys),
+    ageUnknown: showsAgeUnknown(minorsPolicy, a.customerAge),
     customerName: a.customerName || a.user?.name || "Paciente",
     customerPhone: a.customerPhone || null,
     customerEmail: a.customerEmail || a.user?.email || null,
@@ -290,6 +295,7 @@ export async function POST(req: NextRequest) {
         businessHours: true,
         timeZone: true,
         serviceModes: true,
+        minorsPolicy: true,
         hasPhysicalLocation: true,
         address: true,
       },
@@ -306,7 +312,7 @@ export async function POST(req: NextRequest) {
       }
       return createFromPanel({ role: session?.user?.role ?? "", tenant, body, now: new Date() });
     }
-    const { productId, appointmentDate, notes, clientName, clientEmail, clientPhone, clientAge, modality: requestedModality, petName, petSpecies, whatsappConsent } = body;
+    const { productId, appointmentDate, notes, clientName, clientEmail, clientPhone, clientAge, modality: requestedModality, petName, petSpecies, whatsappConsent, companionName } = body;
 
     if (!productId || !appointmentDate) {
       return apiError("service_and_date_required", 400);
@@ -323,6 +329,13 @@ export async function POST(req: NextRequest) {
     const age = parseAge(clientAge);
     if (age === null) {
       return apiError("age_required", 400);
+    }
+    // Minors policy (#177): a minor needs an adult companion with first name and surname, or is not booked at all.
+    // The form shows the same rule; the server decides. Nothing is created when it refuses.
+    const minors = decideMinors({ policy: minorsPolicyOf(tenant.minorsPolicy), age, companionName });
+    if (minors.kind !== "book") {
+      const code = minorsWebError(minors) ?? "age_required";
+      return apiError(code, code === "minors_not_served" ? 409 : 400);
     }
     // Veterinary and pet-care businesses book per pet, so the history follows the animal.
     const { usesPets } = getVerticalProfile(tenant.vertical, tenant.isBookingEnabled);
@@ -431,6 +444,8 @@ export async function POST(req: NextRequest) {
       customerPhone: clientPhone || null,
       customerEmail: clientEmail?.toLowerCase().trim() || null,
       customerAge: age,
+      // Kept only for a minor under WITH_COMPANION; null otherwise (decideMinors).
+      companionName: minors.companionName,
       modality,
       bookingChannel: "WEB",
       // The customer ticked the WhatsApp reminders box on /agendar. Unticked = no consent (never assumed).
@@ -449,7 +464,8 @@ export async function POST(req: NextRequest) {
     });
     if (!result.ok) return apiError("slot_unavailable", 409);
 
-    return NextResponse.json(result.appointment, { status: 201 });
+    // Without the companion's name (#177): the rest of the row is unchanged here (#67 is a separate ticket).
+    return NextResponse.json(omitCompanion(result.appointment), { status: 201 });
   } catch (error: any) {
     console.error("[POST /api/appointments] Error:", error);
     return apiError("internal_error", 500);

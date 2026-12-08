@@ -6,6 +6,7 @@ import { z } from "zod";
 import { isPlausibleFullName } from "@/lib/full-name";
 import { patientKeyOf } from "@/lib/patient-key";
 import { isTeamNumber } from "@/lib/team-numbers";
+import { isRefusedCompanion, storedCompanionName, type MinorsPolicy } from "@/lib/minors-policy";
 
 /** Rows sent in one request. The screen imports in parts; each part is at most this many rows. */
 export const IMPORT_BATCH_MAX = 50;
@@ -28,9 +29,11 @@ export interface RowEdits {
   readonly status?: PastStatus | null;
   readonly age?: string | number | null;
   readonly email?: string | null;
+  /** Adult who comes with a minor (#177), optional. A kept one must be a name, not a phrase (owner, 8-dic). */
+  readonly companionName?: string | null;
 }
 
-export type RowField = "name" | "phone" | "productId" | "status" | "age" | "email";
+export type RowField = "name" | "phone" | "productId" | "status" | "age" | "email" | "companionName";
 export type RowProblemCode =
   | "name_required"
   | "name_not_full"
@@ -41,7 +44,8 @@ export type RowProblemCode =
   | "service_unknown"
   | "status_invalid"
   | "age_invalid"
-  | "email_invalid";
+  | "email_invalid"
+  | "companion_not_full";
 
 export interface RowProblem {
   readonly field: RowField;
@@ -55,6 +59,8 @@ export interface RowRules {
   readonly isPast: boolean;
   /** The business's own numbers (profile, connected line, active staff). Only the server knows them. */
   readonly teamNumbers?: readonly (string | null | undefined)[];
+  /** The business's minors policy (#177): the companion is kept only under WITH_COMPANION. Missing reads as ALLOWED. */
+  readonly minorsPolicy?: MinorsPolicy;
 }
 
 export interface CleanRow {
@@ -64,6 +70,7 @@ export interface CleanRow {
   readonly status: ImportStatus;
   readonly age: number | null;
   readonly email: string | null;
+  readonly companionName: string | null;
 }
 
 export type RowCheck = { ok: true; row: CleanRow } | { ok: false; problems: RowProblem[] };
@@ -119,6 +126,7 @@ export function checkRow(edits: RowEdits, rules: RowRules): RowCheck {
   const status = statusCheck(edits.status, rules.isPast);
   const age = ageCheck(edits.age);
   const email = emailCheck(edits.email);
+  const minors = { policy: rules.minorsPolicy ?? "ALLOWED", age: age.age, companionName: edits.companionName } as const;
   const found: (RowProblem | null)[] = [
     problemOf("name", nameProblem(name)),
     problemOf("phone", phone.problem),
@@ -126,12 +134,21 @@ export function checkRow(edits: RowEdits, rules: RowRules): RowCheck {
     problemOf("status", status.problem),
     problemOf("age", age.problem),
     problemOf("email", email.problem),
+    problemOf("companionName", isRefusedCompanion(minors) ? "companion_not_full" : null),
   ];
   const problems = found.filter((p): p is RowProblem => p !== null);
   if (problems.length > 0 || !phone.key || !status.status) return { ok: false, problems };
   return {
     ok: true,
-    row: { name, phoneKey: phone.key, productId: edits.productId, status: status.status, age: age.age, email: email.email },
+    row: {
+      name,
+      phoneKey: phone.key,
+      productId: edits.productId,
+      status: status.status,
+      age: age.age,
+      email: email.email,
+      companionName: storedCompanionName(minors),
+    },
   };
 }
 
@@ -172,6 +189,7 @@ const requestRowSchema = z.object({
   status: z.enum(["COMPLETED", "NO_SHOW"]).nullable().optional(),
   age: z.union([z.number(), z.string().max(4)]).nullable().optional(),
   email: z.string().max(EMAIL_MAX).nullable().optional(),
+  companionName: z.string().max(NAME_MAX * 3).nullable().optional(),
 }).strict();
 
 /** One import request: "preview" counts without writing; "import" writes. Never a date, time or business id. */

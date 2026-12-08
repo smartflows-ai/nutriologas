@@ -26,7 +26,7 @@ const codes = (result: ReturnType<typeof checkRow>) => (result.ok ? [] : result.
 test("a complete future row is ready: confirmed, phone normalized, no optional data", () => {
   assert.deepEqual(checkRow(edits(), FUTURE), {
     ok: true,
-    row: { name: "Ana López", phoneKey: "525550001234", productId: "p1", status: "CONFIRMED", age: null, email: null },
+    row: { name: "Ana López", phoneKey: "525550001234", productId: "p1", status: "CONFIRMED", age: null, email: null, companionName: null },
   });
 });
 

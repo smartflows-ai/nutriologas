@@ -8,6 +8,7 @@
 // - intake "v2": a known patient (the number already booked here) is never asked anything again; a new patient
 //   needs name and age; the email is optional (without it no calendar invitation is sent); the modality (in
 //   person or online) is resolved from the business setting or the patient's choice.
+// Both apply the business's minors policy (#177) on the age that counts: the one sent, or else the stored one.
 import { loadAssessmentTargets } from "@/lib/assessment-target";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
@@ -21,12 +22,15 @@ import { cleanPetName } from "@/lib/pets";
 import { patientKeyOf } from "@/lib/patient-key";
 import { getKnownPatient } from "@/lib/patients";
 import { isPlausibleFullName } from "@/lib/full-name";
-import { cleanSenderName, guestEmailFor, isOtherPersonsName, maskPhone, mergePatient, missingIntake, referralOf, resolveBookingPhone, resolveModality, effectiveModes, type Modality } from "@/lib/patient-intake";
+import { cleanSenderName, guestEmailFor, isOtherPersonsName, maskPhone, mergePatient, missingIntake, parseAge, referralOf, resolveBookingPhone, resolveModality, effectiveModes, type Modality } from "@/lib/patient-intake";
 import { customerMeetUrl } from "@/lib/short-links";
 import { checkVisitLimit, handOffOverLimit } from "@/lib/booking-limit-data";
 import { serviceNotFoundBody } from "@/lib/service-ref";
 import { findServiceForBot } from "@/lib/service-ref-data";
 import { visitLimitBody } from "@/lib/booking-limit";
+import { decideMinors } from "@/lib/minors-policy";
+import { minorsRefusalBody } from "@/lib/minors-booking";
+import { handOffMinorsNotServed } from "@/lib/minors-booking-data";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -41,7 +45,7 @@ export async function POST(req: NextRequest) {
   if (!isInternalKeyValid(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
-  const { instance, productId, date, time, customerName, customerPhone, customerEmail, customerAge, modality, notes, petName, petSpecies, intake, patientPhone, senderName, serviceName } = body;
+  const { instance, productId, date, time, customerName, customerPhone, customerEmail, customerAge, modality, notes, petName, petSpecies, intake, patientPhone, senderName, serviceName, companionName } = body;
   const isV2 = intake === "v2";
 
   const bot = await resolveBotTenant(instance);
@@ -150,7 +154,7 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    patient = { name: customerName, email: customerEmail.toLowerCase().trim(), age: null, modality: null };
+    patient = { name: customerName, email: customerEmail.toLowerCase().trim(), age: parseAge(customerAge), modality: null };
   }
 
   // First name and surname on every visit (ticket #113). A registered patient whose stored name is one word is asked
@@ -167,6 +171,15 @@ export async function POST(req: NextRequest) {
       },
       { status: 400 }
     );
+  }
+
+  // Minors policy (#177), on the combined age. Before the pet, the slot and the visit limit: a minor who cannot book is
+  // not told about anything else. Under NOT_SERVED the server hands the chat to a person and nothing is booked.
+  const minors = decideMinors({ policy: bot.minorsPolicy, age: patient.age, companionName });
+  if (minors.kind !== "book") {
+    const handedOff = minors.kind === "not_served" ? await handOffMinorsNotServed(bot, customerPhone) : false;
+    const refusal = minorsRefusalBody(minors, handedOff);
+    return Response.json(refusal.body, { status: refusal.status });
   }
 
   // Veterinary and pet-care businesses book per pet, so the history follows the animal.
@@ -238,6 +251,8 @@ export async function POST(req: NextRequest) {
     customerPhone: visitPhone,
     customerEmail: patient.email,
     customerAge: patient.age,
+    // Kept only for a minor under WITH_COMPANION; null otherwise (decideMinors).
+    companionName: minors.companionName,
     modality: patient.modality,
     referredByKey: referral.referredByKey,
     referredByName: referral.referredByName,
@@ -289,6 +304,8 @@ export async function POST(req: NextRequest) {
       modality: patient.modality,
       // Who the visit is for, so the bot can name them and say the reminder goes to their number.
       patientName: patient.name,
+      // The adult who comes with a minor, when the business asks for one; null otherwise.
+      companionName: minors.companionName,
       forOtherPerson: forOther,
       // The number the reminder goes to (last four digits), so a wrong recipient shows in the chat.
       recipientPhone: maskPhone(visitPhone),

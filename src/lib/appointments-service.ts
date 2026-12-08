@@ -50,6 +50,8 @@ export interface CreateAppointmentInput {
   customerEmail: string | null;
   /** Patient age, collected on the first booking and copied forward (see patient-intake.ts). */
   customerAge?: number | null;
+  /** Adult who comes with a minor (#177): only under WITH_COMPANION, otherwise null. */
+  companionName?: string | null;
   /** In person or online; null for callers that do not ask (older flows). */
   modality?: Modality | null;
   /** Set when the visit was booked for someone else: who recommended (see referralOf). */
@@ -170,6 +172,7 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
         petId,
         customerEmail: input.customerEmail,
         customerAge: input.customerAge ?? null,
+        companionName: input.companionName ?? null,
         modality: input.modality ?? null,
         referredByKey: input.referredByKey ?? null,
         referredByName: input.referredByName ?? null,

@@ -8,6 +8,7 @@ import { es } from "@/i18n/es";
 import { en } from "@/i18n/en";
 import { LABEL_TO_KEY, lastDetailLine, templateProblem, type TemplateKind } from "@/lib/reminder-template-rules";
 import { fill } from "@/lib/utils";
+import { minorsPolicyOf, needsGeneralMinorsLine } from "@/lib/minors-policy";
 
 // The rules live in a module without server code so the settings card can run them too; re-exported here.
 export {
@@ -215,6 +216,24 @@ export function withBookedBy(
   return `${text}
 
 ${name ? fill(texts.bookedByLine, { nombre: name }) : texts.bookedByAnon}`;
+}
+
+/**
+ * The minors line of a reminder or a confirmation (#177). A visit with a companion names them (stored only for a minor
+ * under WITH_COMPANION). A visit without age in a business that asks for a companion gets a general line. Otherwise the
+ * text is unchanged. Neutral for every kind of business: "la persona menor de edad", never "paciente".
+ */
+export function withMinorsLine(
+  text: string,
+  visit: { companionName?: string | null; customerAge?: number | null },
+  policy: unknown,
+  language: string,
+): string {
+  const texts = customerTexts(language);
+  const companion = visit.companionName?.trim();
+  if (companion) return `${text}\n\n${fill(texts.companionLine, { nombre: companion })}`;
+  if (needsGeneralMinorsLine(minorsPolicyOf(policy), visit.customerAge ?? null)) return `${text}\n\n${texts.minorsGeneralLine}`;
+  return text;
 }
 
 /** Long date in the business zone, in the business language. */

@@ -8,12 +8,21 @@ import type { CreateAppointmentInput, CreateAppointmentResult } from "@/lib/appo
 import { BUSINESS_IMPORT_CONSENT, IMPORT_CHANNEL, importReminderSentAt } from "@/lib/calendar-import-rule";
 import { isPlausibleFullName } from "@/lib/full-name";
 import { checkRow, sameNameKey, samePhoneOtherName, type CleanRow, type ImportRequest, type ImportRequestRow, type RowProblem } from "@/lib/import-rows";
+import { panelMinorsNotice, type MinorsPolicy } from "@/lib/minors-policy";
 
 /** The visit keeps the event's own text as a reference (plan 6.3), cut to the notes limit of the app. */
 const NOTES_MAX = 2000;
 
 export type RowOutcome = "ready" | "created" | "already" | "changed" | "invalid" | "failed";
-export type RowWarning = "overlap_app" | "overlap_calendar" | "same_phone_other_name" | "known_other_name";
+export type RowWarning =
+  | "overlap_app"
+  | "overlap_calendar"
+  | "same_phone_other_name"
+  | "known_other_name"
+  // #177: soft warnings of the minors policy; a row is never refused for them.
+  | "minors_age_unknown"
+  | "minors_companion_missing"
+  | "minors_not_served";
 
 export interface RowResult {
   readonly eventId: string;
@@ -44,6 +53,20 @@ export interface ImportCoreContext {
   readonly tenantId: string;
   readonly now: Date;
   readonly reminderLeadMinutes: number;
+  /** The business's minors policy (#177). Missing reads as ALLOWED: no warning, no companion. */
+  readonly minorsPolicy?: MinorsPolicy;
+}
+
+const MINORS_WARNING = {
+  age_unknown: "minors_age_unknown",
+  companion_missing: "minors_companion_missing",
+  minor_not_served: "minors_not_served",
+} as const;
+
+/** The minors warning of a row (#177), or none: the same notice the panel shows. */
+function minorsWarnings(policy: MinorsPolicy | undefined, row: CleanRow): RowWarning[] {
+  const notice = panelMinorsNotice({ policy: policy ?? "ALLOWED", age: row.age, companionName: row.companionName });
+  return notice ? [MINORS_WARNING[notice]] : [];
 }
 
 export interface ImportCoreDeps {
@@ -97,6 +120,7 @@ function createInput(ctx: ImportCoreContext, event: any, times: EventTimes, row:
     customerPhone: `+${row.phoneKey}`,
     customerEmail: row.email,
     customerAge: row.age,
+    companionName: row.companionName,
     notes: originalText(event),
     // Never used: an imported visit gets no calendar event (createAppointment stops before the calendar step).
     calendar: { summary: "", description: "" },
@@ -130,7 +154,7 @@ async function checkAll(request: ImportRequest, ctx: ImportCoreContext, deps: Im
     );
     const times = unchangedTimes(read.event, row.seen);
     const isPast = times ? times.end.getTime() <= ctx.now.getTime() : false;
-    const check = times ? checkRow(row, { serviceIds, isPast, teamNumbers }) : null;
+    const check = times ? checkRow(row, { serviceIds, isPast, teamNumbers, minorsPolicy: ctx.minorsPolicy }) : null;
     checked.push({ request: row, readFailed: read.failed, event: read.event, times, check });
   }
   return checked;
@@ -195,6 +219,7 @@ export async function runImport(request: ImportRequest, ctx: ImportCoreContext, 
       ...(overlap.calendar ? (["overlap_calendar"] as const) : []),
       ...(otherName.has(eventId) ? (["same_phone_other_name"] as const) : []),
       ...(stored ? (["known_other_name"] as const) : []),
+      ...minorsWarnings(ctx.minorsPolicy, row),
     ];
     const withWarnings = warnings.length > 0 ? { warnings, ...(stored ? { storedName: stored } : {}) } : {};
 

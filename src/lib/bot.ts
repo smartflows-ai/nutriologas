@@ -8,6 +8,7 @@ import { locationTextForBot } from "@/lib/location";
 import { tenantPublicUrl } from "@/lib/tenant-url";
 import type { ServiceModes } from "@/lib/patient-intake";
 import { getVerticalProfile } from "@/lib/vertical-profile";
+import { minorsPolicyOf, type MinorsPolicy } from "@/lib/minors-policy";
 import { BusinessHours, formatBusinessHours, parseBusinessHours, slotWithinHours, upcomingCalendarText } from "@/lib/business-hours";
 import { clinicDateTime, clinicTimeLabel, isRealClinicTime } from "@/lib/clinic-time";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
@@ -32,6 +33,8 @@ export interface BotTenant {
   addressText: string | null;
   /** How the business sees patients: in person, online or both (see patient-intake.ts). */
   serviceModes: ServiceModes;
+  /** Whether the business books minors (#177). Applied by bot/book and bot/context; never sent to the agent. */
+  minorsPolicy: MinorsPolicy;
   usesPets: boolean;
   waContext: string | null;
   waTemperature: number;
@@ -81,6 +84,7 @@ export async function resolveBotTenant(instance: unknown): Promise<BotTenant | n
           isBookingEnabled: true,
           businessHours: true,
           serviceModes: true,
+          minorsPolicy: true,
           timeZone: true,
           whatsappNumber: true,
         },
@@ -103,6 +107,7 @@ export async function resolveBotTenant(instance: unknown): Promise<BotTenant | n
     shortLinkTenant: { slug: app.tenant.slug, customDomain: app.tenant.customDomain },
     addressText: app.tenant.hasPhysicalLocation ? app.tenant.address : null,
     serviceModes: app.tenant.serviceModes,
+    minorsPolicy: minorsPolicyOf(app.tenant.minorsPolicy),
     usesPets: getVerticalProfile(app.tenant.vertical, app.tenant.isBookingEnabled).usesPets,
     waContext: app.waContext,
     waTemperature: app.waTemperature ?? 0.7,

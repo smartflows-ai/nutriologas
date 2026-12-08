@@ -4,6 +4,7 @@
 // check, until the person edits the row again. Pure and browser-safe.
 import { checkRow, type RowEdits, type RowField, type RowProblem } from "@/lib/import-rows";
 import type { RowOutcome } from "@/lib/appointment-import";
+import type { MinorsPolicy } from "@/lib/minors-policy";
 
 export type RowState = "ready" | "incomplete" | "already" | "imported" | "changed" | "failed" | "all_day";
 
@@ -28,7 +29,7 @@ export interface RowStateResult {
   readonly problems: RowProblem[];
 }
 
-const FIELDS: readonly RowField[] = ["name", "phone", "productId", "status", "age", "email"];
+const FIELDS: readonly RowField[] = ["name", "phone", "productId", "status", "age", "email", "companionName"];
 
 function editedSince(answer: RowAnswer, edits: RowEdits): boolean {
   return FIELDS.some((field) => field in answer && answer[field] !== edits[field]);
@@ -38,7 +39,9 @@ export function rowState(
   view: RowViewFlags,
   edits: RowEdits,
   answer: RowAnswer | undefined,
-  serviceIds: ReadonlySet<string>
+  serviceIds: ReadonlySet<string>,
+  /** The business's minors policy (#177): a minor's companion is checked as the server checks it. */
+  minorsPolicy?: MinorsPolicy
 ): RowStateResult {
   if (answer?.outcome === "created") return { state: "imported", canTick: false, problems: [] };
   if (view.already || answer?.outcome === "already") return { state: "already", canTick: false, problems: [] };
@@ -47,7 +50,7 @@ export function rowState(
   if (answer?.outcome === "invalid" && answer.problems && !editedSince(answer, edits)) {
     return { state: "incomplete", canTick: false, problems: answer.problems };
   }
-  const check = checkRow(edits, { serviceIds, isPast: view.isPast });
+  const check = checkRow(edits, { serviceIds, isPast: view.isPast, minorsPolicy });
   if (!check.ok) return { state: "incomplete", canTick: false, problems: check.problems };
   return { state: answer?.outcome === "failed" ? "failed" : "ready", canTick: true, problems: [] };
 }

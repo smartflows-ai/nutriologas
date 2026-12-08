@@ -39,6 +39,10 @@ export interface AppointmentItem {
   };
   customerEmail?: string | null;
   customerAge?: number | null;
+  /** Adult who comes with a minor (#177). */
+  companionName?: string | null;
+  /** No age and the business has a minors policy: the card shows "edad sin registrar" (#177). */
+  ageUnknown?: boolean;
   referredByKey?: string | null;
   referredByName?: string | null;
   modality?: VisitModality | null;

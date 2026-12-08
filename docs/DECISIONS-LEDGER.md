@@ -5,6 +5,16 @@
 
 ---
 
+## 2026-12-07 — Claude — #177: minors when booking, one rule for every door
+
+Decisions of the owner (24-nov, 6-dic and 7-dic, recorded in ticket #177): three values, "Sí" by default; 18 fixed for every business; a registered patient without age is asked it under a policy; the companion is asked with first name and surname on every visit, never the WhatsApp profile name; "No" in the bot hands the chat to a person, on the web shows a message; the panel and the import warn and never block a minor, but a companion they would keep must be a name, with no exception for family words (8-dic); a visit without age is labelled and, under "Sí, acompañados", the reminder carries a general line.
+
+Implementation choices (fullstack): the rule is one pure function (`decideMinors`) used by the bot, the web and the screens, so the doors cannot drift. The age that counts is the one sent, else the stored one. The companion is stored only when the policy needs it (a minor under `WITH_COMPANION`); a panel edit recomputes it only when the age or the companion changes. The new help reason is server-only, like `booking_limit`, so the agent cannot raise it and a second request does not tell the team twice.
+
+Consequences: database first (`37-minors-policy`), then the owner pastes the bot change, then the code. Not closed on purpose: an age typed falsely, and a minor booked from the panel or the import without a companion (they warn only).
+
+---
+
 ## 2026-12-06 — Claude — WhatsApp files must be on for every business (#154), and three tickets closed or paused
 
 Decisions of the owner (2026-12-06):

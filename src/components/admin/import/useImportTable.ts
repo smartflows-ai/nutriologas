@@ -11,6 +11,7 @@ import { answersAfterReload, editsAfterReload, previewNextStep, rowState, type R
 import { applyDefaultService, copyFromRow, copyTargets, type FillRow } from "@/lib/import-fill";
 import { phoneParts } from "@/lib/import-phone";
 import { DEFAULT_DIAL_CODE, defaultDialCodeForZone } from "@/lib/phone";
+import type { MinorsPolicy } from "@/lib/minors-policy";
 
 export interface ImportData {
   /** The calendar days read (business calendar, end day included). */
@@ -21,6 +22,8 @@ export interface ImportData {
   readonly series: ImportSeries[];
   readonly colors: (ImportColor & { readonly hex: string | null })[];
   readonly services: { readonly id: string; readonly name: string }[];
+  /** The business's minors policy (#177): a soft warning per row and an optional companion, which must be a name. */
+  readonly minorsPolicy?: MinorsPolicy;
 }
 
 export type EditableRow = Required<Pick<RowEdits, "name" | "phone" | "productId">> & {
@@ -29,6 +32,8 @@ export type EditableRow = Required<Pick<RowEdits, "name" | "phone" | "productId"
   status: RowEdits["status"];
   age: string;
   email: string;
+  /** Adult who comes with a minor (#177), optional. */
+  companion: string;
 };
 
 export type Phase = "idle" | "checking" | "confirm" | "importing";
@@ -48,7 +53,13 @@ function freshEdit(row: ImportViewRow, defaultService = "", defaultDial = DEFAUL
     status: null,
     age: "",
     email: "",
+    companion: "",
   };
+}
+
+/** The row as the check reads it: the companion under the name the server uses (#177). */
+function checkedEdits(edit: EditableRow): EditableRow & Pick<RowEdits, "companionName"> {
+  return { ...edit, companionName: edit.companion };
 }
 
 function chunks<T>(items: readonly T[], size: number): T[][] {
@@ -142,8 +153,15 @@ export function useImportTable() {
   const serviceIds = useMemo(() => new Set((data?.services ?? []).map((s) => s.id)), [data]);
 
   const stateOf = useCallback(
-    (row: ImportViewRow): RowStateResult => rowState(row, edits[row.eventId] ?? freshEdit(row, defaultRef.current, dialRef.current), answers[row.eventId], serviceIds),
-    [edits, answers, serviceIds]
+    (row: ImportViewRow): RowStateResult =>
+      rowState(
+        row,
+        checkedEdits(edits[row.eventId] ?? freshEdit(row, defaultRef.current, dialRef.current)),
+        answers[row.eventId],
+        serviceIds,
+        data?.minorsPolicy
+      ),
+    [edits, answers, serviceIds, data?.minorsPolicy]
   );
 
   const setEdit = useCallback((eventId: string, field: keyof EditableRow, value: string | null) => {
@@ -231,6 +249,7 @@ export function useImportTable() {
             status: row.isPast ? edit.status ?? null : null,
             age: edit.age || null,
             email: edit.email || null,
+            companionName: edit.companion || null,
           },
         ];
       });
@@ -245,7 +264,13 @@ export function useImportTable() {
         ...Object.fromEntries(
           results.map((r) => [
             r.eventId,
-            { outcome: r.outcome, problems: r.problems, warnings: r.warnings, storedName: r.storedName, ...edits[r.eventId] },
+            {
+              outcome: r.outcome,
+              problems: r.problems,
+              warnings: r.warnings,
+              storedName: r.storedName,
+              ...(edits[r.eventId] ? checkedEdits(edits[r.eventId]) : {}),
+            },
           ])
         ),
       }));
@@ -319,7 +344,7 @@ export function useImportTable() {
           if (!edit || answers[row.eventId]?.outcome === "created") return false;
           // A service put by the list above is not something typed in the row.
           const chosenService = edit.productId !== "" && edit.productId !== defaultService;
-          return edit.name !== row.prefill.name || edit.phone !== row.prefill.phone || chosenService || edit.age !== "" || edit.email !== "";
+          return edit.name !== row.prefill.name || edit.phone !== row.prefill.phone || chosenService || edit.age !== "" || edit.email !== "" || edit.companion !== "";
         })
         .map((row) => row.eventId)
     );

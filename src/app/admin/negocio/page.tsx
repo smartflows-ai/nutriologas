@@ -27,6 +27,7 @@ import { translateApiError } from "@/i18n/validation";
 import { ownerNameIsFilled } from "@/lib/owner-name";
 import AddressSearch from "@/components/shared/AddressSearch";
 import { DEFAULT_TIME_ZONE } from "@/lib/clinic-time";
+import { minorsPolicyOf, type MinorsPolicy } from "@/lib/minors-policy";
 import { fill } from "@/lib/utils";
 import { timeZoneLabel, timeZoneOptionsFor } from "@/lib/time-zones";
 import { TimeZoneMismatchNotice, TimeZoneShiftReview, useZoneShift } from "@/components/admin/business/TimeZoneReview";
@@ -114,6 +115,9 @@ export default function BusinessProfilePage() {
   const [hasPhysicalLocation, setHasPhysicalLocation] = useState(false);
   // How the business sees patients; with "BOTH" the bot and the booking page ask each visit.
   const [serviceModes, setServiceModes] = useState<"IN_PERSON" | "ONLINE" | "BOTH">("IN_PERSON");
+  // Whether the business books minors (#177); shown only to a business that books visits.
+  const [minorsPolicy, setMinorsPolicy] = useState<MinorsPolicy>("ALLOWED");
+  const [isBookingEnabled, setIsBookingEnabled] = useState(false);
   // Business time zone (ticket #111): detected from the address on save, or chosen here.
   const [timeZone, setTimeZone] = useState<string>(DEFAULT_TIME_ZONE);
   const [savedTimeZone, setSavedTimeZone] = useState<string>(DEFAULT_TIME_ZONE);
@@ -161,6 +165,8 @@ export default function BusinessProfilePage() {
         setOwnerName(tenantData.ownerName || "");
         setHasPhysicalLocation(Boolean(tenantData.hasPhysicalLocation));
         if (tenantData.serviceModes) setServiceModes(tenantData.serviceModes);
+        setMinorsPolicy(minorsPolicyOf(tenantData.minorsPolicy));
+        setIsBookingEnabled(Boolean(tenantData.isBookingEnabled));
         if (tenantData.timeZone) {
           setTimeZone(tenantData.timeZone);
           setSavedTimeZone(tenantData.timeZone);
@@ -343,6 +349,7 @@ export default function BusinessProfilePage() {
           ownerName: ownerName.trim(),
           hasPhysicalLocation,
           serviceModes,
+          minorsPolicy,
           timeZone,
           confirmZoneShift: zoneShiftConfirmed,
           address: hasPhysicalLocation ? location?.address : null,
@@ -768,6 +775,25 @@ export default function BusinessProfilePage() {
               <p className="text-xs text-gray-500 dark:text-gray-400">{t.locationUi.serviceModesNeedsAddress}</p>
             )}
           </div>
+
+          {isBookingEnabled && (
+            <div className="space-y-2">
+              <label htmlFor="minors-policy" className="text-sm font-medium text-gray-900 dark:text-white block">
+                {t.locationUi.minorsPolicyLabel}
+              </label>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t.locationUi.minorsPolicyHint}</p>
+              <select
+                id="minors-policy"
+                value={minorsPolicy}
+                onChange={(e) => setMinorsPolicy(minorsPolicyOf(e.target.value))}
+                className="select-themed w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-sm"
+              >
+                <option value="ALLOWED">{t.locationUi.minorsPolicyAllowed}</option>
+                <option value="WITH_COMPANION">{t.locationUi.minorsPolicyWithCompanion}</option>
+                <option value="NOT_SERVED">{t.locationUi.minorsPolicyNotServed}</option>
+              </select>
+            </div>
+          )}
 
           <div className="space-y-2">
             <label htmlFor="time-zone" className="text-sm font-medium text-gray-900 dark:text-white block">

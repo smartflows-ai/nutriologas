@@ -5,6 +5,7 @@
 import { patientKeyOf } from "@/lib/patient-key";
 import { isFillerName, isPlausibleFullName } from "@/lib/full-name";
 import { isTeamNumber } from "@/lib/team-numbers";
+import type { MinorsPolicy } from "@/lib/minors-policy";
 
 // A "known patient" is a WhatsApp number that already has an appointment in the business. Its name, email and
 // age come from the latest visit (see getKnownPatient in patients.ts), so the bot never asks them twice.
@@ -97,10 +98,15 @@ function hasFullName(known: KnownPatient): boolean {
  * What the bot still has to ask. A new patient is asked name and age and offered the email. A known patient is
  * asked only for the name, and only when the stored one has no surname (ticket #128): bot/book refuses such a
  * name with full_name_required, so asking before the data is confirmed avoids a failed booking.
+ * A known patient with no stored age is asked the age too when the business has a minors policy (#177): bot/book
+ * needs it to apply that policy and refuses the booking without it.
  */
-export function intakeNeeds(known: KnownPatient | null): { askName: boolean; askAge: boolean; askEmail: boolean } {
+export function intakeNeeds(
+  known: KnownPatient | null,
+  minorsPolicy: MinorsPolicy = "ALLOWED",
+): { askName: boolean; askAge: boolean; askEmail: boolean } {
   if (known === null) return { askName: true, askAge: true, askEmail: true };
-  return { askName: !hasFullName(known), askAge: false, askEmail: false };
+  return { askName: !hasFullName(known), askAge: minorsPolicy !== "ALLOWED" && known.age === null, askEmail: false };
 }
 
 export type ContextPatientView =

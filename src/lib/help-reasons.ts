@@ -19,7 +19,8 @@ export type HelpReason =
   | "urgency"
   | "opted_out"
   | "booking_limit"
-  | "unsupported_media";
+  | "unsupported_media"
+  | "minors_not_served";
 
 interface HelpReasonInfo {
   readonly priority: HelpPriority;
@@ -55,6 +56,9 @@ export const HELP_REASONS: Readonly<Record<HelpReason, HelpReasonInfo>> = {
   // The patient sent an audio, image, video or document the bot cannot read (#139): the server raises it from bot/media.
   // Owner decision: a person has to see the file, so the bot steps aside in that chat until it is marked handled.
   unsupported_media: { priority: HELP_PRIORITY.MEDIUM, labelKey: "unsupportedMedia", enabled: true, pausesBot: true, tenantWide: false },
+  // The business does not book minors and a minor asked for a visit (minors-policy.ts, #177): the server raises it from
+  // bot/book and nothing is booked. A person decides, so the bot steps aside in that chat.
+  minors_not_served: { priority: HELP_PRIORITY.MEDIUM, labelKey: "minorsNotServed", enabled: true, pausesBot: true, tenantWide: false },
 };
 
 export function isHelpReason(value: unknown): value is HelpReason {

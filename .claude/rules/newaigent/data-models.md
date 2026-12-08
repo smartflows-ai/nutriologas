@@ -34,6 +34,7 @@ The heart of the system. Each business is a Tenant with:
 - `isAssistantEnabled` → per-tenant AI chatbot toggle
 - `isTriageEnabled` → toggle to enable the triage/patients module (default: false)
 - `serviceModes` (`ServiceModes`: `IN_PERSON`, `ONLINE`, `BOTH`; default `IN_PERSON`) → how the business sees patients. Set by the owner in `/admin/negocio`. With `BOTH` the bot and `/agendar` ask each visit; with one mode the modality is set by itself (`resolveModality`).
+- `minorsPolicy` (`MinorsPolicy`: `ALLOWED`, `WITH_COMPANION`, `NOT_SERVED`; default `ALLOWED`) → whether the business books minors (under 18), set by the owner in `/admin/negocio` (shown only with bookings on). Applied by the bot, the public booking, the panel (warns only) and the import (warns only). Ticket #177, `prisma/sql/37-minors-policy`.
 - `aiCreditLimitUsd` → optional override of the monthly AI credit cap (null = use the plan's)
 - `botFailureAlertedAt` → last time the owner was told the WhatsApp bot failed (60-minute cooldown, see §"Tenant Owner Alerts")
 - `helpEscalationMinutes` (default 15, 15 to 240 in steps of 15) → minutes an assistant has to take a WhatsApp chat that needs a person before the owner is told (see "Chats that need a person"). Set in the "Ayuda humana" card of `/admin/whatsapp` > Configuracion (`GET/PATCH /api/tenants/help`).
@@ -81,6 +82,7 @@ The heart of the system. Each business is a Tenant with:
 - `patientKey` → phone digits normalized to `52` + 10 digits (`src/lib/patient-key.ts`). Groups a patient's visits in `/admin/historial`. Set by `createAppointment` on every booking.
 - `customerEmail` → email the customer typed when booking (may differ from the linked account's email). Optional: without it no calendar invitation is sent.
 - `customerAge` → patient age (0 to 120) asked on the first booking and copied forward from the latest visit. `null` in older visits.
+- `companionName` → first name and surname of the adult who comes with a minor (ticket #177). Stored only for a minor under `WITH_COMPANION`; `null` otherwise and in older visits. Never in the public booking response (`omitCompanion`).
 - `modality` (`AppointmentModality`: `IN_PERSON`, `ONLINE`) → how the visit happens; `null` in older visits. `meetUrl` → video link of an online visit when the calendar created one.
 - `referredByKey`, `referredByName` → recommended by: when a visit is booked for someone else (`patientPhone`), the booker's patientKey and name at that moment are saved (`referralOf` in `src/lib/patient-intake.ts`). Null for visits booked for oneself. Shown in `/admin/citas` ("Recomendado por …") and in the patient history (from the patient's oldest visit that has it).
 - `externalProvider` (`AppProvider`) and `externalEventId` → calendar (`GOOGLE` or `MICROSOFT`) and id of the event that mirrors the appointment; `null` if no calendar is connected
