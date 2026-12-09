@@ -2,7 +2,7 @@
 // Each action returns the fields to write; the route only hands them to Prisma.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assignPatch, canAssignHelp, ownerTookOverPatch, repliedPatch, resolvePatch, resumeBotPatch, takePatch } from "../src/lib/help-actions";
+import { answeredPatch, assignPatch, canAssignHelp, ownerTookOverPatch, resolvePatch, resumeBotPatch, takePatch } from "../src/lib/help-actions";
 
 const NOW = new Date("2026-11-18T16:00:00.000Z");
 
@@ -28,8 +28,11 @@ test("marking handled clears the whole help state but keeps who is in charge", (
   assert.equal("assignedToId" in resolvePatch(), false);
 });
 
-test("answering from the panel hands the chat to whoever answered and marks it handled", () => {
-  assert.deepEqual(repliedPatch("u2"), { ...resolvePatch(), assignedToId: "u2" });
+test("answering stops the escalation only: the request, its reason and the person in charge stay until marked handled", () => {
+  const now = new Date("2026-12-09T12:00:00Z");
+  assert.deepEqual(answeredPatch(now), { helpTakenAt: now });
+  assert.equal("helpReason" in answeredPatch(now), false);
+  assert.equal("assignedToId" in answeredPatch(now), false);
 });
 
 test("assigning sets the assistant and the time it was given, and null leaves the chat unassigned", () => {
@@ -69,6 +72,17 @@ test("a pause that is not a hand-off keeps its reason when a person writes", () 
   assert.deepEqual(ownerTookOverPatch("manual"), {});
   assert.deepEqual(ownerTookOverPatch("owner_reply"), {});
   assert.deepEqual(ownerTookOverPatch(null), {});
+});
+
+test("while the request is open, a person writing keeps the hand-off pause, so marking it handled turns the bot back on", () => {
+  assert.deepEqual(ownerTookOverPatch("taken", true), {});
+  assert.deepEqual(ownerTookOverPatch("item_inquiry", true), {});
+  assert.deepEqual(resumeBotPatch("taken"), { botEnabled: true, botPausedReason: null });
+  assert.deepEqual(resumeBotPatch("item_inquiry"), { botEnabled: true, botPausedReason: null });
+});
+
+test("once the request is closed, a person writing turns the hand-off pause into 'a person is writing'", () => {
+  assert.deepEqual(ownerTookOverPatch("taken", false), { botPausedReason: "owner_reply" });
 });
 
 test("a pause that came from taking the chat is lifted when it is marked handled, and becomes 'a person is writing' when a person writes", () => {
