@@ -31,13 +31,15 @@ test("the chat list puts the chats that need help first and only the owner recei
   assert.ok(source.includes("canAssignHelp(access.role)"));
 });
 
-test("answering from the panel hands the chat over and turning the bot back on closes the request", () => {
-  assert.ok(read("src/app/api/apps/whatsapp/chats/[id]/send/route.ts").includes("repliedPatch("));
+test("answering from the panel stops the escalation and keeps the request; turning the bot back on still closes it", () => {
+  assert.ok(read("src/app/api/apps/whatsapp/chats/[id]/send/route.ts").includes("answeredPatch("));
+  assert.equal(read("src/app/api/apps/whatsapp/chats/[id]/send/route.ts").includes("repliedPatch"), false);
   assert.ok(read("src/app/api/apps/whatsapp/chats/[id]/route.ts").includes("resolvePatch()"));
 });
 
-test("a message sent from the phone, and any reply to an unanswered customer, ends the request", () => {
+test("a message sent from the phone stops the escalation; only a reply to an unanswered customer clears the request", () => {
   const source = read("src/app/api/internal/whatsapp/sync/route.ts");
+  assert.ok(source.includes("answeredPatch(timestamp)"));
   assert.ok(source.includes("resolvePatch()"));
   assert.ok(source.includes('startsWith("unanswered")'));
 });
@@ -87,8 +89,8 @@ test("marking handled turns the bot back on when a hand-off paused it, and a per
   const action = read("src/app/api/apps/whatsapp/chats/[id]/help/route.ts");
   assert.ok(action.includes("resumeBotPatch(chat.botPausedReason)"));
   assert.ok(/botEnabled: true,\s*botPausedReason: true/.test(action), "the screen needs the bot state back to update at once");
-  assert.ok(read("src/app/api/apps/whatsapp/chats/[id]/send/route.ts").includes("ownerTookOverPatch(chat.botPausedReason)"));
-  assert.ok(read("src/app/api/internal/whatsapp/sync/route.ts").includes("ownerTookOverPatch(chat.botPausedReason)"));
+  assert.ok(read("src/app/api/apps/whatsapp/chats/[id]/send/route.ts").includes("ownerTookOverPatch(chat.botPausedReason, chat.helpPriority > 0)"));
+  assert.ok(read("src/app/api/internal/whatsapp/sync/route.ts").includes("ownerTookOverPatch(chat.botPausedReason, chat.helpPriority > 0 && !unanswered)"));
 });
 
 test("taking a chat pauses the bot that was answering it", () => {

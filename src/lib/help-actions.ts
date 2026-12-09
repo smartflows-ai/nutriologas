@@ -32,9 +32,13 @@ export function resolvePatch() {
   };
 }
 
-/** Answering from the panel is the proof that somebody took care of the chat. */
-export function repliedPatch(userId: string) {
-  return { ...resolvePatch(), assignedToId: userId };
+/**
+ * A person answered the chat (from the panel or the phone). The chat is being attended, so nobody is escalated to any
+ * more. The request itself stays open with its reason, its band and the person in charge, until someone marks it
+ * handled: one answer is rarely the whole job (a visit still to book, a question still open).
+ */
+export function answeredPatch(now: Date) {
+  return { helpTakenAt: now };
 }
 
 /** The owner puts an assistant in charge (the time starts the in-app notice and the WhatsApp reminder), or nobody. */
@@ -56,8 +60,16 @@ export function resumeBotPatch(botPausedReason: string | null | undefined): { bo
   return isHandoffPause(botPausedReason) ? { botEnabled: true, botPausedReason: null } : {};
 }
 
-/** A person writing into a chat paused by a hand-off: the bot stays off, and the reason now says a person is writing. */
-export function ownerTookOverPatch(botPausedReason: string | null | undefined): { botPausedReason: "owner_reply" } | Record<string, never> {
+/**
+ * A person writing into a chat paused by a hand-off: the bot stays off. While the request is still open (not marked
+ * handled) the hand-off reason is kept, so "Marcar atendido" can turn the bot back on. Once the request is closed, the
+ * reason becomes `owner_reply` and the bot stays off until someone turns it on.
+ */
+export function ownerTookOverPatch(
+  botPausedReason: string | null | undefined,
+  requestOpen = false,
+): { botPausedReason: "owner_reply" } | Record<string, never> {
+  if (requestOpen) return {};
   return isHandoffPause(botPausedReason) ? { botPausedReason: "owner_reply" } : {};
 }
 
