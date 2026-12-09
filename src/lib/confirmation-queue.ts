@@ -1,0 +1,65 @@
+// src/lib/confirmation-queue.ts
+// Ticket #219: the visits of the Confirmations tab and what each row may do. Pure rules: no database, no network.
+// - A visit that is not imported is listed as before (AWAITING_CONFIRMATION): reminder sent, nobody confirmed, not
+//   released. It shows its deadline and may be released now.
+// - An imported visit is never cancelled by the app (D1). It is listed once its reminder went out, or when it was
+//   imported after its reminder moment and so got no message (D2). "Liberar ahora" sends the text "cancelled for lack
+//   of confirmation", so it is offered only when the patient got a message AND the business asks to confirm (arch,
+//   8-dic; `confirmationRequired` of today, an accepted approximation if the setting changed after the send).
+import type { AppointmentStatus, Prisma } from "@prisma/client";
+import { AWAITING_CONFIRMATION } from "@/lib/reminders";
+import { IMPORT_CHANNEL, isImported, isImportedLate } from "@/lib/calendar-import-rule";
+
+/** Imported, active, not confirmed, not released, and no message went out. `queueEntry` keeps the late ones only. */
+export const IMPORTED_NOT_MESSAGED = {
+  status: { in: ["PENDING", "CONFIRMED"] as AppointmentStatus[] },
+  bookingChannel: IMPORT_CHANNEL,
+  reminderSentAt: null,
+  customerConfirmedAt: null,
+  autoReleasedAt: null,
+} as const satisfies Prisma.AppointmentWhereInput;
+
+/** Database filter of the tab: today's rule plus the imported visits with no message. Each row then goes through queueEntry. */
+export const CONFIRMATION_QUEUE: { readonly OR: Prisma.AppointmentWhereInput[] } = {
+  OR: [AWAITING_CONFIRMATION, IMPORTED_NOT_MESSAGED],
+};
+
+/**
+ * What the row says instead of, or next to, the deadline:
+ * - deadline: a visit that is not imported (released at its deadline if nobody confirms).
+ * - imported_asked: imported, its reminder asked to confirm; it does not cancel by itself.
+ * - imported_plain: imported, it got the plain reminder (the business does not ask to confirm).
+ * - imported_no_message: imported after its reminder moment; no message was sent.
+ */
+export type QueueNote = "deadline" | "imported_asked" | "imported_plain" | "imported_no_message";
+
+export interface QueueEntry {
+  readonly imported: boolean;
+  readonly note: QueueNote;
+  readonly canRelease: boolean;
+}
+
+export interface QueueVisit {
+  readonly bookingChannel?: string | null;
+  readonly reminderSentAt: Date | null;
+  readonly createdAt: Date;
+  readonly appointmentDate: Date;
+}
+
+export interface QueueTenant {
+  readonly reminderLeadMinutes: number;
+  readonly confirmationRequired: boolean;
+}
+
+/** The row of a visit that passed CONFIRMATION_QUEUE, or null when it does not belong in the tab. */
+export function queueEntry(visit: QueueVisit, tenant: QueueTenant): QueueEntry | null {
+  const messaged = visit.reminderSentAt !== null;
+  if (!isImported(visit)) return messaged ? { imported: false, note: "deadline", canRelease: true } : null;
+  if (messaged) {
+    return tenant.confirmationRequired
+      ? { imported: true, note: "imported_asked", canRelease: true }
+      : { imported: true, note: "imported_plain", canRelease: false };
+  }
+  // Not sent yet: listed only when no message will come (imported after its reminder moment).
+  return isImportedLate(visit, tenant.reminderLeadMinutes) ? { imported: true, note: "imported_no_message", canRelease: false } : null;
+}

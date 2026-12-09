@@ -73,7 +73,10 @@ export interface CreateAppointmentInput {
   bookingChannel?: "WHATSAPP" | "WEB" | "PANEL" | "IMPORT" | null;
   /** IMPORT only: the existing calendar event the visit copies. It is linked as is; no event is created. */
   linkedEvent?: CalendarLink | null;
-  /** IMPORT only: a reminder moment already past at import is marked sent, so nothing goes out (importReminderSentAt). */
+  /**
+   * IMPORT only: set for a PAST visit (importReminderSentAt). A visit to come enters without it (#219), because it
+   * means "a message went out".
+   */
   reminderSentAt?: Date | null;
 }
 

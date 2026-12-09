@@ -69,7 +69,7 @@ test("import: date, time and duration come from the event re-read, never from th
   assert.equal(calls.created[0].durationMinutes, 75);
 });
 
-test("import: an imported visit is linked, unchecked, consented by the business, confirmed and silent", async () => {
+test("import: an imported visit to come is linked, unchecked, consented by the business, pending and silent (#219)", async () => {
   const { deps, calls } = fakeDeps({ a: event("a") });
   await runImport(request("import", [row("a")]), CTX, deps);
   const input = calls.created[0];
@@ -78,8 +78,9 @@ test("import: an imported visit is linked, unchecked, consented by the business,
   assert.equal(input.checkConflicts, false);
   assert.equal(input.whatsappConsentSource, "BUSINESS_IMPORT");
   assert.equal(input.whatsappConsentAt?.getTime(), NOW.getTime());
-  assert.equal(input.status, "CONFIRMED");
-  assert.equal(input.customerConfirmedAt?.getTime(), NOW.getTime());
+  // #219 (D1): it waits for the patient's confirmation; nobody confirmed it yet.
+  assert.equal(input.status, "PENDING");
+  assert.equal(input.customerConfirmedAt, null);
   assert.equal(input.customerPhone, "+525550001234");
   assert.equal(input.customerName, "Ana López");
   assert.equal(input.userId, "user-525550001234");
@@ -88,12 +89,16 @@ test("import: an imported visit is linked, unchecked, consented by the business,
   assert.equal(input.reminderSentAt, null);
 });
 
-test("import: a visit whose reminder moment already passed enters with it marked sent (no burst)", async () => {
+test("import: a visit to come whose reminder moment already passed enters pending with no 'sent' mark (#219, D2)", async () => {
+  // reminderSentAt means a message went out. The reminder job sends nothing to it (an imported visit created after
+  // its reminder moment), so there is no burst either.
   const soon = event("a", "2026-12-02T10:00:00.000Z", "2026-12-02T10:30:00.000Z");
   const { deps, calls } = fakeDeps({ a: soon });
   const seen = { updated: soon.updated, start: soon.start.dateTime, end: soon.end.dateTime };
   await runImport(request("import", [row("a", { seen })]), CTX, deps);
-  assert.equal(calls.created[0].reminderSentAt?.getTime(), NOW.getTime());
+  assert.equal(calls.created[0].status, "PENDING");
+  assert.equal(calls.created[0].customerConfirmedAt, null);
+  assert.equal(calls.created[0].reminderSentAt, null);
 });
 
 test("import: a past visit is 'attended' unless marked 'did not come', and is not confirmed", async () => {

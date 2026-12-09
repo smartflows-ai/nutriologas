@@ -23,10 +23,10 @@ const edits = (overrides: Partial<RowEdits> = {}): RowEdits => ({
 });
 const codes = (result: ReturnType<typeof checkRow>) => (result.ok ? [] : result.problems.map((p) => `${p.field}:${p.code}`));
 
-test("a complete future row is ready: confirmed, phone normalized, no optional data", () => {
+test("a complete future row is ready: pending confirmation (#219), phone normalized, no optional data", () => {
   assert.deepEqual(checkRow(edits(), FUTURE), {
     ok: true,
-    row: { name: "Ana López", phoneKey: "525550001234", productId: "p1", status: "CONFIRMED", age: null, email: null, companionName: null },
+    row: { name: "Ana López", phoneKey: "525550001234", productId: "p1", status: "PENDING", age: null, email: null, companionName: null },
   });
 });
 
@@ -59,9 +59,9 @@ test("service: required, and one of the business's services", () => {
   assert.deepEqual(codes(checkRow(edits({ productId: "other-business" }), FUTURE)), ["productId:service_unknown"]);
 });
 
-test("status: a future row is always confirmed, whatever is sent", () => {
+test("status: a future row always enters pending confirmation, whatever is sent (#219, D1)", () => {
   const result = checkRow(edits({ status: "NO_SHOW" }), FUTURE);
-  assert.equal(result.ok && result.row.status, "CONFIRMED");
+  assert.equal(result.ok && result.row.status, "PENDING");
 });
 
 test("status: a past row is 'attended' unless changed to 'did not come'; nothing else", () => {

@@ -76,6 +76,8 @@ export interface Translations {
     cancellationTemplate: string;
     cancelledNoticeTemplate: string;
     plainFooter: string;
+    /** #219: the soft request under the reminder of an imported visit. No deadline, no warning of cancellation. */
+    importConfirmRequest: string;
     confirmedReply: string;
     ownerConfirmedText: string;
     confirmationLanguageName: string;
@@ -807,6 +809,10 @@ export interface Translations {
       confirmationsDesc: string;
       confirmationsEmpty: string;
       confirmationsDeadline: string;
+      /** #219: imported visits. They never cancel by themselves; two may also carry a second note. */
+      confirmationsImported: string;
+      confirmationsPlainReminder: string;
+      confirmationsNoMessage: string;
       confirmationsConfirm: string;
       confirmationsRelease: string;
       confirmationsReleaseHint: string;
@@ -1716,6 +1722,8 @@ export interface Translations {
     summaryReturnedOne: string;
     summaryReturnedOther: string;
     summaryCalm: string;
+    /** #219: visits to come enter waiting for confirmation. True whether or not the business asks to confirm. */
+    summaryPending: string;
     summaryAfter: string;
     summaryConfirm: string;
     doneOne: string;
@@ -2110,6 +2118,7 @@ export interface Translations {
     validation_failed: string;
     product_not_found: string;
     appointment_not_found: string;
+    confirmation_release_not_allowed: string;
     appointment_cancel_forbidden: string;
     appointment_update_forbidden: string;
     service_and_date_required: string;

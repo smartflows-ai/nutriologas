@@ -18,7 +18,8 @@ const PHONE_DIGITS_MIN = 10;
 const PHONE_DIGITS_MAX = 15;
 
 export type PastStatus = "COMPLETED" | "NO_SHOW";
-export type ImportStatus = "CONFIRMED" | PastStatus;
+/** A visit to come enters waiting for the patient's confirmation (#219, D1); a past one as attended or no-show. */
+export type ImportStatus = "PENDING" | PastStatus;
 
 /** What a person can write in a row. Every field is text from the screen until it is checked here. */
 export interface RowEdits {
@@ -100,7 +101,7 @@ function serviceProblem(productId: string, rules: RowRules): RowProblemCode | nu
 }
 
 function statusCheck(status: RowEdits["status"], isPast: boolean): { status: ImportStatus | null; problem: RowProblemCode | null } {
-  if (!isPast) return { status: "CONFIRMED", problem: null };
+  if (!isPast) return { status: "PENDING", problem: null };
   if (status === undefined || status === null) return { status: "COMPLETED", problem: null };
   return status === "COMPLETED" || status === "NO_SHOW" ? { status, problem: null } : { status: null, problem: "status_invalid" };
 }

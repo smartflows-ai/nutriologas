@@ -5,7 +5,7 @@
 // fields to complete, each with its visible label above and its problem below. Date, time and length come from the
 // event and are never edited. Every status has an icon and a word; color is never the only signal. The event's own
 // calendar color shows with its name, as information only.
-import { AlertTriangle, CheckCircle2, Circle, Clock, Copy, RotateCcw, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Clock, Copy, RotateCcw, XCircle } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { fill } from "@/lib/utils";
 import type { RowProblem } from "@/lib/import-rows";
@@ -43,8 +43,10 @@ interface Props {
   readonly onCopy: (eventId: string) => void;
 }
 
-const STATE_ICON: Record<RowState, typeof Circle> = {
-  ready: Circle,
+// "Ready" is a plain check (#219, D5): a circle read as an option to pick, next to the real tick box. Imported and
+// already-there keep the check in a circle, so they read apart from "ready".
+const STATE_ICON: Record<RowState, typeof Check> = {
+  ready: Check,
   incomplete: AlertTriangle,
   already: CheckCircle2,
   imported: CheckCircle2,

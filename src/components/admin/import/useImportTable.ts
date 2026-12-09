@@ -12,6 +12,7 @@ import { applyDefaultService, copyFromRow, copyTargets, type FillRow } from "@/l
 import { phoneParts } from "@/lib/import-phone";
 import { DEFAULT_DIAL_CODE, defaultDialCodeForZone } from "@/lib/phone";
 import type { MinorsPolicy } from "@/lib/minors-policy";
+import { forgetUntick, rememberToggle, withAutoTicks } from "@/lib/import-auto-tick";
 
 export interface ImportData {
   /** The calendar days read (business calendar, end day included). */
@@ -88,6 +89,9 @@ export function useImportTable() {
   const [edits, setEdits] = useState<Record<string, EditableRow>>({});
   const [answers, setAnswers] = useState<Record<string, RowAnswer>>({});
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // #219: rows unticked by hand stay unticked until edited; the rows of the open page tick themselves (D10).
+  const [untickedByHand, setUntickedByHand] = useState<ReadonlySet<string>>(new Set());
+  const [pageIds, setPageIds] = useState<ReadonlySet<string> | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [preview, setPreview] = useState<{ counts: ImportCounts; ready: string[] } | null>(null);
   const [lastDone, setLastDone] = useState<ImportCounts | null>(null);
@@ -166,6 +170,8 @@ export function useImportTable() {
 
   const setEdit = useCallback((eventId: string, field: keyof EditableRow, value: string | null) => {
     setEdits((current) => ({ ...current, [eventId]: { ...current[eventId], [field]: value } }));
+    // Editing a row forgets that it was unticked by hand: once ready again, it ticks itself (#219, D3).
+    setUntickedByHand((current) => forgetUntick(current, eventId));
   }, []);
 
   // A row that stops being complete is untucked, so only complete rows are ever sent.
@@ -179,7 +185,21 @@ export function useImportTable() {
     if (keep.length !== selected.size) setSelected(new Set(keep));
   }, [data, selected, stateOf]);
 
+  // A visit to come that is ready and on the open page ticks itself (#219, D3, D8 and D10), unless it was unticked by
+  // hand. Not while the summary is being checked or saved: the rows sent are the ones ticked when Import was pressed.
+  useEffect(() => {
+    if (!data || !pageIds || phase !== "idle") return;
+    const rows = data.rows.map((row) => ({
+      eventId: row.eventId,
+      isPast: row.isPast,
+      state: stateOf(row).state,
+      onPage: pageIds.has(row.eventId),
+    }));
+    setSelected((current) => withAutoTicks(current, rows, untickedByHand));
+  }, [data, pageIds, phase, stateOf, untickedByHand]);
+
   const toggle = useCallback((eventId: string, on: boolean) => {
+    setUntickedByHand((current) => rememberToggle(current, eventId, on));
     setSelected((current) => {
       const next = new Set(current);
       if (on) next.add(eventId);
@@ -189,8 +209,12 @@ export function useImportTable() {
   }, []);
 
   const tickAll = useCallback((eventIds: readonly string[]) => {
+    setUntickedByHand((current) => eventIds.reduce((acc, id) => rememberToggle(acc, id, true), current));
     setSelected((current) => new Set([...Array.from(current), ...eventIds]));
   }, []);
+
+  /** The rows of the page the person has open: only they tick themselves (#219, D10). */
+  const showPage = useCallback((ids: ReadonlySet<string>) => setPageIds(ids), []);
 
   /** Nothing hidden is imported: a ticked row that a filter hides is untucked. */
   const keepOnly = useCallback((visibleIds: ReadonlySet<string>) => {
@@ -368,6 +392,7 @@ export function useImportTable() {
     toggle,
     tickAll,
     keepOnly,
+    showPage,
     defaultService,
     setDefaultService,
     copyCountOf,

@@ -1,6 +1,7 @@
 // src/app/api/apps/whatsapp/confirmations/[id]/route.ts
 // POST: the owner confirms a visit or releases it now, instead of waiting for the deadline (ADMIN and STAFF:
-// "whatsapp.confirmations").
+// "whatsapp.confirmations"). Same rows as the list (#219): an imported visit is released only when its patient got
+// a message asking to confirm; the server refuses it otherwise, not only the screen.
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -8,7 +9,7 @@ import { requirePermission } from "@/lib/permission-guard";
 import { apiError } from "@/lib/api-errors";
 import { TENANT_PLACE_SELECT, confirmVisit, placeTextOf, releaseVisit } from "@/lib/reminder-actions";
 import { planLockResponse } from "@/lib/capability-guard";
-import { AWAITING_CONFIRMATION } from "@/lib/reminders";
+import { CONFIRMATION_QUEUE, queueEntry } from "@/lib/confirmation-queue";
 import { customerMeetUrl } from "@/lib/short-links";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
 
@@ -29,7 +30,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       id: params.id,
       tenantId,
       deletedAt: null,
-      ...AWAITING_CONFIRMATION,
+      ...CONFIRMATION_QUEUE,
     },
     select: {
       id: true,
@@ -37,6 +38,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       customerPhone: true,
       customerName: true,
       appointmentDate: true,
+      createdAt: true,
+      reminderSentAt: true,
       bookingChannel: true,
       externalProvider: true,
       externalEventId: true,
@@ -47,10 +50,23 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       companionName: true,
       customerAge: true,
       product: { select: { name: true } },
-      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, timeZone: true, cancellationTemplate: true, minorsPolicy: true } },
+      tenant: {
+        select: {
+          ...TENANT_PLACE_SELECT,
+          name: true,
+          timeZone: true,
+          cancellationTemplate: true,
+          minorsPolicy: true,
+          reminderLeadMinutes: true,
+          confirmationRequired: true,
+        },
+      },
     },
   });
   if (!visit) return apiError("appointment_not_found", 404);
+  const entry = queueEntry(visit, visit.tenant);
+  if (!entry) return apiError("appointment_not_found", 404);
+  if (parsed.data.action === "release" && !entry.canRelease) return apiError("confirmation_release_not_allowed", 409);
 
   const action = {
     id: visit.id,
