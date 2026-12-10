@@ -1,0 +1,113 @@
+// src/lib/slot-capacity.ts
+// The one rule that says whether a time is free, with shared spaces ("espacios": chairs, rooms, a nursing area).
+// Pure: no database, so every door (web, bot, panel, Newy AI, alternatives) asks the same question.
+//
+// Two lanes:
+//  - Exclusive lane (a service with no space, as before shared spaces existed): any overlap with another visit of
+//    this lane, or with an event the owner wrote on the calendar, blocks the time.
+//  - A shared space: a service that uses a space neither blocks nor is blocked by the exclusive lane; it only meets
+//    the other visits that use the same space, and the people at one instant must fit in the space's places.
+// An event on the connected calendar blocks both lanes, and the same person never holds two overlapping visits.
+
+/** One use of a space by a service or by a booked visit (phase 1 always uses 1 unit). */
+export interface PoolUse {
+  readonly resourceId: string;
+  readonly units: number;
+}
+
+/** A busy stretch: a booked visit (has `appointmentId`) or an event of the connected calendar (has none). */
+export interface BusySpan {
+  readonly start: number;
+  readonly end: number;
+  readonly appointmentId?: string;
+  readonly externalEventId?: string;
+  /** Phone key of the patient of a booked visit. */
+  readonly patientKey?: string | null;
+  /** Spaces the visit uses; none or missing = the exclusive lane (also an old row with no service data). */
+  readonly pools?: readonly PoolUse[];
+}
+
+/** Places of each space of the business, by space id. */
+export type PoolCapacity = ReadonlyMap<string, number>;
+
+/** What the new visit needs: the spaces its service uses (empty = exclusive lane). */
+export interface SlotService {
+  readonly pools: readonly PoolUse[];
+}
+
+export interface SlotOptions {
+  /** A visit being moved does not block its own slot. */
+  readonly self?: { readonly appointmentId?: string | null; readonly externalEventId?: string | null };
+  /** The patient of the new visit: a person cannot hold two overlapping visits. */
+  readonly patientKey?: string | null;
+}
+
+/** A space the business no longer has counts as one place, never as unlimited. */
+const UNKNOWN_SPACE_PLACES = 1;
+
+function isVisit(span: BusySpan): boolean {
+  return span.appointmentId !== undefined;
+}
+
+function poolsOf(span: BusySpan): readonly PoolUse[] {
+  return span.pools ?? [];
+}
+
+function isSelf(span: BusySpan, self: SlotOptions["self"]): boolean {
+  if (!self) return false;
+  if (self.appointmentId && span.appointmentId === self.appointmentId) return true;
+  return Boolean(self.externalEventId && span.externalEventId === self.externalEventId);
+}
+
+function unitsIn(span: BusySpan, resourceId: string): number {
+  return poolsOf(span)
+    .filter((use) => use.resourceId === resourceId)
+    .reduce((sum, use) => sum + use.units, 0);
+}
+
+/**
+ * The most units of one space held at the same instant inside [start, end) by the given visits.
+ * Counts people at one moment, not visits that touch the window: A 10:00-10:10 and B 10:10-10:20 never meet.
+ */
+function peakUnits(spans: readonly BusySpan[], resourceId: string, start: number, end: number): number {
+  const edges: Array<{ at: number; delta: number }> = [];
+  for (const span of spans) {
+    const units = unitsIn(span, resourceId);
+    if (units === 0) continue;
+    edges.push({ at: Math.max(span.start, start), delta: units }, { at: Math.min(span.end, end), delta: -units });
+  }
+  // At the same instant a visit that ends frees its places before the next one takes them.
+  edges.sort((a, b) => a.at - b.at || a.delta - b.delta);
+  let current = 0;
+  let peak = 0;
+  for (const edge of edges) {
+    current += edge.delta;
+    peak = Math.max(peak, current);
+  }
+  return peak;
+}
+
+/** Whether a visit of `service` fits in [start, end) given the busy stretches of the day and the spaces' places. */
+export function slotIsFree(
+  spans: readonly BusySpan[],
+  start: Date,
+  end: Date,
+  service: SlotService,
+  capacity: PoolCapacity,
+  options: SlotOptions = {}
+): boolean {
+  const from = start.getTime();
+  const to = end.getTime();
+  const overlapping = spans.filter((span) => !isSelf(span, options.self) && from < span.end && to > span.start);
+
+  // An event the owner wrote by hand blocks both lanes.
+  if (overlapping.some((span) => !isVisit(span))) return false;
+  if (options.patientKey && overlapping.some((span) => span.patientKey === options.patientKey)) return false;
+
+  if (service.pools.length === 0) return !overlapping.some((span) => poolsOf(span).length === 0);
+
+  return service.pools.every((use) => {
+    const places = capacity.get(use.resourceId) ?? UNKNOWN_SPACE_PLACES;
+    return peakUnits(overlapping, use.resourceId, from, to) + use.units <= places;
+  });
+}

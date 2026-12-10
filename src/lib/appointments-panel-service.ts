@@ -10,7 +10,6 @@ import {
   dateKeyInClinicZone,
   getExternalBusyPeriods,
   getNativeBusyPeriods,
-  isSlotFree,
   syncCalendarCreate,
   syncCalendarDelete,
   type CalendarLink,
@@ -19,10 +18,13 @@ import {
 import { isImported } from "@/lib/calendar-import-rule";
 import type { Modality } from "@/lib/patient-intake";
 import { rescheduleResetState } from "@/lib/reminder-state";
+import { slotChecker } from "@/lib/slot-check";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
 
 export interface VisitRef extends CalendarLink {
   readonly id: string;
+  readonly productId: string;
+  readonly patientKey?: string | null;
   readonly appointmentDate: Date;
   readonly durationMinutes: number;
 }
@@ -48,6 +50,7 @@ export type PanelVisit = Awaited<ReturnType<typeof linkCreated>>;
 async function slotIsFree(
   tenantId: string,
   visit: VisitRef,
+  productId: string,
   start: Date,
   durationMinutes: number,
   tx: Prisma.TransactionClient,
@@ -56,9 +59,10 @@ async function slotIsFree(
 ): Promise<boolean> {
   const date = dateKeyInClinicZone(start, zone);
   const native = await getNativeBusyPeriods(tx, tenantId, date, zone);
-  return isSlotFree([...native, ...external], start, endOf(start, durationMinutes), {
-    appointmentId: visit.id,
-    externalEventId: visit.externalEventId,
+  const isFree = await slotChecker(tx, tenantId, productId);
+  return isFree([...native, ...external], start, endOf(start, durationMinutes), {
+    self: { appointmentId: visit.id, externalEventId: visit.externalEventId },
+    patientKey: visit.patientKey,
   });
 }
 
@@ -88,7 +92,7 @@ export async function updateVisit(
   const external = check ? await getExternalBusyPeriods(tenantId, date, zone) : [];
 
   return lockDay(tenantId, date, async (tx) => {
-    if (check && !(await slotIsFree(tenantId, visit, start, duration, tx, external, zone))) {
+    if (check && !(await slotIsFree(tenantId, visit, changes.productId ?? visit.productId, start, duration, tx, external, zone))) {
       return { ok: false as const, reason: "slot_unavailable" as const };
     }
     // Only a visit that is still not deleted: a delete in between wins and the edit answers 404 (security review S2).
@@ -114,7 +118,7 @@ export async function reopenVisit(
   const date = dateKeyInClinicZone(visit.appointmentDate, zone);
   const external = await getExternalBusyPeriods(tenantId, date, zone);
   return lockDay(tenantId, date, async (tx) => {
-    if (!(await slotIsFree(tenantId, visit, visit.appointmentDate, visit.durationMinutes, tx, external, zone))) {
+    if (!(await slotIsFree(tenantId, visit, visit.productId, visit.appointmentDate, visit.durationMinutes, tx, external, zone))) {
       return { ok: false as const, reason: "slot_unavailable" as const };
     }
     const written = await tx.appointment.updateMany({

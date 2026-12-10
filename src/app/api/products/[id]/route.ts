@@ -7,6 +7,7 @@ import { normalizePriceInput } from "@/lib/price-display";
 import { isValidAssessmentTarget } from "@/lib/assessment-target";
 import { durationErrorOnSave } from "@/lib/duration-units";
 import { deleteImageFromCloudinary } from "@/lib/cloudinary";
+import { findSpace, setProductSpace } from "@/lib/spaces";
 import { z } from "zod";
 
 // Override isActive without a default so false is never replaced by a default value
@@ -18,7 +19,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 
   const tenantId = (session.user as any).tenantId;
   const body = await req.json();
-  const data = updateProductSchema.parse(body);
+  const { spaceId, ...data } = updateProductSchema.parse(body);
 
   // The price fields depend on each other and on the item type (a free price is only for non-physical items).
   const existing = await prisma.product.findFirst({
@@ -38,13 +39,21 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
     return Response.json({ error: "assessment_target_invalid" }, { status: 400 });
   }
 
-  const product = await prisma.product.update({
-    where: { id: params.id, tenantId },
-    data: {
-      ...data,
-      ...priceRule.value,
-      serviceConfig: data.serviceConfig ?? undefined,
-    } as any,
+  if (spaceId && !(await findSpace(prisma, tenantId, spaceId))) {
+    return Response.json({ error: "spaceInvalid" }, { status: 400 });
+  }
+
+  const product = await prisma.$transaction(async (tx) => {
+    const updated = await tx.product.update({
+      where: { id: params.id, tenantId },
+      data: {
+        ...data,
+        ...priceRule.value,
+        serviceConfig: data.serviceConfig ?? undefined,
+      } as any,
+    });
+    await setProductSpace(tx, tenantId, params.id, spaceId);
+    return updated;
   });
 
   return Response.json(product);

@@ -20,6 +20,7 @@ import { parseBusinessHours, slotWithinHours, type BusinessHours } from "@/lib/b
 import { clinicDateKeyOf, clinicTimeOf, DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/clinic-time";
 import { effectiveModes, isSyntheticEmail, referralOf, resolveModality, type Modality } from "@/lib/patient-intake";
 import { omitClinicalNotes } from "@/lib/permissions";
+import { patientKeyOf } from "@/lib/patient-key";
 import { cleanPetName } from "@/lib/pets";
 import { omitReminderError } from "@/lib/reminder-state";
 import { getVerticalProfile } from "@/lib/vertical-profile";
@@ -75,6 +76,7 @@ export interface VisitRow {
   readonly appointmentDate: Date;
   readonly durationMinutes: number;
   readonly productId: string;
+  readonly patientKey?: string | null;
   readonly customerName: string | null;
   readonly customerPhone: string | null;
   readonly customerEmail: string | null;
@@ -167,6 +169,8 @@ export interface PanelDeps {
     zone: string;
     hours: BusinessHours;
     durationMinutes: number;
+    productId?: string;
+    patientKey?: string | null;
     target: Date;
     now: Date;
     exclude?: { appointmentId: string; externalEventId: string | null };
@@ -265,7 +269,7 @@ export async function createCore(
   const hours = parseBusinessHours(tenant.businessHours);
   const checks = scheduleChecksFor(role, d.override);
   const zone = usableTimeZone(tenant.timeZone);
-  const slot = { tenantId: tenant.id, zone, hours, durationMinutes: duration, target: d.appointmentDate, now };
+  const slot = { tenantId: tenant.id, zone, hours, durationMinutes: duration, productId: product.id, patientKey: patientKeyOf(d.clientPhone), target: d.appointmentDate, now };
   if (checks.hours && !withinHours(hours, d.appointmentDate, duration, zone)) return slotRefused(deps, "outside_business_hours", 400, slot);
 
   // Minors policy (#177): the panel warns and never blocks a minor; the companion is kept only when the policy needs
@@ -459,6 +463,8 @@ export async function editCore(
     zone,
     hours,
     durationMinutes: duration,
+    productId: changes.productId ?? appointment.productId,
+    patientKey: appointment.patientKey,
     target: start,
     now,
     exclude: { appointmentId: appointment.id, externalEventId: appointment.externalEventId },
@@ -509,6 +515,8 @@ export async function reopenCore(
       zone: usableTimeZone(tenant.timeZone),
       hours: parseBusinessHours(tenant.businessHours),
       durationMinutes: appointment.durationMinutes,
+      productId: appointment.productId,
+      patientKey: appointment.patientKey,
       target: appointment.appointmentDate,
       now,
       exclude: { appointmentId: appointment.id, externalEventId: appointment.externalEventId },

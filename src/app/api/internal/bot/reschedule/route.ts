@@ -66,6 +66,8 @@ export async function POST(req: NextRequest) {
       zone: bot.timeZone,
       hours: bot.businessHours,
       durationMinutes: duration,
+      productId: appointment.productId,
+      patientKey: appointment.patientKey,
       target: slot.start,
       now: new Date(),
       // The visit being moved does not block its own current slot.

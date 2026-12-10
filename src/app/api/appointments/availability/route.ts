@@ -2,7 +2,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { clinicDateTime, isRealClinicTime } from "@/lib/clinic-time";
-import { getBusyPeriods, isSlotFree } from "@/lib/calendar-sync";
+import { getBusyPeriods } from "@/lib/calendar-sync";
+import { slotChecker } from "@/lib/slot-check";
 import { daySlots, parseBusinessHours } from "@/lib/business-hours";
 import { isBookable, isBookableByTeam } from "@/lib/bookable";
 import { needsStaff } from "@/lib/item-handoff";
@@ -86,13 +87,14 @@ export async function GET(req: NextRequest) {
 
     // Same rule as booking: a slot is free only when no native appointment or calendar event overlaps it.
     const busy = await getBusyPeriods(tenant.id, dateStr, zone);
+    const isFree = await slotChecker(prisma, tenant.id, product.id);
     const self = await excludedVisit(searchParams.get("exclude"), tenant.id);
     const now = Date.now();
     const availableSlots = candidates.filter((time) => {
       const start = new Date(clinicDateTime(dateStr, time, zone));
       if (start.getTime() <= now) return false;
       const end = new Date(start.getTime() + duration * 60000);
-      return isSlotFree(busy, start, end, self);
+      return isFree(busy, start, end, { self });
     });
 
     return NextResponse.json({

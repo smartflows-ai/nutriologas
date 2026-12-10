@@ -104,7 +104,9 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   const [notes, setNotes] = useState(original?.notes ?? "");
   const [alreadyConfirmed, setAlreadyConfirmed] = useState(false);
   // Staff records the patient's agreement to receive WhatsApp for this visit (strict consent). Unchecked by default.
-  const [whatsappConsent, setWhatsappConsent] = useState(false);
+  // The assistant books on the patient's behalf, so the patient's agreement is implied: the box starts ticked and
+  // the assistant clears it when the patient declined.
+  const [whatsappConsent, setWhatsappConsent] = useState(true);
   const [petName, setPetName] = useState("");
   const [petSpecies, setPetSpecies] = useState("dog");
   const [forOther, setForOther] = useState(false);

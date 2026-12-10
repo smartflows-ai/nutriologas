@@ -2,6 +2,17 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: shared spaces for simultaneous visits (2026-12-10, branch `feat/concurrent-appointments`, not committed)
+
+- `prisma/sql/39-shared-spaces` is NOT applied to any database (two new tables, row level security on, no existing table changes). Before the code is merged: verify on a throwaway PostgreSQL (`migrate diff` before, after `up.sql` and after `down.sql`), take a verified backup, get approval, apply (database first). The code reads the new tables whenever it looks for a free time, so running it against the real database before the SQL breaks availability and booking (and the admin product list); do not start the dev server on this branch before that.
+- Phase 1 only (one space per service, one place per visit). Later phases, in order: several spaces per service (a room and a teacher; the join table already allows it), several attendees in one session (a class of 12; check what the existing `Product.capacity` holds before reusing it), choosing a doctor or chair per person with separate calendars (only when a client asks).
+- Checked on the demo environment (disposable PostgreSQL 18, 2026-12-10): up and down, panel and bot simulations with a full agenda (36 checks, script kept outside the repo), the service and spaces screen in the browser. Rule and wiring tests: `tests/slot-capacity.test.ts`, `tests/shared-spaces.test.ts`.
+
+### Changed with it: WhatsApp permission for reminders (2026-12-10, same branch, not committed)
+
+- Panel: the box "El paciente aceptó recibir mensajes…" in Nueva cita now starts ticked (the assistant books on the patient's behalf; clear it when the patient declined). Web `/agendar` stays unticked: the customer ticks it.
+- Bot: a visit booked for another person now also records consent (`WHATSAPP_BOOKING`), because letting someone book for you is accepting the reminder. Open risk, accepted by the owner: the server cannot check that the bot showed the other person's number and got a yes first (that lives in the n8n prompt), so a mistyped number would get one reminder. The opt-out ("stop") blocks the rest. Not tested against the demo bot yet; no test fixes this rule. Details: `whatsapp-messaging.md`.
+
 ### Pending: items a person handles (2026-12-07, branch `feat/item-staff-handoff`, not committed)
 
 - `prisma/sql/37-product-bot-handling` is NOT applied to any database. Before the code is merged: verify on a throwaway PostgreSQL, take a verified backup, get approval, apply (database first).

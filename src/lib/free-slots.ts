@@ -4,7 +4,9 @@
 // duration, native visits and the connected calendar, and no time that has already passed.
 import { buildSlot } from "@/lib/bot";
 import { daySlots, type BusinessHours } from "@/lib/business-hours";
-import { getBusyPeriods, isSlotFree } from "@/lib/calendar-sync";
+import { getBusyPeriods } from "@/lib/calendar-sync";
+import { prisma } from "@/lib/db";
+import { slotChecker, type SlotChecker } from "@/lib/slot-check";
 import { addClinicDays, clinicDateKeyOf, clinicDateTime, clinicTimeOf } from "@/lib/clinic-time";
 import { clinicLongDate, clinicTime } from "@/lib/reminder-messages";
 import { ALTERNATIVES_OFFERED, nearestSlots, type SlotRef } from "@/lib/nearest-slots";
@@ -24,6 +26,10 @@ export interface NearestFreeInput {
   readonly zone: string;
   readonly hours: BusinessHours;
   readonly durationMinutes: number;
+  /** The service asked for: its shared spaces decide what is free. Missing = the exclusive lane. */
+  readonly productId?: string;
+  /** The patient of the visit: a person never holds two overlapping visits. */
+  readonly patientKey?: string | null;
   readonly target: Date;
   readonly now: Date;
   /** A visit being moved does not block its own slot. */
@@ -31,12 +37,12 @@ export interface NearestFreeInput {
   readonly limit?: number;
 }
 
-async function freeTimesOf(input: NearestFreeInput, date: string): Promise<SlotRef[]> {
+async function freeTimesOf(input: NearestFreeInput, date: string, isFree: SlotChecker): Promise<SlotRef[]> {
   const busy = await getBusyPeriods(input.tenantId, date, input.zone);
   return daySlots(input.hours, date, input.durationMinutes)
     .filter((time) => {
       const slot = buildSlot(date, time, input.durationMinutes, input.hours, input.zone);
-      return slot !== null && slot.start.getTime() > input.now.getTime() && isSlotFree(busy, slot.start, slot.end, input.exclude);
+      return slot !== null && slot.start.getTime() > input.now.getTime() && isFree(busy, slot.start, slot.end, { self: input.exclude, patientKey: input.patientKey });
     })
     .map((time) => ({ date, time }));
 }
@@ -47,12 +53,13 @@ export async function nearestFreeSlots(input: NearestFreeInput): Promise<FreeSlo
   const days = Array.from({ length: DAYS_BEFORE + DAYS_AFTER + 1 }, (_, i) => addClinicDays(targetDay, i - DAYS_BEFORE)).filter(
     (day) => day >= today
   );
+  const isFree = await slotChecker(prisma, input.tenantId, input.productId ?? null);
   const limit = input.limit ?? ALTERNATIVES_OFFERED;
   const target = { date: targetDay, time: clinicTimeOf(input.target, input.zone) };
   // The wanted day first: one calendar read usually finds enough; the other days only when it does not.
-  const sameDay = days.includes(targetDay) ? await freeTimesOf(input, targetDay) : [];
+  const sameDay = days.includes(targetDay) ? await freeTimesOf(input, targetDay, isFree) : [];
   const others =
-    sameDay.length >= limit ? [] : (await Promise.all(days.filter((d) => d !== targetDay).map((day) => freeTimesOf(input, day)))).flat();
+    sameDay.length >= limit ? [] : (await Promise.all(days.filter((d) => d !== targetDay).map((day) => freeTimesOf(input, day, isFree)))).flat();
   return nearestSlots([...sameDay, ...others], target, limit).map((s) => ({
     ...s,
     iso: clinicDateTime(s.date, s.time, input.zone),
