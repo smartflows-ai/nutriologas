@@ -17,6 +17,7 @@ import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { clinicDateKeyOf, clinicDateTime } from "@/lib/clinic-time";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
 import { hiddenImportEvents, isImported } from "@/lib/calendar-import-rule";
+import { mirroredEventIds, withoutMirroredEvents } from "@/lib/calendar-mirror-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
 import type { BusySpan } from "@/lib/slot-capacity";
 
@@ -143,6 +144,31 @@ export async function getBusyPeriods(tenantId: string, date: string, zone: strin
   return [...native, ...external];
 }
 
+/**
+ * Events of this provider that a live visit made in the app already mirrors (imported visits excluded: their own rule
+ * decides). If the lookup fails, no event is dropped: the safe side, the same as an unreadable import link.
+ */
+async function mirrorsOrNone(tenantId: string, provider: AppProvider, events: any[]): Promise<ReadonlySet<string>> {
+  const ids = events.map((e) => e?.id).filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (ids.length === 0) return new Set();
+  try {
+    const rows = await prisma.appointment.findMany({
+      where: {
+        tenantId,
+        externalProvider: provider,
+        externalEventId: { in: ids },
+        deletedAt: null,
+        status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+      },
+      select: { externalEventId: true, bookingChannel: true },
+    });
+    return mirroredEventIds(rows);
+  } catch (err) {
+    console.error("[calendar-sync] Could not read the app's visits for the events; counting every event:", err);
+    return new Set();
+  }
+}
+
 /** Imported links of these Google events. If they cannot be read, every event stays busy (the safe side). */
 async function importLinksOrNone(tenantId: string, events: any[]) {
   try {
@@ -161,7 +187,9 @@ async function fetchExternalBusy(tenantId: string, dayStart: Date, dayEnd: Date,
     if (!token) return [];
 
     if (provider === "GOOGLE") {
-      const events = await fetchCalendarEvents(token, dayStart.toISOString(), dayEnd.toISOString());
+      const fetched = await fetchCalendarEvents(token, dayStart.toISOString(), dayEnd.toISOString());
+      // A visit made in the app already holds its hour as a native row: its own event is not counted twice (2026-12-10).
+      const events = withoutMirroredEvents(fetched, await mirrorsOrNone(tenantId, "GOOGLE", fetched));
       // An imported visit already holds its hour as a native row: its own event is not counted twice (#189).
       const hidden = hiddenImportEvents("GOOGLE", events, await importLinksOrNone(tenantId, events));
       return events.flatMap((e: any): BusyPeriod[] => {
@@ -177,7 +205,8 @@ async function fetchExternalBusy(tenantId: string, dayStart: Date, dayEnd: Date,
       });
     }
 
-    const events = await fetchMicrosoftEvents(token, dayStart.toISOString(), dayEnd.toISOString());
+    const fetchedMicrosoft = await fetchMicrosoftEvents(token, dayStart.toISOString(), dayEnd.toISOString());
+    const events = withoutMirroredEvents(fetchedMicrosoft, await mirrorsOrNone(tenantId, "MICROSOFT", fetchedMicrosoft));
     return events.flatMap((e: any): BusyPeriod[] => {
       if (!e.start?.dateTime || e.isCancelled || e.showAs === "free") return [];
       const start = parseGraphDateTime(e.start.dateTime).getTime();
