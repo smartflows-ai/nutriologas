@@ -20,6 +20,8 @@ import { useTranslation } from "@/i18n";
 import { longestBlockMinutes, parseBusinessHours } from "@/lib/business-hours";
 import { formatDuration } from "@/lib/duration-units";
 import DurationField from "@/components/admin/products/DurationField";
+import SpacesCard from "@/components/admin/products/SpacesCard";
+import type { SpaceOption } from "@/components/admin/products/space-types";
 
 interface Product {
   id: string;
@@ -38,6 +40,8 @@ interface Product {
   capacity?: number | null;
   visitModes?: "IN_PERSON" | "ONLINE" | "BOTH" | null;
   botHandling?: BotHandling;
+  /** Spaces the service uses (admin list only). */
+  resources?: Array<{ resourceId: string }>;
 }
 
 // An empty price input becomes undefined (not NaN): an on-request item has no price to type.
@@ -102,6 +106,16 @@ export default function ProductosPage() {
   const handlingHint =
     handlingValue === "STAFF_ONLY" ? t.productsAdmin.handlingHintStaff : handlingValue === "INFO_THEN_STAFF" ? t.productsAdmin.handlingHintInfo : t.productsAdmin.handlingHintAuto;
   // Services a customer can book to learn the price of an on-request one (visible, bookable, fixed price).
+  // Shared spaces of the business (chairs, a room): optional, so a business with none sees only the card.
+  const [spaces, setSpaces] = useState<SpaceOption[]>([]);
+  const loadSpaces = () => {
+    if (!isBookingEnabled) return;
+    fetch(`/api/spaces?t=${Date.now()}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setSpaces(data?.spaces ?? []))
+      .catch((e) => console.error("Error loading spaces:", e));
+  };
+  useEffect(() => { loadSpaces(); }, [isBookingEnabled]);
   const [targetOptions, setTargetOptions] = useState<Array<{ id: string; name: string }>>([]);
   useEffect(() => {
     if (!open || !isBookingEnabled) return;
@@ -179,6 +193,7 @@ export default function ProductosPage() {
       visitModes: null,
       requiresBooking: profile.defaultType === "SERVICE" && isBookingEnabled,
       botHandling: "AUTO",
+      spaceId: null,
     });
     setDurationMissing(false);
     setOpen(true);
@@ -201,6 +216,7 @@ export default function ProductosPage() {
       visitModes: p.visitModes ?? null,
       requiresBooking: p.requiresBooking ?? false,
       botHandling: p.botHandling ?? "AUTO",
+      spaceId: p.resources?.[0]?.resourceId ?? null,
     });
     setImages(p.images ?? []);
     setUploadError("");
@@ -252,7 +268,7 @@ export default function ProductosPage() {
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...data, images }) });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        setSaveError(body?.error === "assessment_target_invalid" || body?.error === "durationRequired" ? translateApiError(t, body.error) ?? t.productsAdmin.saveError : t.productsAdmin.saveError);
+        setSaveError(body?.error === "assessment_target_invalid" || body?.error === "durationRequired" || body?.error === "spaceInvalid" ? translateApiError(t, body.error) ?? t.productsAdmin.saveError : t.productsAdmin.saveError);
         return;
       }
       setSaveError("");
@@ -294,6 +310,8 @@ export default function ProductosPage() {
           <Plus size={18} aria-hidden="true" /> {t.crm.products.newProduct}
         </button>
       </div>
+
+      {isBookingEnabled && <SpacesCard spaces={spaces} onChanged={() => { loadSpaces(); fetchProducts(page); }} />}
 
       {/* Add / edit modal */}
       {open && (
@@ -524,6 +542,17 @@ export default function ProductosPage() {
                       <option value="BOTH">{t.productsAdmin.visitModesBoth}</option>
                     </select>
                     <p className="text-xs text-gray-500 mt-1">{visitModeHint}</p>
+                  </div>
+                )}
+
+                {selectedItemType !== "PHYSICAL" && isBookingEnabled && spaces.length > 0 && (
+                  <div>
+                    <label htmlFor="spaceId" className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1.5">{t.productsAdmin.spaceField}</label>
+                    <select id="spaceId" {...register("spaceId", { setValueAs: (v) => (v ? String(v) : null) })} className="input bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800">
+                      <option value="">{t.productsAdmin.spaceNone}</option>
+                      {spaces.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.places})</option>)}
+                    </select>
+                    <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.spaceHint}</p>
                   </div>
                 )}
 

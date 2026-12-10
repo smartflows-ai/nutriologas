@@ -50,6 +50,8 @@ export const productBaseSchema = z.object({
   durationMinutes: z.number().int().positive("durationPositive").max(MAX_DURATION_MINUTES, "durationTooLong").optional().nullable(),
   requiresBooking: z.boolean().default(false),
   capacity: z.number().int().positive().optional().nullable(),
+  // The shared space the service uses (see src/lib/spaces.ts). Not a product column: the route links it.
+  spaceId: z.string().min(1).max(64).optional().nullable(),
   serviceConfig: z.record(z.any()).optional().nullable(),
   visitModes: z.enum(["IN_PERSON", "ONLINE", "BOTH"]).optional().nullable(),
   // Who handles it with the customer (src/lib/item-handoff.ts).

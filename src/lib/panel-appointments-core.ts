@@ -14,12 +14,14 @@ import {
   type CalendarFields,
 } from "@/lib/appointment-admin-rules";
 import { buildCalendarText } from "@/lib/appointment-calendar-text";
+import type { SlotConflict } from "@/lib/slot-capacity";
 import { calendarStateOf, isImported, type CalendarState } from "@/lib/calendar-import-rule";
 import { isBookableByTeam } from "@/lib/bookable";
 import { parseBusinessHours, slotWithinHours, type BusinessHours } from "@/lib/business-hours";
 import { clinicDateKeyOf, clinicTimeOf, DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/clinic-time";
 import { effectiveModes, isSyntheticEmail, referralOf, resolveModality, type Modality } from "@/lib/patient-intake";
 import { omitClinicalNotes } from "@/lib/permissions";
+import { patientKeyOf } from "@/lib/patient-key";
 import { cleanPetName } from "@/lib/pets";
 import { omitReminderError } from "@/lib/reminder-state";
 import { getVerticalProfile } from "@/lib/vertical-profile";
@@ -75,6 +77,7 @@ export interface VisitRow {
   readonly appointmentDate: Date;
   readonly durationMinutes: number;
   readonly productId: string;
+  readonly patientKey?: string | null;
   readonly customerName: string | null;
   readonly customerPhone: string | null;
   readonly customerEmail: string | null;
@@ -145,7 +148,7 @@ export interface EventDetails {
   readonly location: string | null;
 }
 
-type Write = { ok: true; appointment: VisitRow } | { ok: false; reason: "slot_unavailable" | "not_found" };
+type Write = { ok: true; appointment: VisitRow } | { ok: false; reason: "slot_unavailable" | "not_found"; conflict?: SlotConflict };
 
 export interface PanelDeps {
   /** A product of this business, not deleted; `activeOnly` also requires it to be visible (the panel never asks for it). */
@@ -153,7 +156,7 @@ export interface PanelDeps {
   /** The guest account of a phone (created once). A panel visit never links to an account by email (2026-11-14). */
   guestUserId(tenantId: string, phone: string, name: string): Promise<string>;
   knownPatientName(tenantId: string, phone: string): Promise<string | null>;
-  createVisit(input: CreateVisitInput): Promise<{ ok: true; appointment: VisitRow } | { ok: false }>;
+  createVisit(input: CreateVisitInput): Promise<{ ok: true; appointment: VisitRow } | { ok: false; conflict?: SlotConflict }>;
   updateVisit(tenantId: string, visit: VisitRow, changes: VisitChanges, checkConflicts: boolean): Promise<Write>;
   reopenVisit(tenantId: string, visit: VisitRow, toStatus: AppointmentStatus, now: Date): Promise<Write>;
   hasCalendar(tenantId: string): Promise<boolean>;
@@ -167,6 +170,8 @@ export interface PanelDeps {
     zone: string;
     hours: BusinessHours;
     durationMinutes: number;
+    productId?: string;
+    patientKey?: string | null;
     target: Date;
     now: Date;
     exclude?: { appointmentId: string; externalEventId: string | null };
@@ -215,10 +220,20 @@ async function slotRefused(
   deps: PanelDeps,
   code: "slot_unavailable" | "outside_business_hours",
   status: number,
-  ctx: Parameters<PanelDeps["freeSlots"]>[0]
+  ctx: Parameters<PanelDeps["freeSlots"]>[0],
+  conflict?: SlotConflict
 ): Promise<PanelResult> {
-  return fail(status, code, { alternatives: await deps.freeSlots(ctx) });
+  const reason = conflict ? CONFLICT_CODE[conflict] : code;
+  return fail(status, reason, { alternatives: await deps.freeSlots(ctx) });
 }
+
+/** Each reason a time can be taken has its own message (es and en, apiErrors). */
+const CONFLICT_CODE: Record<SlotConflict, "slot_unavailable" | "slot_calendar_busy" | "slot_same_patient" | "slot_space_full"> = {
+  exclusive_busy: "slot_unavailable",
+  calendar_event: "slot_calendar_busy",
+  same_patient: "slot_same_patient",
+  space_full: "slot_space_full",
+};
 
 /** A connected calendar that holds no event for an active visit means the calendar step failed. */
 async function calendarSyncedFor(deps: PanelDeps, tenantId: string, visit: VisitRow): Promise<boolean> {
@@ -265,7 +280,7 @@ export async function createCore(
   const hours = parseBusinessHours(tenant.businessHours);
   const checks = scheduleChecksFor(role, d.override);
   const zone = usableTimeZone(tenant.timeZone);
-  const slot = { tenantId: tenant.id, zone, hours, durationMinutes: duration, target: d.appointmentDate, now };
+  const slot = { tenantId: tenant.id, zone, hours, durationMinutes: duration, productId: product.id, patientKey: patientKeyOf(d.clientPhone), target: d.appointmentDate, now };
   if (checks.hours && !withinHours(hours, d.appointmentDate, duration, zone)) return slotRefused(deps, "outside_business_hours", 400, slot);
 
   // Minors policy (#177): the panel warns and never blocks a minor; the companion is kept only when the policy needs
@@ -314,7 +329,7 @@ export async function createCore(
     whatsappConsentSource: d.whatsappConsent ? "PANEL_STAFF" : null,
     calendar: { ...text, attendeeEmail: attendeeOf(d.clientEmail), location: tenant.hasPhysicalLocation ? tenant.address : null },
   });
-  if (!result.ok) return slotRefused(deps, "slot_unavailable", 409, slot);
+  if (!result.ok) return slotRefused(deps, "slot_unavailable", 409, slot, result.conflict);
 
   const synced = await calendarSyncedFor(deps, tenant.id, result.appointment);
   return { status: 201, body: { ...visitBody(role, result.appointment, synced), minorsNotice: panelMinorsNotice(minors) } };
@@ -459,6 +474,8 @@ export async function editCore(
     zone,
     hours,
     durationMinutes: duration,
+    productId: changes.productId ?? appointment.productId,
+    patientKey: appointment.patientKey,
     target: start,
     now,
     exclude: { appointmentId: appointment.id, externalEventId: appointment.externalEventId },
@@ -467,7 +484,7 @@ export async function editCore(
 
   const result = await deps.updateVisit(tenantId, appointment, changes, checks.conflicts);
   if (!result.ok) {
-    return result.reason === "not_found" ? fail(404, "appointment_not_found") : slotRefused(deps, "slot_unavailable", 409, slot);
+    return result.reason === "not_found" ? fail(404, "appointment_not_found") : slotRefused(deps, "slot_unavailable", 409, slot, result.conflict);
   }
 
   const { visit, synced } = await syncEditedEvent(deps, tenant, appointment, result.appointment, { productName: product.name, petName });
@@ -509,10 +526,12 @@ export async function reopenCore(
       zone: usableTimeZone(tenant.timeZone),
       hours: parseBusinessHours(tenant.businessHours),
       durationMinutes: appointment.durationMinutes,
+      productId: appointment.productId,
+      patientKey: appointment.patientKey,
       target: appointment.appointmentDate,
       now,
       exclude: { appointmentId: appointment.id, externalEventId: appointment.externalEventId },
-    });
+    }, reopened.conflict);
     return { ok: false, result };
   }
 

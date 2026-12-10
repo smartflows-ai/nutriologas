@@ -7,7 +7,8 @@ import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { addClinicDays, clinicDateKeyOf, clinicDateTime, clinicTimeOf, isRealClinicTime } from "@/lib/clinic-time";
 import { getTenantTimeZone, usableTimeZone } from "@/lib/tenant-time-zone";
 import { daySlots, formatBusinessHours, parseBusinessHours } from "@/lib/business-hours";
-import { getBusyPeriods, isSlotFree } from "@/lib/calendar-sync";
+import { getBusyPeriods } from "@/lib/calendar-sync";
+import { slotChecker } from "@/lib/slot-check";
 import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 type Period = "day" | "week" | "month" | "year" | "all";
@@ -396,11 +397,13 @@ export async function executeTool(
         const dateKey = input.date && DATE_KEY.test(input.date) ? input.date : clinicDateKeyOf(new Date(), zone);
 
         let duration = 30;
+        let serviceId: string | null = null;
         if (input.productName) {
           const service = await prisma.product.findFirst({
             where: { tenantId, isActive: true, deletedAt: null, name: { contains: String(input.productName).slice(0, 80), mode: "insensitive" } },
-            select: { durationMinutes: true },
+            select: { id: true, durationMinutes: true },
           });
+          serviceId = service?.id ?? null;
           if (service?.durationMinutes) duration = service.durationMinutes;
         }
 
@@ -409,11 +412,12 @@ export async function executeTool(
           isRealClinicTime(dateKey, time, zone),
         );
         const busy = await getBusyPeriods(tenantId, dateKey, zone);
+        const isFree = await slotChecker(prisma, tenantId, serviceId);
         const now = Date.now();
         const availableTimes = candidates.filter((time) => {
           const start = new Date(clinicDateTime(dateKey, time, zone));
           if (start.getTime() <= now) return false;
-          return isSlotFree(busy, start, new Date(start.getTime() + duration * 60000));
+          return isFree(busy, start, new Date(start.getTime() + duration * 60000));
         });
         return JSON.stringify({ date: dateKey, durationMinutes: duration, availableTimes });
       }

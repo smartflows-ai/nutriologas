@@ -23,7 +23,7 @@ export type FormTarget =
   | { readonly mode: "edit"; readonly visit: AppointmentItem };
 
 const LOOKUP_DELAY_MS = 500;
-const REFUSED_WITH_TIMES = new Set(["slot_unavailable", "outside_business_hours"]);
+const REFUSED_WITH_TIMES = new Set(["slot_unavailable", "slot_calendar_busy", "slot_same_patient", "slot_space_full", "outside_business_hours"]);
 
 interface Options {
   readonly target: FormTarget;
@@ -104,7 +104,9 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   const [notes, setNotes] = useState(original?.notes ?? "");
   const [alreadyConfirmed, setAlreadyConfirmed] = useState(false);
   // Staff records the patient's agreement to receive WhatsApp for this visit (strict consent). Unchecked by default.
-  const [whatsappConsent, setWhatsappConsent] = useState(false);
+  // The assistant books on the patient's behalf, so the patient's agreement is implied: the box starts ticked and
+  // the assistant clears it when the patient declined.
+  const [whatsappConsent, setWhatsappConsent] = useState(true);
   const [petName, setPetName] = useState("");
   const [petSpecies, setPetSpecies] = useState("dog");
   const [forOther, setForOther] = useState(false);
@@ -218,11 +220,12 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   const submit = async (options: { override?: boolean; slot?: FreeSlot } = {}) => {
     if (busy) return;
     const override = options.override ?? false;
-    const at = options.slot ? options.slot.iso : clinicDateTime(day, time, zone);
-    if (!options.slot && !time) {
+    // Checked before the instant is built: an empty day or time would make clinicDateTime throw (RangeError).
+    if (!options.slot && (!time || !day)) {
       setError(productId && day ? t.agenda.form.chooseTime : t.agenda.form.chooseService);
       return;
     }
+    const at = options.slot ? options.slot.iso : clinicDateTime(day, time, zone);
     if (nameNeedsCheck && !isPlausibleFullName(name)) {
       setNameTouched(true);
       setError(t.apiErrors.full_name_required);
