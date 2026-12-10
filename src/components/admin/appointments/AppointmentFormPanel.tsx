@@ -131,7 +131,7 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
                   set.manualTime(!v.manualTime);
                   set.time("");
                 }}
-                className="text-xs font-semibold text-primary hover:underline"
+                className="text-xs font-semibold text-gray-900 dark:text-white underline underline-offset-2 hover:opacity-70"
               >
                 {v.manualTime ? t.agenda.form.slotsTime : t.agenda.form.otherTime}
               </button>
@@ -163,7 +163,7 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
               {!isEdit && (
                 <div>
                   <label className="flex items-start gap-3 text-sm text-gray-800 dark:text-gray-100 cursor-pointer min-h-11 sm:min-h-0">
-                    <input type="checkbox" checked={v.forOther} onChange={(e) => set.forOther(e.target.checked)} className="mt-0.5 w-4 h-4 accent-primary shrink-0" />
+                    <input type="checkbox" checked={v.forOther} onChange={(e) => set.forOther(e.target.checked)} className="check-themed" />
                     <span>{t.agenda.form.forOther}</span>
                   </label>
                   {v.forOther && (
@@ -290,7 +290,7 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
                   type="checkbox"
                   checked={v.alreadyConfirmed}
                   onChange={(e) => set.alreadyConfirmed(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-primary shrink-0"
+                  className="check-themed"
                 />
                 <span>{t.agenda.form.alreadyConfirmed}</span>
               </label>
@@ -301,7 +301,7 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
                   type="checkbox"
                   checked={v.whatsappConsent}
                   onChange={(e) => set.whatsappConsent(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-primary shrink-0"
+                  className="check-themed"
                 />
                 <span>{t.agenda.form.whatsappConsent}</span>
               </label>

@@ -8,7 +8,8 @@ import { patientKeyOf } from "@/lib/patient-key";
 import type { Modality } from "@/lib/patient-intake";
 import type { ConsentSource } from "@/lib/wa-consent";
 import { findOrCreatePet } from "@/lib/pets";
-import { slotChecker } from "@/lib/slot-check";
+import { slotChecker, slotConflictChecker } from "@/lib/slot-check";
+import type { SlotConflict } from "@/lib/slot-capacity";
 import { rescheduleResetState } from "@/lib/reminder-state";
 import { isImported, linkClearOnDelete } from "@/lib/calendar-import-rule";
 import {
@@ -79,7 +80,7 @@ export interface CreateAppointmentInput {
 
 export type CreateAppointmentResult =
   | { ok: true; appointment: Awaited<ReturnType<typeof linkCreated>>; meetLink: string | null }
-  | { ok: false; reason: "slot_unavailable" | "already_imported" };
+  | { ok: false; reason: "slot_unavailable" | "already_imported"; conflict?: SlotConflict };
 
 // Shared with appointments-panel-service.ts (ticket #103).
 export function endOf(start: Date, durationMinutes: number): Date {
@@ -133,6 +134,8 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
   // Calendar lookup is a network call, so it runs before the lock is taken.
   const external = checkConflicts ? await getExternalBusyPeriods(input.tenantId, date, zone) : [];
 
+  // Why the time was refused, when it was (the panel tells the assistant which rule applies).
+  let refusedBy: SlotConflict | undefined;
   const created = await lockDay(input.tenantId, date, async (tx) => {
     // Two imports of one event fall on the same day and queue on this lock: the second finds the first (#201).
     if (link?.externalProvider && link.externalEventId) {
@@ -145,13 +148,16 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
     }
     if (checkConflicts) {
       const native = await getNativeBusyPeriods(tx, input.tenantId, date, zone);
-      const isFree = await slotChecker(tx, input.tenantId, input.productId);
+      const conflictOf = await slotConflictChecker(tx, input.tenantId, input.productId);
       // The event an imported visit copies is the same visit, never a clash with itself.
-      const clear = isFree([...native, ...external], input.appointmentDate, end, {
+      const conflict = conflictOf([...native, ...external], input.appointmentDate, end, {
         self: { externalEventId: link?.externalEventId },
         patientKey: patientKeyOf(input.customerPhone),
       });
-      if (!clear) return null;
+      if (conflict) {
+        refusedBy = conflict;
+        return null;
+      }
     }
 
     const patientKey = patientKeyOf(input.customerPhone);
@@ -193,7 +199,7 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
     });
   });
   if (created === "already_imported") return { ok: false, reason: "already_imported" };
-  if (!created) return { ok: false, reason: "slot_unavailable" };
+  if (!created) return { ok: false, reason: "slot_unavailable", conflict: refusedBy };
   // The business's event is never created, moved or rewritten for an imported visit (#189).
   if (imported) return { ok: true, appointment: created, meetLink: null };
 

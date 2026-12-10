@@ -52,7 +52,7 @@ export const realPanelDeps: PanelDeps = {
   knownPatientName: async (tenantId, phone) => (await getKnownPatient(tenantId, patientKeyOf(phone)))?.name ?? null,
   createVisit: async (input) => {
     const result = await createAppointment({ ...input, calendar: { ...input.calendar } });
-    return result.ok ? { ok: true, appointment: result.appointment } : { ok: false };
+    return result.ok ? { ok: true, appointment: result.appointment } : { ok: false, conflict: result.conflict };
   },
   updateVisit: (tenantId, visit, changes, checkConflicts) => updateVisit(tenantId, visit, changes, checkConflicts),
   reopenVisit: (tenantId, visit, toStatus, now) => reopenVisit(tenantId, visit, toStatus, now),

@@ -2141,6 +2141,10 @@ export interface Translations {
     status_invalid: string;
     visit_limit_reached: string;
     slot_unavailable: string;
+    slot_calendar_busy: string;
+    slot_same_patient: string;
+    slot_space_full: string;
+    space_not_found: string;
     calendar_sync_failed: string;
     import_unavailable: string;
     calendar_read_failed: string;

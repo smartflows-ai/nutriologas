@@ -87,6 +87,38 @@ function peakUnits(spans: readonly BusySpan[], resourceId: string, start: number
   return peak;
 }
 
+/** Why a visit does not fit, in the order the screen explains it. */
+export type SlotConflict = "calendar_event" | "same_patient" | "exclusive_busy" | "space_full";
+
+/**
+ * The reason a visit of `service` cannot take [start, end), or null when it fits. Given the busy stretches of the day
+ * and the spaces' places.
+ */
+export function slotConflictOf(
+  spans: readonly BusySpan[],
+  start: Date,
+  end: Date,
+  service: SlotService,
+  capacity: PoolCapacity,
+  options: SlotOptions = {}
+): SlotConflict | null {
+  const from = start.getTime();
+  const to = end.getTime();
+  const overlapping = spans.filter((span) => !isSelf(span, options.self) && from < span.end && to > span.start);
+
+  // An event the owner wrote by hand blocks both lanes.
+  if (overlapping.some((span) => !isVisit(span))) return "calendar_event";
+  if (options.patientKey && overlapping.some((span) => span.patientKey === options.patientKey)) return "same_patient";
+
+  if (service.pools.length === 0) return overlapping.some((span) => poolsOf(span).length === 0) ? "exclusive_busy" : null;
+
+  const full = service.pools.some((use) => {
+    const places = capacity.get(use.resourceId) ?? UNKNOWN_SPACE_PLACES;
+    return peakUnits(overlapping, use.resourceId, from, to) + use.units > places;
+  });
+  return full ? "space_full" : null;
+}
+
 /** Whether a visit of `service` fits in [start, end) given the busy stretches of the day and the spaces' places. */
 export function slotIsFree(
   spans: readonly BusySpan[],
@@ -96,18 +128,5 @@ export function slotIsFree(
   capacity: PoolCapacity,
   options: SlotOptions = {}
 ): boolean {
-  const from = start.getTime();
-  const to = end.getTime();
-  const overlapping = spans.filter((span) => !isSelf(span, options.self) && from < span.end && to > span.start);
-
-  // An event the owner wrote by hand blocks both lanes.
-  if (overlapping.some((span) => !isVisit(span))) return false;
-  if (options.patientKey && overlapping.some((span) => span.patientKey === options.patientKey)) return false;
-
-  if (service.pools.length === 0) return !overlapping.some((span) => poolsOf(span).length === 0);
-
-  return service.pools.every((use) => {
-    const places = capacity.get(use.resourceId) ?? UNKNOWN_SPACE_PLACES;
-    return peakUnits(overlapping, use.resourceId, from, to) + use.units <= places;
-  });
+  return slotConflictOf(spans, start, end, service, capacity, options) === null;
 }

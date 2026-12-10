@@ -36,6 +36,8 @@ export interface AppointmentItem {
     priceMode?: PriceMode | null;
     durationMinutes: number | null;
     category: string | null;
+    /** Shared space the service is served in, if any (shared spaces, phase 1). */
+    resources?: { resource: { name: string } }[];
   };
   customerEmail?: string | null;
   customerAge?: number | null;

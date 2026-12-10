@@ -71,7 +71,11 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
 
   const include = {
     product: {
-      select: { id: true, name: true, price: true, priceMode: true, durationMinutes: true, images: true, category: true },
+      select: {
+        id: true, name: true, price: true, priceMode: true, durationMinutes: true, images: true, category: true,
+        // The shared space the service is served in (chairs, a room, a nursing area), shown as a label on the card.
+        resources: { select: { resource: { select: { name: true } } } },
+      },
     },
     user: { select: { id: true, name: true, email: true, image: true } },
     pet: { select: { name: true } },

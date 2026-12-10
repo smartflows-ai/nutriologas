@@ -92,10 +92,10 @@ const DOORS = [
   "src/lib/appointments-panel-service.ts",
 ];
 
-test("every door that decides a free time asks slotChecker, and the old rule is gone", () => {
+test("every door that decides a free time asks the shared checker, and the old rule is gone", () => {
   for (const file of DOORS) {
     const text = read(file);
-    assert.match(text, /slotChecker/, `${file} must ask the shared rule`);
+    assert.match(text, /slotChecker|slotConflictChecker/, `${file} must ask the shared rule`);
     assert.doesNotMatch(text, /isSlotFree/, `${file} must not use the old rule`);
   }
   assert.doesNotMatch(read("src/lib/calendar-sync.ts"), /export function isSlotFree/);
