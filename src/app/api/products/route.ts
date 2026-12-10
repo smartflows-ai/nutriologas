@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { productSchema } from "@/lib/validations";
 import { slugify } from "@/lib/utils";
 import { normalizePriceInput } from "@/lib/price-display";
+import { durationErrorOnSave } from "@/lib/duration-units";
 import { isValidAssessmentTarget } from "@/lib/assessment-target";
 import { NextRequest } from "next/server";
 import { resolveTenantSlug } from "@/lib/tenant";
@@ -68,6 +69,10 @@ export async function POST(req: Request) {
   const data = parsed.data;
   const priceRule = normalizePriceInput(data, { partial: false });
   if (!priceRule.ok) return Response.json({ error: "validation_failed" }, { status: 400 });
+  // A service people can book needs a duration (the agenda blocks that much time). Information-only items need none.
+  if (durationErrorOnSave({ existing: null, input: data, forcedRequiresBooking: priceRule.value.requiresBooking })) {
+    return Response.json({ error: "durationRequired" }, { status: 400 });
+  }
   const targetId = priceRule.value.assessmentProductId ?? null;
   if (targetId && !(await isValidAssessmentTarget(tenantId, null, targetId))) {
     return Response.json({ error: "assessment_target_invalid" }, { status: 400 });

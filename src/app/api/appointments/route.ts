@@ -28,6 +28,7 @@ import { guestEmailFor, parseAge, resolveModality } from "@/lib/patient-intake";
 import { isPlausibleFullName } from "@/lib/full-name";
 import { decideMinors, minorsPolicyOf, minorsWebError, omitCompanion, showsAgeUnknown } from "@/lib/minors-policy";
 import { getTenantTimeZone, usableTimeZone } from "@/lib/tenant-time-zone";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 // Panel bookings per user per minute (security review S5): plenty for a front desk, a stop for a runaway loop.
@@ -415,7 +416,7 @@ export async function POST(req: NextRequest) {
       return apiError("date_in_past", 400);
     }
 
-    const duration = product.durationMinutes || 30;
+    const duration = product.durationMinutes || DEFAULT_SERVICE_DURATION;
 
     const hours = parseBusinessHours(tenant.businessHours);
     const zone = usableTimeZone(tenant.timeZone);

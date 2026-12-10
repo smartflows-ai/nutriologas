@@ -8,6 +8,7 @@ import { addClinicDays, clinicDateKeyOf, clinicDateTime, clinicTimeOf, isRealCli
 import { getTenantTimeZone, usableTimeZone } from "@/lib/tenant-time-zone";
 import { daySlots, formatBusinessHours, parseBusinessHours } from "@/lib/business-hours";
 import { getBusyPeriods, isSlotFree } from "@/lib/calendar-sync";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 type Period = "day" | "week" | "month" | "year" | "all";
 
@@ -239,7 +240,7 @@ export async function executeTool(
             id: a.id.slice(0, 8),
             patientName: a.customerName || a.user?.name || "Sin nombre",
             service: a.product?.name ?? "Consulta General",
-            durationMinutes: a.durationMinutes ?? a.product?.durationMinutes ?? 30,
+            durationMinutes: a.durationMinutes ?? a.product?.durationMinutes ?? DEFAULT_SERVICE_DURATION,
             ...(a.product ? priceFieldsFor(a.product, "es") : { price: null }),
             date: clinicDateKeyOf(a.appointmentDate, zone),
             time: clinicTimeOf(a.appointmentDate, zone),

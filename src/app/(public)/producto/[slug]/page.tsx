@@ -14,6 +14,7 @@ import { getTenantSlug } from "@/lib/tenant";
 import { isBookable } from "@/lib/bookable";
 import { needsStaff } from "@/lib/item-handoff";
 import { modalityModeFor } from "@/lib/patient-intake";
+import { formatDuration } from "@/lib/duration-units";
 
 async function getProduct(slug: string) {
   const tenantSlug = getTenantSlug();
@@ -116,11 +117,11 @@ export default async function ProductoPage({
           </p>
 
           <div className="mt-auto">
-            {isService && (
+            {isService && Boolean(product.durationMinutes) && (
               <div className="flex items-center gap-3 mb-4 p-3.5 rounded-xl bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 text-[var(--color-primary)]">
                 <Clock size={18} />
                 <span className="text-sm font-semibold">
-                  Duración estimada: {product.durationMinutes ?? 30} minutos
+                  {fill(t.productUi.estimatedDuration, { duration: formatDuration(product.durationMinutes as number, t.productUi.durationUnits) })}
                 </span>
               </div>
             )}

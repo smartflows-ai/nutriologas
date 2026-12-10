@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { clinicDateTime, isRealClinicTime } from "@/lib/clinic-time";
 import { getBusyPeriods, isSlotFree } from "@/lib/calendar-sync";
 import { daySlots, parseBusinessHours } from "@/lib/business-hours";
-import { isBookable } from "@/lib/bookable";
+import { isBookable, isBookableByTeam } from "@/lib/bookable";
 import { needsStaff } from "@/lib/item-handoff";
 
 import { resolveTenantSlug } from "@/lib/tenant";
@@ -13,6 +13,7 @@ import { authOptions } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { apiError } from "@/lib/api-errors";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 export const dynamic = "force-dynamic";
 
@@ -69,13 +70,15 @@ export async function GET(req: NextRequest) {
       return apiError("product_not_found", 404);
     }
 
-    if (needsStaff(product) && !(await isTeamOf(tenant.id))) return apiError("needs_staff", 400);
+    const team = await isTeamOf(tenant.id);
+    if (needsStaff(product) && !team) return apiError("needs_staff", 400);
 
-    if (!isBookable(product, tenant)) {
+    // The panel books any service; customers keep the stricter rule.
+    if (!(team ? isBookableByTeam(product, tenant) : isBookable(product, tenant))) {
       return apiError("not_bookable", 400);
     }
 
-    const duration = product.durationMinutes || 30;
+    const duration = product.durationMinutes || DEFAULT_SERVICE_DURATION;
     const hours = parseBusinessHours(tenant.businessHours);
     const zone = usableTimeZone(tenant.timeZone);
     // A time the clock skips that day (daylight saving time starts) is never offered.

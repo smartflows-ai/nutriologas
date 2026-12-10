@@ -15,6 +15,7 @@ import { modalityModeFor } from "@/lib/patient-intake";
 import { getBusyPeriods, isSlotFree } from "@/lib/calendar-sync";
 import { clinicDateKeyOf, clinicDateTime, clinicOffsetOf, isRealClinicTime } from "@/lib/clinic-time";
 import { availabilityMessage } from "@/lib/availability-message";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 import {
   classifyRequestedTime,
   normalizeClock,
@@ -76,7 +77,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const duration = product.durationMinutes ?? 30;
+  const duration = product.durationMinutes ?? DEFAULT_SERVICE_DURATION;
   if (duration <= 0) return invalid("service_duration_invalid", "Este servicio no tiene una duración válida.");
 
   const zone = bot.timeZone;

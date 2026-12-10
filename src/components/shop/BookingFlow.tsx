@@ -29,6 +29,7 @@ import { BusinessHours, blocksForDate, markSlots } from "@/lib/business-hours";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import Link from "next/link";
+import { DEFAULT_SERVICE_DURATION, formatDuration } from "@/lib/duration-units";
 
 interface Props {
   product: {
@@ -287,7 +288,7 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
           <div className="flex justify-between items-center pb-3 border-b border-gray-100 dark:border-gray-800">
             <span className="text-xs text-gray-500 font-semibold">{t.booking.summaryDuration}</span>
             <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-              {fill(t.booking.durationValue, { minutes: product.durationMinutes || 30 })}
+              {fill(t.booking.durationValue, { duration: formatDuration(product.durationMinutes || DEFAULT_SERVICE_DURATION, t.productUi.durationUnits) })}
             </span>
           </div>
           {confirmedAppointment.modality && (
@@ -344,7 +345,7 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
         <div>
           <div className="flex items-center gap-2 mb-2">
             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 flex items-center gap-1.5">
-              <Clock size={13} /> {fill(t.booking.sessionDuration, { minutes: product.durationMinutes || 30 })}
+              <Clock size={13} /> {fill(t.booking.sessionDuration, { duration: formatDuration(product.durationMinutes || DEFAULT_SERVICE_DURATION, t.productUi.durationUnits) })}
             </span>
             {modalityMode !== "ASK" && (
               <span className="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 flex items-center gap-1.5">

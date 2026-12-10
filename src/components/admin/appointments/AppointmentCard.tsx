@@ -15,6 +15,7 @@ import { clinicDateKeyOf } from "@/lib/clinic-time";
 import { needsPermissionBadge } from "@/lib/whatsapp-permission";
 import { canOfferReopen, canOfferRestore } from "@/lib/appointment-admin-rules";
 import { CANCELLED_IN_CALENDAR, IN_CALENDAR } from "@/lib/agenda-calendar-rows";
+import { formatDuration } from "@/lib/duration-units";
 
 // Status colors are semantic (pending, confirmed, cancelled), so they stay fixed and do not follow the tenant theme.
 const STATUS_STYLE: Record<string, { bg: string; text: string; border: string; dot: string }> = {
@@ -103,7 +104,7 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
         </div>
         <div className="space-y-0.5">
           <p className="text-sm font-semibold text-gray-900 dark:text-white">{timeStr}</p>
-          <p className="text-xs text-gray-500 dark:text-gray-400">{fill(t.productUi.minutesShort, { minutes: appt.durationMinutes })}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{formatDuration(appt.durationMinutes, t.productUi.durationUnits)}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">{dateStr}</p>
         </div>
       </div>

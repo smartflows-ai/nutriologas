@@ -2,6 +2,7 @@
 // Ticket #201: the database and calendar side of "import from your calendar". Every query is limited by the
 // tenantId the route took from the session; the calendar is only ever read (GET), and only the main calendar.
 import { prisma } from "@/lib/db";
+import { TEAM_BOOKABLE_WHERE } from "@/lib/bookable";
 import { createAppointment } from "@/lib/appointments-service";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { addClinicDays, clinicDateKeyOf, clinicDateTime } from "@/lib/clinic-time";
@@ -57,10 +58,10 @@ export function importCalendarToken(tenantId: string): Promise<string | null> {
   return getAppToken(tenantId, "GOOGLE");
 }
 
-/** The business's bookable services, for the service column. */
+/** The services the team can book (visible or not), for the service column. */
 export function importServices(tenantId: string) {
   return prisma.product.findMany({
-    where: { tenantId, deletedAt: null, isActive: true, requiresBooking: true },
+    where: { tenantId, deletedAt: null, ...TEAM_BOOKABLE_WHERE },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });

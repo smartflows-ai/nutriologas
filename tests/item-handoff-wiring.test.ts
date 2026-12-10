@@ -12,7 +12,7 @@ test("the panel's service list offers every bookable service, also the ones a pe
 });
 
 test("free times are refused for a handled item only to someone outside the team", () => {
-  assert.ok(read("src/app/api/appointments/availability/route.ts").includes("needsStaff(product) && !(await isTeamOf(tenant.id))"));
+  assert.ok(read("src/app/api/appointments/availability/route.ts").includes("needsStaff(product) && !team"));
 });
 
 test("the panel books before the public rule is reached", () => {
