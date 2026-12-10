@@ -1,16 +1,16 @@
 // src/app/api/appointments/services/route.ts
-// Services the "Nueva cita" form of /admin/citas can book (ticket #103): only bookable, visible, not deleted.
+// Services the "Nueva cita" form of /admin/citas can book (ticket #103): the team books any service of a business with
+// booking on, not deleted. Neither "visible" nor "customers can book" closes the panel (isBookableByTeam).
 // No price: staff does not need it to book, and the form never shows it. Permission "appointments.book".
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { apiError } from "@/lib/api-errors";
 import { requirePermission } from "@/lib/permission-guard";
-import { isBookable } from "@/lib/bookable";
+import { isBookableByTeam, TEAM_BOOKABLE_WHERE } from "@/lib/bookable";
 import { effectiveModes, modalityModeFor } from "@/lib/patient-intake";
 import { getVerticalProfile } from "@/lib/vertical-profile";
 import { minorsPolicyOf } from "@/lib/minors-policy";
-
-const DEFAULT_DURATION = 30;
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 // Session-dependent: never pre-rendered at build time.
 export const dynamic = "force-dynamic";
@@ -28,17 +28,17 @@ export async function GET() {
     if (!tenant) return apiError("tenant_not_found", 404);
 
     const products = await prisma.product.findMany({
-      where: { tenantId, deletedAt: null, isActive: true, requiresBooking: true },
+      where: { tenantId, deletedAt: null, ...TEAM_BOOKABLE_WHERE },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, durationMinutes: true, requiresBooking: true, visitModes: true },
+      select: { id: true, name: true, durationMinutes: true, itemType: true, requiresBooking: true, visitModes: true },
     });
 
     const services = products
-      .filter((p) => isBookable(p, tenant))
+      .filter((p) => isBookableByTeam(p, tenant))
       .map((p) => ({
         id: p.id,
         name: p.name,
-        durationMinutes: p.durationMinutes || DEFAULT_DURATION,
+        durationMinutes: p.durationMinutes || DEFAULT_SERVICE_DURATION,
         // IN_PERSON or ONLINE: the form shows it as a fact; ASK: the form asks.
         modalityMode: modalityModeFor(tenant.serviceModes, p.visitModes),
         modalities: effectiveModes(tenant.serviceModes, p.visitModes),

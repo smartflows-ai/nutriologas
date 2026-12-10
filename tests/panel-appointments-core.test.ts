@@ -31,7 +31,7 @@ const TENANT: PanelTenant = {
   address: "Calle 1",
 };
 
-const PRODUCT: PanelProduct = { id: "p1", name: "Consulta", durationMinutes: 30, requiresBooking: true, visitModes: null };
+const PRODUCT: PanelProduct = { id: "p1", name: "Consulta", durationMinutes: 30, itemType: "SERVICE", requiresBooking: true, visitModes: null };
 
 function visit(overrides: Partial<VisitRow> = {}): VisitRow {
   return {
@@ -118,6 +118,22 @@ const createBody = (overrides: Record<string, unknown> = {}) => ({
 
 // ── Create ───────────────────────────────────────────────────────────────────
 
+// Defect: "visible" and "customers can book" used to close the panel. The team books any service.
+test("the team books a service that customers cannot book on their own", async () => {
+  const { deps, calls } = fakeDeps({ findProduct: async () => ({ ...PRODUCT, requiresBooking: false }) });
+  const res = await createCore({ role: "STAFF", tenant: TENANT, body: createBody(), now: NOW }, deps);
+  assert.equal(res.status, 201);
+  assert.equal(calls.created.length, 1);
+});
+
+test("the panel looks a service up without requiring it to be visible in the store", async () => {
+  const asked: boolean[] = [];
+  const { deps } = fakeDeps({ findProduct: async (_t, _id, options) => { asked.push(options.activeOnly); return PRODUCT; } });
+  await createCore({ role: "STAFF", tenant: TENANT, body: createBody(), now: NOW }, deps);
+  assert.deepEqual(asked, [false]);
+});
+
+
 test("staff books a free time: checked, pending, owned by the phone's guest account", async () => {
   const { deps, calls } = fakeDeps();
   const res = await createCore({ role: "STAFF", tenant: TENANT, body: createBody({ clientEmail: "luis@mail.com" }), now: NOW }, deps);
@@ -163,7 +179,7 @@ test("a taken time answers 409 with the nearest free times", async () => {
 test("an unknown or not bookable service is refused", async () => {
   const missing = await createCore({ role: "ADMIN", tenant: TENANT, body: createBody({ productId: "nope" }), now: NOW }, fakeDeps().deps);
   assert.equal(missing.status, 404);
-  const { deps } = fakeDeps({ findProduct: async () => ({ ...PRODUCT, requiresBooking: false }) });
+  const { deps } = fakeDeps({ findProduct: async () => ({ ...PRODUCT, itemType: "PHYSICAL", requiresBooking: false }) });
   const physical = await createCore({ role: "ADMIN", tenant: TENANT, body: createBody(), now: NOW }, deps);
   assert.deepEqual([physical.status, physical.body.error], [400, "not_bookable"]);
 });
@@ -370,4 +386,40 @@ test("a visit of any other channel still updates its event (unchanged behavior)"
   );
   assert.equal(calls.eventsUpdated.length, 1);
   assert.equal(res.body.calendarState, "synced");
+});
+
+// ── Real catalog cases by vertical, through the real create path (assistant role, business hours, pets) ──────────
+
+import { SCENARIOS } from "./helpers/booking-scenarios";
+
+const AT_9 = "2026-11-16T09:00:00-06:00"; // Monday, the first time of the default hours
+
+for (const scenario of SCENARIOS) {
+  test(`[${scenario.vertical}] ${scenario.name}: the assistant ${scenario.expect.team ? "books it" : "does not get it"}`, async () => {
+    const { item } = scenario;
+    const product: PanelProduct = { id: "p1", name: scenario.name, durationMinutes: item.durationMinutes, itemType: item.itemType, requiresBooking: item.requiresBooking, visitModes: null };
+    const tenant: PanelTenant = { ...TENANT, vertical: scenario.vertical as PanelTenant["vertical"], isBookingEnabled: scenario.tenantBooking };
+    const { deps, calls } = fakeDeps({ findProduct: async () => product });
+    const body = createBody({ appointmentDate: AT_9, ...(scenario.vertical === "VETERINARY" || scenario.vertical === "PET_CARE" ? { petName: "Max" } : {}) });
+    const res = await createCore({ role: "STAFF", tenant, body, now: NOW }, deps);
+    if (scenario.expect.team) {
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      assert.equal(calls.created.length, 1);
+      assert.equal(calls.created[0].durationMinutes, item.durationMinutes || 30, "the visit blocks the service duration, or 30 for an old service with none");
+    } else {
+      assert.deepEqual([res.status, res.body.error], [400, "not_bookable"]);
+      assert.equal(calls.created.length, 0, "nothing is stored");
+    }
+  });
+}
+
+test("a service longer than the open hours is listed for the team but a session cannot fit: assistant refused, owner can override", async () => {
+  const product: PanelProduct = { id: "p1", name: "Long", durationMinutes: 4320, itemType: "SERVICE", requiresBooking: true, visitModes: null };
+  const staff = fakeDeps({ findProduct: async () => product });
+  const refused = await createCore({ role: "STAFF", tenant: TENANT, body: createBody({ appointmentDate: AT_9 }), now: NOW }, staff.deps);
+  assert.notEqual(refused.status, 201);
+  assert.equal(staff.calls.created.length, 0);
+  const owner = fakeDeps({ findProduct: async () => product });
+  const allowed = await createCore({ role: "ADMIN", tenant: TENANT, body: createBody({ appointmentDate: AT_9, override: true }), now: NOW }, owner.deps);
+  assert.equal(allowed.status, 201);
 });

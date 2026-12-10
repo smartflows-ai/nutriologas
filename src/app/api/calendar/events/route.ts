@@ -9,6 +9,7 @@ import { linkedEventKeys, linkKey } from "@/lib/calendar-sync";
 import { listGoogleCalendarEvents } from "@/lib/google-event-pages";
 import { hiddenImportEvents, linkedImportEvents } from "@/lib/calendar-import-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest) {
 
     nativeEvents = nativeAppts.map((a) => {
       const start = a.appointmentDate;
-      const end = new Date(start.getTime() + (a.durationMinutes || 30) * 60000);
+      const end = new Date(start.getTime() + (a.durationMinutes || DEFAULT_SERVICE_DURATION) * 60000);
       const patientName = a.customerName || a.user?.name || "Paciente";
       const serviceName = a.product?.name || "Consulta Médica";
 

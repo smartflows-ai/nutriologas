@@ -15,7 +15,7 @@ import {
 } from "@/lib/appointment-admin-rules";
 import { buildCalendarText } from "@/lib/appointment-calendar-text";
 import { calendarStateOf, isImported, type CalendarState } from "@/lib/calendar-import-rule";
-import { isBookable } from "@/lib/bookable";
+import { isBookableByTeam } from "@/lib/bookable";
 import { parseBusinessHours, slotWithinHours, type BusinessHours } from "@/lib/business-hours";
 import { clinicDateKeyOf, clinicTimeOf, DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/clinic-time";
 import { effectiveModes, isSyntheticEmail, referralOf, resolveModality, type Modality } from "@/lib/patient-intake";
@@ -23,6 +23,7 @@ import { omitClinicalNotes } from "@/lib/permissions";
 import { cleanPetName } from "@/lib/pets";
 import { omitReminderError } from "@/lib/reminder-state";
 import { getVerticalProfile } from "@/lib/vertical-profile";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 import {
   cleanCompanionName,
   isMinor,
@@ -35,7 +36,6 @@ import {
 } from "@/lib/minors-policy";
 
 const PANEL_FALLBACK_REASON = "Cita agendada desde el panel";
-const DEFAULT_DURATION = 30;
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
@@ -63,6 +63,7 @@ export interface PanelProduct {
   readonly id: string;
   readonly name: string;
   readonly durationMinutes: number | null;
+  readonly itemType: string;
   readonly requiresBooking: boolean;
   readonly visitModes: ServiceModes | null;
 }
@@ -147,7 +148,7 @@ export interface EventDetails {
 type Write = { ok: true; appointment: VisitRow } | { ok: false; reason: "slot_unavailable" | "not_found" };
 
 export interface PanelDeps {
-  /** A product of this business, not deleted; `activeOnly` also requires it to be visible. */
+  /** A product of this business, not deleted; `activeOnly` also requires it to be visible (the panel never asks for it). */
   findProduct(tenantId: string, productId: string, options: { activeOnly: boolean }): Promise<PanelProduct | null>;
   /** The guest account of a phone (created once). A panel visit never links to an account by email (2026-11-14). */
   guestUserId(tenantId: string, phone: string, name: string): Promise<string>;
@@ -249,9 +250,9 @@ export async function createCore(
   if (!parsed.ok) return fail(400, parsed.error);
   const d = parsed.data;
 
-  const product = await deps.findProduct(tenant.id, d.productId, { activeOnly: true });
+  const product = await deps.findProduct(tenant.id, d.productId, { activeOnly: false });
   if (!product) return fail(404, "product_not_found");
-  if (!isBookable(product, tenant)) return fail(400, "not_bookable");
+  if (!isBookableByTeam(product, tenant)) return fail(400, "not_bookable");
 
   const { usesPets } = getVerticalProfile(tenant.vertical, tenant.isBookingEnabled);
   const pet = usesPets ? cleanPetName(d.petName) : "";
@@ -260,7 +261,7 @@ export async function createCore(
   const modality = resolveModality(tenant.serviceModes, d.modality, product.visitModes);
   if (!modality.ok) return fail(400, modality.error);
 
-  const duration = product.durationMinutes || DEFAULT_DURATION;
+  const duration = product.durationMinutes || DEFAULT_SERVICE_DURATION;
   const hours = parseBusinessHours(tenant.businessHours);
   const checks = scheduleChecksFor(role, d.override);
   const zone = usableTimeZone(tenant.timeZone);
@@ -419,12 +420,12 @@ export async function editCore(
   const productChanged = d.productId !== undefined && d.productId !== appointment.productId;
   const [tenant, product, petName] = await Promise.all([
     deps.editTenant(tenantId),
-    deps.findProduct(tenantId, productChanged ? (d.productId as string) : appointment.productId, { activeOnly: productChanged }),
+    deps.findProduct(tenantId, productChanged ? (d.productId as string) : appointment.productId, { activeOnly: false }),
     appointment.petId ? deps.petName(appointment.petId) : Promise.resolve(null),
   ]);
   if (!tenant) return fail(404, "tenant_not_found");
   if (!product) return fail(404, "product_not_found");
-  if (productChanged && !isBookable(product, tenant)) return fail(400, "not_bookable");
+  if (productChanged && !isBookableByTeam(product, tenant)) return fail(400, "not_bookable");
 
   let modality = appointment.modality;
   if (productChanged || d.modality !== undefined) {
@@ -438,7 +439,7 @@ export async function editCore(
 
   const changes: VisitChanges = {
     ...(companion.changed ? { companionName: companion.next } : {}),
-    ...(productChanged ? { productId: product.id, durationMinutes: product.durationMinutes || DEFAULT_DURATION } : {}),
+    ...(productChanged ? { productId: product.id, durationMinutes: product.durationMinutes || DEFAULT_SERVICE_DURATION } : {}),
     ...(d.appointmentDate ? { appointmentDate: d.appointmentDate } : {}),
     ...(d.clientName !== undefined ? { customerName: d.clientName } : {}),
     ...(d.clientAge !== undefined ? { customerAge: d.clientAge } : {}),

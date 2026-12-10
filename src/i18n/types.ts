@@ -1434,6 +1434,8 @@ export interface Translations {
     noImage: string;
     service: string;
     minutesShort: string;
+    durationUnits: { minute: string; hour: string; day: string };
+    estimatedDuration: string;
     bookShort: string;
     bookAppointment: string;
     addToCart: string;
@@ -1841,6 +1843,12 @@ export interface Translations {
     visitModesOnline: string;
     visitModesBoth: string;
     durationTooLong: string;
+    durationUnitMinutes: string;
+    durationUnitHours: string;
+    durationUnitDays: string;
+    durationUnitAria: string;
+    durationInvalid: string;
+    durationOptionalHint: string;
     saveError: string;
     specialty: string;
     specialtyPlaceholder: string;
@@ -2143,6 +2151,7 @@ export interface Translations {
     needs_staff: string;
     price_not_fixed: string;
     assessment_target_invalid: string;
+    durationRequired: string;
     modality_not_available: string;
     patient_not_found: string;
     outside_business_hours: string;

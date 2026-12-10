@@ -14,6 +14,7 @@ import { MAX_COMPANION_NAME } from "@/lib/minors-policy";
 import { AlternativesPicker, SlotGrid } from "./SlotGrid";
 import { useAppointmentForm, type FormTarget } from "./useAppointmentForm";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
+import { formatDuration } from "@/lib/duration-units";
 
 const LABEL = "block text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1";
 const INPUT = "input bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-sm";
@@ -95,7 +96,7 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
                 <option value="" disabled>{t.agenda.form.servicePlaceholder}</option>
                 {(f.services ?? []).map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} · {fill(t.productUi.minutesShort, { minutes: s.durationMinutes })}
+                    {s.name} · {formatDuration(s.durationMinutes, t.productUi.durationUnits)}
                   </option>
                 ))}
               </select>

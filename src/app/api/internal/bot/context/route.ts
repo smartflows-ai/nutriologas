@@ -15,6 +15,7 @@ import { contextPatientView, effectiveModes, intakeNeeds, modalityModeFor, modal
 import { patientKeyOf } from "@/lib/patient-key";
 import { getKnownPatient } from "@/lib/patients";
 import { currencyForTimeZone } from "@/lib/currency";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 export async function POST(req: NextRequest) {
   if (!isInternalKeyValid(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
@@ -134,7 +135,7 @@ export async function POST(req: NextRequest) {
       currency,
       description: p.description,
       category: p.category,
-      durationMinutes: p.durationMinutes ?? 30,
+      durationMinutes: p.durationMinutes ?? DEFAULT_SERVICE_DURATION,
       bookable: isBookable(p, bot),
       // CITA: agendable. INFORMACION: described only. PRODUCTO: physical item, the team sells it through WhatsApp.
       kind: productKindOf({ itemType: p.itemType, bookable: isBookable(p, bot) }),

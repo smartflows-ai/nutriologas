@@ -10,6 +10,7 @@ import { timeZoneLabel } from "@/lib/time-zones";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import Link from "next/link";
 import ConfirmModal from "@/components/shared/ConfirmModal";
+import { formatDuration } from "@/lib/duration-units";
 
 interface AppointmentData {
   id: string;
@@ -139,7 +140,7 @@ export default function CustomerAppointmentsList({
                 </div>
 
                 <p className="text-xs font-semibold text-primary flex items-center gap-1.5">
-                  <Clock size={13} /> {fill(t.booking.dateTimeValue, { date: dateStr, time: timeStr })} ({fill(t.booking.durationValue, { minutes: item.durationMinutes })})
+                  <Clock size={13} /> {fill(t.booking.dateTimeValue, { date: dateStr, time: timeStr })} ({fill(t.booking.durationValue, { duration: formatDuration(item.durationMinutes, t.productUi.durationUnits) })})
                 </p>
 
                 <p className="text-xs text-gray-500">

@@ -2,6 +2,7 @@
 import { priceTextFor } from "@/lib/price-text";
 import { prisma } from "@/lib/db";
 import { getVerticalProfile } from "@/lib/vertical-profile";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 export async function buildSystemPrompt(tenantId: string): Promise<string> {
   const tenant = await prisma.tenant.findUnique({
@@ -17,7 +18,7 @@ export async function buildSystemPrompt(tenantId: string): Promise<string> {
   const today = new Date().toLocaleDateString("es-MX", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
   const productList = tenant?.products.map(p => {
     const isService = p.itemType === "SERVICE" || p.requiresBooking;
-    return `- ${p.name} (${priceTextFor(p, "es")}${p.priceMode === "FIXED" || !p.priceMode ? " MXN" : ""})${isService ? ` [Servicio/Cita - ${p.durationMinutes ?? 30} min]` : ""}`;
+    return `- ${p.name} (${priceTextFor(p, "es")}${p.priceMode === "FIXED" || !p.priceMode ? " MXN" : ""})${isService ? ` [Servicio/Cita - ${p.durationMinutes ?? DEFAULT_SERVICE_DURATION} min]` : ""}`;
   }).join("\n") ?? "Sin servicios o productos registrados";
 
   const businessContext = tenant?.businessInfo ? `Giro y descripción del negocio: "${tenant.businessInfo}".` : "";

@@ -33,6 +33,7 @@ import { visitLimitBody } from "@/lib/booking-limit";
 import { decideMinors } from "@/lib/minors-policy";
 import { minorsRefusalBody } from "@/lib/minors-booking";
 import { handOffMinorsNotServed } from "@/lib/minors-booking-data";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -197,7 +198,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const duration = product.durationMinutes ?? 30;
+  const duration = product.durationMinutes ?? DEFAULT_SERVICE_DURATION;
   const slot = buildSlot(date, time, duration, bot.businessHours, bot.timeZone);
   if (!slot) {
     return Response.json(
