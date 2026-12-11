@@ -92,7 +92,7 @@ check("arbitrary layers stay on the scale", /z-\[(?!(60|70)\])[^\]]+\]/, [], {
   "src/components/marketing/SignInModal.tsx": OUT_OF_SCOPE,
 });
 
-// The pieces themselves: theme tokens only, the base font on what they portal, and ConfirmModal is a thin wrapper.
+// The pieces themselves: theme tokens only and the base font on what they portal.
 test("the shared pieces use no fixed color and no emoji", () => {
   const pieces = FILES.filter(({ rel }) => rel.startsWith(PIECES));
   assert.ok(pieces.length >= 8, "the pieces exist");
@@ -112,12 +112,6 @@ test("Dialog and the toast portal into the page with the business font", () => {
   const dialog = FILES.find((f) => f.rel === `${PIECES}Dialog.tsx`)?.code ?? "";
   assert.match(dialog, /createPortal\(/);
   assert.match(dialog, /useId\(\)/);
-});
-
-test("ConfirmModal is a wrapper over ConfirmDialog with the same props", () => {
-  const code = FILES.find((f) => f.rel === "src/components/shared/ConfirmModal.tsx")?.code ?? "";
-  assert.match(code, /from "@\/components\/ui\/feedback\/ConfirmDialog"/);
-  assert.match(code, /title: string;[\s\S]*message: string;[\s\S]*confirmLabel: string;[\s\S]*onConfirm: \(\) => void;[\s\S]*onCancel: \(\) => void;[\s\S]*variant\?: "danger" \| "primary";[\s\S]*isBusy\?: boolean;/);
 });
 
 test("the root layout mounts the themed toaster, not the library's default one", () => {

@@ -506,7 +506,7 @@ export default function SocialCampaignPage() {
                     {c.isActive ? <Pause size={15} /> : <Play size={15} />}
                   </button>
                   <button onClick={() => void requestDeleteCampaign(c)} title={t.crm.social.delete} aria-label={t.confirmUi.deleteCampaignAction}
-                    className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-all">
+                    className="p-2 text-gray-400 hover:text-[color:var(--feedback-danger)] hover:bg-[color:var(--feedback-danger-soft)] rounded-lg transition-all">
                     <Trash2 size={15} />
                   </button>
                 </div>

@@ -118,7 +118,7 @@ export default function TeamManager() {
 
       {hasLoadError && (
         <div className="card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">{tx.loadError}</p>
+          <p role="alert" className="text-sm text-[color:var(--feedback-danger)]">{tx.loadError}</p>
           <button type="button" onClick={() => void load()} className="btn-secondary min-h-11 sm:min-h-0">{tx.retry}</button>
         </div>
       )}

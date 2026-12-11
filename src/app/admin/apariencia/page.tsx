@@ -115,7 +115,7 @@ export default function AparienciaPage() {
                   value={values[field.name] || ""}
                 />
               </div>
-              {errors[field.name] && <p className="text-red-500 text-xs mt-2 font-medium bg-red-50 dark:bg-red-900/10 px-2 py-1 rounded inline-block">{translateValidation(t, errors[field.name]?.message)}</p>}
+              {errors[field.name] && <p className="text-[color:var(--feedback-danger)] text-xs mt-2 font-medium bg-[color:var(--feedback-danger-soft)] px-2 py-1 rounded inline-block">{translateValidation(t, errors[field.name]?.message)}</p>}
             </div>
           ))}
 

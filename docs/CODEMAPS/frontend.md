@@ -29,8 +29,7 @@ auth/       ChangePasswordForm (used by cambiar-contrasena)
 crm/        SalesChart AppointmentsChart ProductsChart RatingsChart CampaignMetrics DashboardFilters
 chat/       ChatAssistant AssistantThinkingIndicator
 marketing/  landing sections + OnboardingModal (signup) SignInModal DemoModal
-shared/     ConfirmModal (wrapper over ui/feedback/ConfirmDialog until PR 8)
-            AddressSearch (Google Places via /api/places/*; `separatePoint` in Negocio keeps text and map point apart, #206)
+shared/     AddressSearch (Google Places via /api/places/*; `separatePoint` in Negocio keeps text and map point apart, #206)
             MapPointPicker (map with a pin; loads only with NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY)
 ui/         FilterChip (filter pill, text on primary via --on-primary)  RadioOption (flat radio row, 44px tap area on phones)
             feedback/  Dialog (the only overlay) ConfirmDialog useConfirm notify FeedbackToaster FeedbackToast InlineStatus useAction
@@ -41,12 +40,12 @@ legal/      LegalPageLayout  order/ DownloadTicketButton PrintButton
 ## State and data
 - /admin/citas opens on today (clinic date, `clinicDateKeyOf`); rows Fecha (date chips) and Estado (status chips) + search; KPI cards and status counts follow the chosen day (API `counts`); modality badge, age and Meet link per visit. `scrollbar-slim` (globals.css) for scrolling chip rows.
 - /admin/citas shows the "reminder not delivered" badge via `lib/reminder-badge.ts` (active visit, failed attempts, no reminderSentAt, future date); text in t.agenda.*, neutral style, no technical reason.
-- /admin/citas (ticket #103): `components/admin/appointments/` = AppointmentCard (one visit; Editar/Eliminar, Recuperar in "Eliminadas"), AppointmentFormPanel + useAppointmentForm (Nueva cita / Editar cita in FormPanel), SlotGrid + AlternativesPicker (free times; nearest ones on a refused time). Buttons gated by useCan (appointments.book|reschedule|delete|overbook); "Eliminadas" status chip; ConfirmModal for delete; toast warning when calendarSynced is false. Mini calendar sticky only on lg.
+- /admin/citas (ticket #103): `components/admin/appointments/` = AppointmentCard (one visit; Editar/Eliminar, Recuperar in "Eliminadas"), AppointmentFormPanel + useAppointmentForm (Nueva cita / Editar cita in FormPanel), SlotGrid + AlternativesPicker (free times; nearest ones on a refused time). Buttons gated by useCan (appointments.book|reschedule|delete|overbook); "Eliminadas" status chip; ConfirmDialog for delete; toast warning when calendarSynced is false. Mini calendar sticky only on lg.
 - /admin/citas (ticket #210): a calendar event that was never imported reads "En tu calendario" / "Cancelado en tu calendario" (neutral label, no actions) and has its own chip; TOTAL and the status chips count visits only (`lib/agenda-calendar-rows.ts`).
 - /admin/citas/importar (tickets #201, #207): rows from the Google Calendar, pages of 20, a summary before saving, a warning on leaving with unsaved changes; shown only with bookings on and Google connected.
 - /admin/whatsapp: a chat message with a stored file shows it through a signed link that renews without interrupting playback; only for a business that is on.
 - /admin/equipo: sidebar entry "Equipo" (AdminSidebar); TeamManager with data from useTeam, dialog TempPasswordDialog for temporary passwords.
-- Cart: zustand store `src/store/cart.ts`. Toasts: `hooks/useToast.ts` (sonner).
+- Cart: zustand store `src/store/cart.ts`. Notices: `notify` in `components/ui/feedback/` (sonner); the WhatsApp assignment card goes through `notify.custom`.
 - Server components read the tenant with `resolveTenantSlug` (`lib/tenant.ts`); no `x-tenant-slug` header exists. Session via `lib/session.ts`.
 - Client data: fetch to /api/*; forms use react-hook-form + zod.
 - Theme: ThemeConfig -> CSS vars (--color-primary/secondary/accent, --on-primary, --font-family-base) via theme-vars.ts + ThemeProvider. Text on a `bg-primary` fill: `text-[color:var(--on-primary)]`, never `text-white`.

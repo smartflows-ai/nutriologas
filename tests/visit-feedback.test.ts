@@ -176,7 +176,7 @@ test("the clinical note opens in the shared dialog and keeps its error inside", 
 });
 
 test("the import summary stays open and busy while it imports", () => {
-  assert.match(IMPORT, /isBusy=\{table\.phase === "importing"\}/);
+  assert.match(IMPORT, /busy=\{table\.phase === "importing"\}/);
   assert.doesNotMatch(IMPORT, /translateApiError/);
 });
 

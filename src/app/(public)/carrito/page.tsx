@@ -75,9 +75,23 @@ export default function CarritoPage() {
                 <p className="font-semibold text-gray-900 dark:text-white truncate">{item.name}</p>
                 <p className="text-primary font-semibold">{formatPrice(item.price, locale)}</p>
                 <div className="flex items-center gap-3 mt-2">
-                  <button onClick={() => (item.quantity <= 1 ? removeWithUndo(item, index) : updateQuantity(item.id, item.quantity - 1))} className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"><Minus size={14} /></button>
+                  <button
+                    type="button"
+                    onClick={() => (item.quantity <= 1 ? removeWithUndo(item, index) : updateQuantity(item.id, item.quantity - 1))}
+                    aria-label={fill(t.feedback.decreaseQuantityLabel, { name: item.name })}
+                    className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"
+                  >
+                    <Minus size={14} aria-hidden="true" />
+                  </button>
                   <span className="font-medium w-6 text-center">{item.quantity}</span>
-                  <button onClick={() => updateQuantity(item.id, item.quantity + 1)} className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"><Plus size={14} /></button>
+                  <button
+                    type="button"
+                    onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                    aria-label={fill(t.feedback.increaseQuantityLabel, { name: item.name })}
+                    className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                  </button>
                 </div>
               </div>
               <div className="flex flex-col items-end justify-between">

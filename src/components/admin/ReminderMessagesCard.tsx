@@ -294,12 +294,12 @@ function TemplateField({
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={hasIssues}
         aria-describedby={hasIssues ? `${id}-issues` : undefined}
-        className={hasIssues ? `${inputClass} border-red-400 dark:border-red-500 focus:border-red-500` : inputClass}
+        className={hasIssues ? `${inputClass} border-[color:var(--feedback-danger)] focus:border-[color:var(--feedback-danger)]` : inputClass}
       />
       {hasIssues && (
         <ul id={`${id}-issues`} className="space-y-1.5" role="alert">
           {issues.map((issue) => (
-            <li key={issue.code} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-red-700 dark:text-red-300">
+            <li key={issue.code} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[color:var(--feedback-danger)]">
               <AlertCircle size={14} className="shrink-0" />
               <span>{translateApiError(t, issue.code)}</span>
               {Array.from(new Set(issue.fragments)).map((fragment) => (
@@ -308,7 +308,7 @@ function TemplateField({
                   type="button"
                   onClick={() => locate(fragment)}
                   title={tx.locateInText}
-                  className="px-1.5 py-0.5 rounded-md font-mono bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950"
+                  className="px-1.5 py-0.5 rounded-md font-mono bg-[color:var(--feedback-danger-soft)] border border-[color:var(--feedback-danger)] text-[color:var(--feedback-danger)] hover:opacity-80"
                 >
                   {fragment}
                 </button>

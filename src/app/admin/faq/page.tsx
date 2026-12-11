@@ -293,7 +293,7 @@ export default function FAQPage() {
                       onClick={() => void requestDeleteFaq(faq)}
                       title={t.adminUi.faqDelete}
                       aria-label={t.confirmUi.deleteFaqAction}
-                      className="p-2 rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-500 transition-colors flex justify-center"
+                      className="p-2 rounded-lg hover:bg-[color:var(--feedback-danger-soft)] text-gray-500 hover:text-[color:var(--feedback-danger)] transition-colors flex justify-center"
                     >
                       <Trash2 size={16} />
                     </button>

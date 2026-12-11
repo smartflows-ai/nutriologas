@@ -9,7 +9,7 @@ import { useTranslation } from "@/i18n";
 import { useCalendarAccount } from "@/hooks/useCalendarAccount";
 import Pagination from "@/components/admin/Pagination";
 import VisitNoteDialog from "@/components/admin/VisitNoteDialog";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import ConfirmDialog from "@/components/ui/feedback/ConfirmDialog";
 import { useCan, useCanOpen, useTenantMeta } from "@/components/admin/TenantMeta";
 import AppointmentCard from "@/components/admin/appointments/AppointmentCard";
 import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFormPanel";
@@ -648,12 +648,13 @@ function CitasContent() {
 
       {/* ── Delete (soft): the visit can be restored from "Eliminadas" ── */}
       {deleting && (
-        <ConfirmModal
+        <ConfirmDialog
           title={t.agenda.deleteTitle}
-          message={t.agenda.deleteMessage}
+          description={t.agenda.deleteMessage}
           confirmLabel={t.agenda.deleteConfirm}
-          variant="danger"
-          isBusy={updatingId === deleting.id}
+          tone="danger"
+          busy={updatingId === deleting.id}
+          initialFocus="cancel"
           onConfirm={() => void deleteVisit()}
           onCancel={() => setDeleting(null)}
         />

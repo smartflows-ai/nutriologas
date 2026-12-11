@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarArrowDown, ChevronLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import ConfirmDialog from "@/components/ui/feedback/ConfirmDialog";
 import { useTranslation } from "@/i18n";
 import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
 import { samePhoneOtherName } from "@/lib/import-rows";
@@ -165,11 +165,12 @@ export default function ImportScreen() {
   );
 
   const leaveModal = leaving ? (
-    <ConfirmModal
+    <ConfirmDialog
       title={ti.leaveTitle}
-      message={ti.leaveWarning}
+      description={ti.leaveWarning}
       confirmLabel={ti.leaveConfirm}
-      variant="danger"
+      tone="danger"
+      initialFocus="cancel"
       onConfirm={() => router.push("/admin/citas")}
       onCancel={() => setLeaving(false)}
     />
@@ -437,22 +438,25 @@ export default function ImportScreen() {
 
       {leaveModal}
       {pendingRange && (
-        <ConfirmModal
+        <ConfirmDialog
           title={ti.rangeLeaveTitle}
-          message={countText(pendingRange.lost, ti.rangeLeaveOne, ti.rangeLeaveOther)}
+          description={countText(pendingRange.lost, ti.rangeLeaveOne, ti.rangeLeaveOther)}
           confirmLabel={ti.rangeLeaveConfirm}
-          variant="danger"
+          tone="danger"
+          initialFocus="cancel"
           onConfirm={() => readRange(pendingRange.range)}
           onCancel={() => setPendingRange(null)}
         />
       )}
       {/* Stays open while it imports: its button shows the work and nothing can close it halfway. */}
       {(table.phase === "confirm" || table.phase === "importing") && table.preview && (
-        <ConfirmModal
+        <ConfirmDialog
           title={ti.summaryTitle}
-          message={summaryText}
+          description={summaryText}
           confirmLabel={ti.summaryConfirm}
-          isBusy={table.phase === "importing"}
+          tone="neutral"
+          busy={table.phase === "importing"}
+          initialFocus="cancel"
           onConfirm={() => void table.confirmImport()}
           onCancel={table.cancelImport}
         />

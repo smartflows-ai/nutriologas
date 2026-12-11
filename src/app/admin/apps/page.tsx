@@ -405,7 +405,7 @@ export default function AppsPage() {
                           }
                         }}
                         disabled={togglingAssistant}
-                        className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg transition-colors disabled:opacity-50 ${isAssistantEnabled ? "border border-transparent text-red-600 hover:border-red-200 hover:bg-red-50" : "bg-primary text-[color:var(--on-primary)] hover:bg-primary/90"}`}
+                        className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg transition-colors disabled:opacity-50 ${isAssistantEnabled ? "border border-transparent text-[color:var(--feedback-danger)] hover:border-[color:var(--feedback-danger-soft)] hover:bg-[color:var(--feedback-danger-soft)]" : "bg-primary text-[color:var(--on-primary)] hover:bg-primary/90"}`}
                       >
                         {togglingAssistant ? <Loader2 size={14} className="animate-spin" /> : (isAssistantEnabled ? <X size={14} /> : <Check size={14} />)}
                         {isAssistantEnabled ? t.crm.apps.disableAssistant : t.crm.apps.enableAssistant}
@@ -414,7 +414,7 @@ export default function AppsPage() {
                       <button
                         onClick={() => handleDisconnect(activeConn.provider)}
                         disabled={isDisconnecting}
-                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 border border-transparent text-red-600 text-xs font-medium rounded-lg hover:border-red-200 hover:bg-red-50 transition-colors disabled:cursor-wait"
+                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 border border-transparent text-[color:var(--feedback-danger)] text-xs font-medium rounded-lg hover:border-[color:var(--feedback-danger-soft)] hover:bg-[color:var(--feedback-danger-soft)] transition-colors disabled:cursor-wait"
                       >
                         {isDisconnecting ? (
                           <ProgressLabel active steps={disconnectSteps} />
@@ -429,7 +429,7 @@ export default function AppsPage() {
                       <button
                         onClick={() => toggleTool(feat.capabilityId!, !toolActive)}
                         disabled={togglingTool === feat.capabilityId}
-                        className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg transition-colors disabled:opacity-50 ${toolActive ? "border border-transparent text-red-600 hover:border-red-200 hover:bg-red-50" : "bg-primary text-[color:var(--on-primary)] hover:bg-primary/90"}`}
+                        className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg transition-colors disabled:opacity-50 ${toolActive ? "border border-transparent text-[color:var(--feedback-danger)] hover:border-[color:var(--feedback-danger-soft)] hover:bg-[color:var(--feedback-danger-soft)]" : "bg-primary text-[color:var(--on-primary)] hover:bg-primary/90"}`}
                       >
                         {togglingTool === feat.capabilityId ? <Loader2 size={14} className="animate-spin" /> : (toolActive ? <X size={14} /> : <Check size={14} />)}
                         {toolActive ? t.crm.apps.toolDeactivate : t.crm.apps.toolActivate}

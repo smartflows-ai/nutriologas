@@ -186,9 +186,9 @@ export default function CarruselPage() {
                 </label>
                 
                 {uploadError && (
-                  <div className="p-3 bg-red-50 dark:bg-red-900/10 rounded-xl border border-red-100 flex items-center gap-2">
-                    <X size={14} className="text-red-500" />
-                    <span className="text-xs text-red-600 font-medium">{uploadError}</span>
+                  <div className="p-3 bg-[color:var(--feedback-danger-soft)] rounded-xl border border-[color:var(--feedback-danger-soft)] flex items-center gap-2">
+                    <X size={14} className="text-[color:var(--feedback-danger)]" />
+                    <span className="text-xs text-[color:var(--feedback-danger)] font-medium">{uploadError}</span>
                   </div>
                 )}
              </div>
@@ -283,7 +283,7 @@ export default function CarruselPage() {
                 <button
                   onClick={() => void requestDeleteImage(img)}
                   aria-label={t.confirmUi.deleteImageAction}
-                  className="p-2 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"
+                  className="p-2 rounded-lg hover:bg-[color:var(--feedback-danger-soft)] text-gray-400 hover:text-[color:var(--feedback-danger)] transition-colors flex-shrink-0"
                 >
                   <Trash2 size={16} />
                 </button>
