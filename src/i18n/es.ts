@@ -2043,7 +2043,7 @@ export const es: Translations = {
     spaceUsedByOne: "Lo usa 1 servicio",
     spaceField: "Se atiende en",
     spaceNone: "Una cita a la vez",
-    spaceHint: "Con un espacio, este servicio no bloquea las demás citas y solo cuenta contra los lugares de ese espacio.",
+    spaceHint: "Con un espacio, varias citas pueden compartirlo hasta sus lugares. Sin espacio, el servicio ocupa todo el horario: ninguna otra cita puede empalmarse con él.",
     specialty: "Especialidad / categoría",
     specialtyPlaceholder: "Ej. Ginecología, Obstetricia, Chequeo",
     capacity: "Cupo máximo",

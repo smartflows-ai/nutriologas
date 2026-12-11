@@ -3,10 +3,11 @@
 // Pure: no database, so every door (web, bot, panel, Newy AI, alternatives) asks the same question.
 //
 // Two lanes:
-//  - Exclusive lane (a service with no space, as before shared spaces existed): any overlap with another visit of
-//    this lane, or with an event the owner wrote on the calendar, blocks the time.
-//  - A shared space: a service that uses a space neither blocks nor is blocked by the exclusive lane; it only meets
-//    the other visits that use the same space, and the people at one instant must fit in the space's places.
+//  - Exclusive lane (a service with no space, as before shared spaces existed): it does not overlap ANY other visit,
+//    shared or exclusive. A consultation that is exclusive is the doctor's whole hour (decision of 2026-12-10).
+//  - A shared space: a service that uses a space meets the other visits that use the same space, and the people at
+//    one instant must fit in the space's places. It is still refused by an exclusive visit at that time, so the
+//    exclusive service keeps the doctor's hour whichever lane the other visit is in.
 // An event on the connected calendar blocks both lanes, and the same person never holds two overlapping visits.
 
 /** One use of a space by a service or by a booked visit (phase 1 always uses 1 unit). */
@@ -110,7 +111,10 @@ export function slotConflictOf(
   if (overlapping.some((span) => !isVisit(span))) return "calendar_event";
   if (options.patientKey && overlapping.some((span) => span.patientKey === options.patientKey)) return "same_patient";
 
-  if (service.pools.length === 0) return overlapping.some((span) => poolsOf(span).length === 0) ? "exclusive_busy" : null;
+  // An exclusive service needs the whole hour: any visit that overlaps it refuses it.
+  if (service.pools.length === 0) return overlapping.length > 0 ? "exclusive_busy" : null;
+  // A shared service still gives way to an exclusive visit at that time (the doctor's hour, whatever the room).
+  if (overlapping.some((span) => poolsOf(span).length === 0)) return "exclusive_busy";
 
   const full = service.pools.some((use) => {
     const places = capacity.get(use.resourceId) ?? UNKNOWN_SPACE_PLACES;

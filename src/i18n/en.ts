@@ -2043,7 +2043,7 @@ export const en: Translations = {
     spaceUsedByOne: "Used by 1 service",
     spaceField: "Served in",
     spaceNone: "One visit at a time",
-    spaceHint: "With a space, this service does not block other visits and only counts against that space's places.",
+    spaceHint: "With a space, several visits can share it up to its places. With no space, the service takes the whole hour: no other visit can overlap it.",
     specialty: "Specialty / category",
     specialtyPlaceholder: "e.g. Gynecology, Obstetrics, Check-up",
     capacity: "Maximum capacity",
