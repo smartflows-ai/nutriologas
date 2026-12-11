@@ -1,6 +1,6 @@
 "use client";
 // Shared spaces of the business (chairs, a room, a nursing area). A service that uses one only counts against its
-// places and does not block other visits. Optional: with no space everything keeps one visit at a time.
+// places and is refused by an exclusive visit at that time. Optional: with no space the service takes the whole hour.
 import { useState } from "react";
 import { ChevronDown, Layers, Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n";

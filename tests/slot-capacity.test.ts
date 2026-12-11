@@ -37,15 +37,32 @@ const free = (
 
 // ---- Real cases by vertical -------------------------------------------------------------------------------------
 
-test("health: a vaccine goes in while the doctor is in a consultation", () => {
+test("health: a vaccine waits while an exclusive consultation holds the doctor's hour", () => {
   const spans = [visit([10, 0], [10, 30])];
-  assert.equal(free(spans, [10, 0], [10, 10], [use(NURSING)], caps({ [NURSING]: 2 })), true);
+  assert.equal(free(spans, [10, 0], [10, 10], [use(NURSING)], caps({ [NURSING]: 2 })), false);
+  assert.equal(free(spans, [10, 30], [10, 40], [use(NURSING)], caps({ [NURSING]: 2 })), true, "after the consultation");
 });
 
-test("health: a consultation is not blocked by vaccines, and two consultations still clash", () => {
+test("health: an exclusive consultation is refused by vaccines at that time, and two consultations still clash", () => {
   const vaccines = [visit([10, 0], [10, 10], [use(NURSING)]), visit([10, 0], [10, 10], [use(NURSING)])];
-  assert.equal(free(vaccines, [10, 0], [10, 30], []), true);
+  assert.equal(free(vaccines, [10, 0], [10, 30], []), false, "the doctor's hour is taken by the vaccines' visit too");
   assert.equal(free([visit([10, 0], [10, 30])], [10, 15], [10, 45], []), false);
+});
+
+test("health: a consultation that uses a room is not refused by vaccines in the nursing area", () => {
+  const vaccines = [visit([10, 0], [10, 10], [use(NURSING)])];
+  assert.equal(free(vaccines, [10, 0], [10, 30], [use(ROOM)], caps({ [ROOM]: 2 })), true);
+});
+
+test("exclusive: a colposcopy at 9:15 is refused by a consultation at 9:00 that uses a room (the bug of 2026-12-10)", () => {
+  const consult = [visit([9, 0], [9, 30], [use(ROOM)])];
+  assert.equal(free(consult, [9, 15], [9, 45], [], caps({ [ROOM]: 2 })), false);
+  assert.equal(free(consult, [9, 30], [10, 0], [], caps({ [ROOM]: 2 })), true, "starts when the consultation ends");
+});
+
+test("exclusive: a colposcopy that ends when a consultation starts does not overlap it", () => {
+  const consult = [visit([9, 30], [10, 0], [use(ROOM)])];
+  assert.equal(free(consult, [9, 0], [9, 30], [], caps({ [ROOM]: 2 })), true);
 });
 
 test("health: the nursing area takes only as many vaccines at once as it has places", () => {
@@ -138,10 +155,10 @@ test("lowering a space's places never frees anything and does not touch visits a
   assert.equal(free(spans, [10, 0], [10, 30], [use(CHAIRS)], caps({ [CHAIRS]: 4 })), true);
 });
 
-test("a visit with no service data (an old row) holds the exclusive lane", () => {
+test("a visit with no service data (an old row) holds the exclusive lane and refuses a service with a space too", () => {
   const old: BusySpan = { start: at(10, 0), end: at(10, 30), appointmentId: "old" };
   assert.equal(free([old], [10, 0], [10, 30], []), false);
-  assert.equal(free([old], [10, 0], [10, 30], [use(NURSING)], caps({ [NURSING]: 2 })), true);
+  assert.equal(free([old], [10, 0], [10, 30], [use(NURSING)], caps({ [NURSING]: 2 })), false);
 });
 
 test("with no spaces anywhere the rule is the old one: any overlap blocks", () => {

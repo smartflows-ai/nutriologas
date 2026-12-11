@@ -34,9 +34,9 @@ test("shared service: a full nursing area is refused as space_full", () => {
   assert.equal(slotConflictOf(spans, date(10), date(10, 10), { pools: [use(NURSING)] }, caps({ [NURSING]: 2 })), "space_full");
 });
 
-test("shared service: a consultation at the same hour does not block it (no conflict)", () => {
+test("shared service: an exclusive consultation at the same hour refuses it (exclusive_busy)", () => {
   const spans = [visit([10, 0], [10, 30])];
-  assert.equal(slotConflictOf(spans, date(10), date(10, 10), { pools: [use(NURSING)] }, caps({ [NURSING]: 2 })), null);
+  assert.equal(slotConflictOf(spans, date(10), date(10, 10), { pools: [use(NURSING)] }, caps({ [NURSING]: 2 })), "exclusive_busy");
 });
 
 test("a hand-written calendar event blocks both lanes as calendar_event", () => {
