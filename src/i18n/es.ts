@@ -1072,6 +1072,7 @@ export const es: Translations = {
       cancel: "Cancelar",
       delete: "Eliminar",
       deleting: "Eliminando...",
+      deleteChatAction: "Eliminar conversación",
     },
     social: {
       title: "Campañas Sociales",
@@ -1997,6 +1998,8 @@ export const es: Translations = {
     errorTitle: "Error",
     disconnectTitle: "Desconectar integración",
     disconnectMsg: "¿Estás seguro de que deseas desconectar {provider}? El sistema perderá el acceso y las automatizaciones fallarán hasta que la vuelvas a conectar.",
+    disconnectNamedTitle: "¿Desconectar {provider}?",
+    disconnectConsequence: "Lo que usa esta conexión dejará de funcionar hasta que la vuelvas a conectar.",
     disconnectFailed: "No se pudo desconectar la aplicación.",
     disconnectStepClosing: "Cerrando la sesión de WhatsApp…",
     disconnectStepWaiting: "Esperando confirmación del servidor…",

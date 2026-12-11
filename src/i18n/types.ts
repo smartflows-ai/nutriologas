@@ -949,6 +949,8 @@ export interface Translations {
       cancel: string;
       delete: string;
       deleting: string;
+      /** The delete question's action button: verb + thing. */
+      deleteChatAction: string;
     };
     social: {
       title: string;
@@ -1828,6 +1830,9 @@ export interface Translations {
     errorTitle: string;
     disconnectTitle: string;
     disconnectMsg: string;
+    /** The disconnect question names the app: {provider} is its commercial name. */
+    disconnectNamedTitle: string;
+    disconnectConsequence: string;
     disconnectFailed: string;
     disconnectStepClosing: string;
     disconnectStepWaiting: string;

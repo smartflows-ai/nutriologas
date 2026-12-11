@@ -45,9 +45,6 @@ const OUT_OF_SCOPE = "not a question or a notice (drawer, side panel, viewer, ga
 
 // 1. The dark overlay.
 check("only Dialog draws a full-screen overlay", /fixed inset-0/, [`${PIECES}Dialog.tsx`], {
-  "src/app/admin/whatsapp/page.tsx": "group B",
-  "src/app/admin/apps/page.tsx": "group B",
-  "src/app/admin/apps/WhatsAppConnectModal.tsx": "group B",
   "src/app/admin/social-campaign/page.tsx": "group D",
   "src/app/admin/pedidos/[id]/OrderStatusSelect.tsx": "group E",
   "src/components/admin/team/TempPasswordDialog.tsx": "group E",
@@ -65,8 +62,6 @@ check("only Dialog draws a full-screen overlay", /fixed inset-0/, [`${PIECES}Dia
 
 // 2. A dialog role written by hand.
 check("only Dialog declares a dialog role", /role=["'](alert)?dialog["']/, [`${PIECES}Dialog.tsx`], {
-  "src/app/admin/whatsapp/page.tsx": "group B",
-  "src/app/admin/apps/WhatsAppConnectModal.tsx": "group B",
   "src/app/admin/social-campaign/page.tsx": "group D",
   "src/components/admin/team/TempPasswordDialog.tsx": "group E",
   "src/components/admin/FormPanel.tsx": OUT_OF_SCOPE,
@@ -75,16 +70,12 @@ check("only Dialog declares a dialog role", /role=["'](alert)?dialog["']/, [`${P
 
 // 3. The toast library: notify is the only door.
 check("only notify and FeedbackToaster import the toast library", /from ["']sonner["']/, [`${PIECES}notify.tsx`, `${PIECES}FeedbackToaster.tsx`], {
-  "src/app/admin/whatsapp/page.tsx": "group B",
   "src/components/admin/CreditsDrawer.tsx": "group E",
   "src/components/chat/ChatAssistant.tsx": "group E",
 });
 
 // 4. The old hand-made toast.
 check("nobody imports the old hand-made toast", /from ["']@\/hooks\/useToast["']/, [], {
-  "src/app/admin/whatsapp/page.tsx": "group B",
-  "src/app/admin/apps/page.tsx": "group B",
-  "src/app/admin/apps/WhatsAppConnectModal.tsx": "group B",
   "src/components/admin/team/TeamManager.tsx": "group E",
   "src/components/admin/team/useTeam.ts": "group E",
   "src/components/admin/team/StaffWhatsappField.tsx": "group E",
@@ -98,7 +89,7 @@ check(
   "a notice never shows a raw server message or a text written in the code",
   /\b(toast|notify\.\w+)\(\s*(["'`]|[^)\n]*(\.error\s*\|\||\.message\b))/,
   [],
-  { "src/app/admin/apps/WhatsAppConnectModal.tsx": "group B" }
+  {}
 );
 
 // 6. Browser pop-ups.

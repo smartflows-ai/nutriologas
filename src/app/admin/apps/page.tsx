@@ -10,9 +10,9 @@ import { useRef } from "react";
 import { toggleAssistant, disconnectApp, refreshSidebar, checkWhatsAppDisconnectAction } from "./actions";
 import { useTranslation } from "@/i18n";
 import { fill, localeFor } from "@/lib/utils";
-import { toast } from "@/hooks/useToast";
+import { notify } from "@/components/ui/feedback/notify";
 import { useCalendarAccount } from "@/hooks/useCalendarAccount";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import ConfirmDialog from "@/components/ui/feedback/ConfirmDialog";
 import ProgressLabel from "@/components/ui/ProgressLabel";
 import WhatsAppConnectModal from "./WhatsAppConnectModal";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -136,9 +136,9 @@ export default function AppsPage() {
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
 
-  // Custom modals
-  const [confirmState, setConfirmState] = useState<{ title: string; message: string; onConfirm: () => void } | null>(null);
-  const [notificationState, setNotificationState] = useState<{ title: string; message: string; type: "error" | "success" } | null>(null);
+  // Disconnecting asks first (danger): the app to disconnect, and why the last try failed (shown inside the dialog).
+  const [disconnectAsk, setDisconnectAsk] = useState<string | null>(null);
+  const [disconnectError, setDisconnectError] = useState<string | null>(null);
 
   const toggleTool = async (id: string, enabled: boolean) => {
     setTogglingTool(id);
@@ -152,7 +152,7 @@ export default function AppsPage() {
       await fetchApps();
       await refreshSidebar();
     } catch {
-      toast(t.integrationsUi.assistantToggleFailed);
+      notify.error(t.integrationsUi.assistantToggleFailed);
     } finally {
       setTogglingTool(null);
     }
@@ -183,49 +183,47 @@ export default function AppsPage() {
       const params = new URLSearchParams(window.location.search);
       const err = params.get("error");
       if (err) {
-        let msg = err;
-        if (err === "no_pages") {
-          msg = t.integrationsUi.metaNoPages;
-        } else if (err === "no_email") {
-          msg = t.integrationsUi.metaNoEmail;
-        } else if (err === "user_not_found") {
-          msg = t.integrationsUi.metaUserNotFound;
-        }
-        setNotificationState({
-          title: t.integrationsUi.metaErrorTitle,
-          message: msg,
-          type: "error"
-        });
+        // A code from the sign-in redirect: a known one says what happened, any other only that it failed.
+        const known: Record<string, string> = {
+          no_pages: t.integrationsUi.metaNoPages,
+          no_email: t.integrationsUi.metaNoEmail,
+          user_not_found: t.integrationsUi.metaUserNotFound,
+        };
+        notify.error(known[err] ?? t.integrationsUi.metaErrorTitle);
       }
     }
   }, []);
 
+  const disconnectSteps = [
+    t.integrationsUi.disconnectStepClosing,
+    t.integrationsUi.disconnectStepWaiting,
+    t.integrationsUi.disconnectStepRemoving,
+    t.integrationsUi.disconnectStepFinishing,
+  ];
+
   const handleDisconnect = (provider: string) => {
-    setConfirmState({
-      title: t.integrationsUi.disconnectTitle,
-      message: fill(t.integrationsUi.disconnectMsg, { provider }),
-      onConfirm: async () => {
-        setDisconnecting(provider);
-        try {
-          if (provider === "WHATSAPP") {
-            // Step 1 answers at once; then short checks wait for Evolution to close the session and remove the line.
-            const started = await disconnectApp(provider);
-            if (started && started.status !== "removed") await waitForWhatsAppRemoval();
-          } else {
-            await disconnectApp(provider);
-          }
-          setApps((prev) => prev.filter((a) => a.provider !== provider));
-        } catch (err) {
-          setNotificationState({
-            title: t.integrationsUi.errorTitle,
-            message: err instanceof Error && err.message === "disconnect_timeout" ? t.integrationsUi.disconnectTimeout : t.integrationsUi.disconnectFailed,
-            type: "error"
-          });
-        } finally {
-          setDisconnecting(null);
-        }
+    setDisconnectError(null);
+    setDisconnectAsk(provider);
+  };
+
+  const runDisconnect = async (provider: string) => {
+    setDisconnecting(provider);
+    setDisconnectError(null);
+    try {
+      if (provider === "WHATSAPP") {
+        // Step 1 answers at once; then short checks wait for Evolution to close the session and remove the line.
+        const started = await disconnectApp(provider);
+        if (started && started.status !== "removed") await waitForWhatsAppRemoval();
+      } else {
+        await disconnectApp(provider);
       }
-    });
+      setApps((prev) => prev.filter((a) => a.provider !== provider));
+      setDisconnectAsk(null);
+    } catch (err) {
+      setDisconnectError(err instanceof Error && err.message === "disconnect_timeout" ? t.integrationsUi.disconnectTimeout : t.integrationsUi.disconnectFailed);
+    } finally {
+      setDisconnecting(null);
+    }
   };
 
   // Helper to find a matching active connection for a given feature
@@ -400,7 +398,7 @@ export default function AppsPage() {
                                 router.push("/admin/asistente");
                               }
                             } catch (e) {
-                              toast(t.integrationsUi.assistantToggleFailed);
+                              notify.error(t.integrationsUi.assistantToggleFailed);
                             } finally {
                               setTogglingAssistant(false);
                             }
@@ -419,15 +417,7 @@ export default function AppsPage() {
                         className="w-full flex items-center justify-center gap-1.5 px-3 py-2 border border-transparent text-red-600 text-xs font-medium rounded-lg hover:border-red-200 hover:bg-red-50 transition-colors disabled:cursor-wait"
                       >
                         {isDisconnecting ? (
-                          <ProgressLabel
-                            active
-                            steps={[
-                              t.integrationsUi.disconnectStepClosing,
-                              t.integrationsUi.disconnectStepWaiting,
-                              t.integrationsUi.disconnectStepRemoving,
-                              t.integrationsUi.disconnectStepFinishing,
-                            ]}
-                          />
+                          <ProgressLabel active steps={disconnectSteps} />
                         ) : (
                           <>
                             <X size={14} aria-hidden="true" />
@@ -496,34 +486,25 @@ export default function AppsPage() {
         />
       )}
 
-      {/* Custom Confirm Modal */}
-      {confirmState && (
-        <ConfirmModal
-          title={confirmState.title}
-          message={confirmState.message}
-          confirmLabel={t.integrationsUi.confirmDisconnect}
-          onCancel={() => setConfirmState(null)}
-          onConfirm={() => { setConfirmState(null); confirmState.onConfirm(); }}
+      {/* Disconnecting is hard to redo (the QR or the authorization again): it asks, stays busy, and says why it failed. */}
+      {disconnectAsk && (
+        <ConfirmDialog
+          title={fill(t.integrationsUi.disconnectNamedTitle, { provider: getProviderName(disconnectAsk) })}
+          description={
+            // While WhatsApp disconnects (up to two minutes) the dialog shows the same steps as the card behind it.
+            disconnecting === "WHATSAPP" && disconnectAsk === "WHATSAPP" ? (
+              <ProgressLabel active steps={disconnectSteps} />
+            ) : (
+              t.integrationsUi.disconnectConsequence
+            )
+          }
+          confirmLabel={`${t.crm.apps.disconnect} ${getProviderName(disconnectAsk)}`}
+          tone="danger"
+          busy={disconnecting === disconnectAsk}
+          error={disconnectError}
+          onConfirm={() => runDisconnect(disconnectAsk)}
+          onCancel={() => setDisconnectAsk(null)}
         />
-      )}
-
-      {/* Custom Notification Modal */}
-      {notificationState && (
-        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg w-full max-w-sm p-6 text-center border border-gray-100 dark:border-gray-800">
-            <div className={`mx-auto w-14 h-14 rounded-full flex items-center justify-center mb-5 ${notificationState.type === 'error' ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
-              {notificationState.type === 'error' ? <X size={28} /> : <Check size={28} />}
-            </div>
-            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">{notificationState.title}</h3>
-            <p className="text-gray-500 mb-8 max-w-[280px] mx-auto">{notificationState.message}</p>
-            <button
-              className="px-6 py-3 w-full text-sm font-semibold text-[color:var(--on-primary)] bg-primary hover:opacity-90 rounded-xl transition-opacity"
-              onClick={() => setNotificationState(null)}
-            >
-              {t.integrationsUi.understood}
-            </button>
-          </div>
-        </div>
       )}
     </div>
   );
