@@ -2,6 +2,21 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: shared spaces for simultaneous visits (2026-12-10, branch `feat/concurrent-appointments`, PR #227, commits `ebdbbf9` and `08ef49c`, not merged)
+
+- `prisma/sql/39-shared-spaces` **applied to production on 2026-12-10** (PostgreSQL 17.6) after a verified `pg_dump` backup kept outside the repo (`prod-before-39-shared-spaces-20261210-223608.dump`, 624 KB, listed with `pg_restore --list`). Applied in one transaction: `resources` and `product_resources` created, indexes, foreign keys, the two CHECK constraints and row level security on. Before and after: 3 businesses, 21 products and 62 visits unchanged. The code of PR #227 can merge now (database first); it still needs the open items below.
+- Phase 1 only (one space per service, one place per visit). Later phases, in order: several spaces per service (a room and a teacher; the join table already allows it), several attendees in one session (a class of 12; check what the existing `Product.capacity` holds before reusing it), choosing a doctor or chair per person with separate calendars (only when a client asks).
+- Checked on the demo environment (disposable PostgreSQL 18, 2026-12-10): up and down, panel and bot simulations with a full agenda (36 checks, script kept outside the repo), the service and spaces screen in the browser. Rule and wiring tests: `tests/slot-capacity.test.ts`, `tests/shared-spaces.test.ts`.
+
+- Decision 2026-12-10 (branch `fix/exclusive-blocks-shared`, not merged): an exclusive service (no space) overlaps no visit at all, shared or exclusive; a shared service is refused by an exclusive visit at that time. Found with the newy consultorio: a colposcopy was allowed at the same hour as a consultation that used the room. Business side: a doctor who sees one patient at a time should be a space with 1 place used by all her services, or the rule of places will still allow two consultations at once (decision for newy pending).
+- Why a time is refused (commit `08ef49c`): the panel answers `slot_same_patient`, `slot_space_full`, `slot_calendar_busy` or `slot_unavailable` (exclusive). The web (`/agendar`) and the bot still answer the generic `slot_unavailable`: decide whether they get the same messages.
+- Open before merge: (1) the checkmark of checked `check-themed` checkboxes is white and disappears on pale tenant colors, in light and dark mode (option A: `--on-primary` checkmark; option B: native checkbox with `accent-color`); (2) `npm run build` not run (it shares `.next` with the dev server); (3) verified production backup and approval for `up.sql`, applied before the code.
+
+### Changed with it: WhatsApp permission for reminders (2026-12-10, same branch and PR #227, commit `ebdbbf9`)
+
+- Panel: the box "El paciente aceptó recibir mensajes…" in Nueva cita now starts ticked (the assistant books on the patient's behalf; clear it when the patient declined). Web `/agendar` stays unticked: the customer ticks it.
+- Bot: a visit booked for another person now also records consent (`WHATSAPP_BOOKING`), because letting someone book for you is accepting the reminder. Open risk, accepted by the owner: the server cannot check that the bot showed the other person's number and got a yes first (that lives in the n8n prompt), so a mistyped number would get one reminder. The opt-out ("stop") blocks the rest. Not tested against the demo bot yet; no test fixes this rule. Details: `whatsapp-messaging.md`.
+
 ### Pending: items a person handles (2026-12-07, branch `feat/item-staff-handoff`, not committed)
 
 - `prisma/sql/37-product-bot-handling` is NOT applied to any database. Before the code is merged: verify on a throwaway PostgreSQL, take a verified backup, get approval, apply (database first).

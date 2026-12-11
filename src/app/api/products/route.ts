@@ -4,9 +4,11 @@ import { prisma } from "@/lib/db";
 import { productSchema } from "@/lib/validations";
 import { slugify } from "@/lib/utils";
 import { normalizePriceInput } from "@/lib/price-display";
+import { durationErrorOnSave } from "@/lib/duration-units";
 import { isValidAssessmentTarget } from "@/lib/assessment-target";
 import { NextRequest } from "next/server";
 import { resolveTenantSlug } from "@/lib/tenant";
+import { findSpace, setProductSpace } from "@/lib/spaces";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -35,7 +37,7 @@ export async function GET(req: NextRequest) {
   const [products, totalCount] = await Promise.all([
     prisma.product.findMany({
       where,
-      include: { reviews: { select: { rating: true } } },
+      include: { reviews: { select: { rating: true } }, ...(isAdmin && { resources: { select: { resourceId: true } } }) },
       orderBy: { createdAt: "desc" },
       skip,
       take: limit,
@@ -65,12 +67,20 @@ export async function POST(req: Request) {
   const body = await req.json();
   const parsed = productSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: "validation_failed" }, { status: 400 });
-  const data = parsed.data;
+  const { spaceId, ...data } = parsed.data;
   const priceRule = normalizePriceInput(data, { partial: false });
   if (!priceRule.ok) return Response.json({ error: "validation_failed" }, { status: 400 });
+  // A service people can book needs a duration (the agenda blocks that much time). Information-only items need none.
+  if (durationErrorOnSave({ existing: null, input: data, forcedRequiresBooking: priceRule.value.requiresBooking })) {
+    return Response.json({ error: "durationRequired" }, { status: 400 });
+  }
   const targetId = priceRule.value.assessmentProductId ?? null;
   if (targetId && !(await isValidAssessmentTarget(tenantId, null, targetId))) {
     return Response.json({ error: "assessment_target_invalid" }, { status: 400 });
+  }
+
+  if (spaceId && !(await findSpace(prisma, tenantId, spaceId))) {
+    return Response.json({ error: "spaceInvalid" }, { status: 400 });
   }
 
   // Deleted products keep their row (soft delete) and their slug, so a slug can be taken by a deleted item.
@@ -81,14 +91,18 @@ export async function POST(req: Request) {
   });
   const slug = taken ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug;
 
-  const product = await prisma.product.create({
-    data: {
-      ...data,
-      ...priceRule.value,
-      tenantId,
-      slug,
-      serviceConfig: data.serviceConfig ?? undefined,
-    } as any,
+  const product = await prisma.$transaction(async (tx) => {
+    const created = await tx.product.create({
+      data: {
+        ...data,
+        ...priceRule.value,
+        tenantId,
+        slug,
+        serviceConfig: data.serviceConfig ?? undefined,
+      } as any,
+    });
+    await setProductSpace(tx, tenantId, created.id, spaceId);
+    return created;
   });
 
   return Response.json(product, { status: 201 });

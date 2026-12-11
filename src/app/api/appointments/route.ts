@@ -28,6 +28,7 @@ import { guestEmailFor, parseAge, resolveModality } from "@/lib/patient-intake";
 import { isPlausibleFullName } from "@/lib/full-name";
 import { decideMinors, minorsPolicyOf, minorsWebError, omitCompanion, showsAgeUnknown } from "@/lib/minors-policy";
 import { getTenantTimeZone, usableTimeZone } from "@/lib/tenant-time-zone";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 // Panel bookings per user per minute (security review S5): plenty for a front desk, a stop for a runaway loop.
@@ -70,7 +71,11 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
 
   const include = {
     product: {
-      select: { id: true, name: true, price: true, priceMode: true, durationMinutes: true, images: true, category: true },
+      select: {
+        id: true, name: true, price: true, priceMode: true, durationMinutes: true, images: true, category: true,
+        // The shared space the service is served in (chairs, a room, a nursing area), shown as a label on the card.
+        resources: { select: { resource: { select: { name: true } } } },
+      },
     },
     user: { select: { id: true, name: true, email: true, image: true } },
     pet: { select: { name: true } },
@@ -415,7 +420,7 @@ export async function POST(req: NextRequest) {
       return apiError("date_in_past", 400);
     }
 
-    const duration = product.durationMinutes || 30;
+    const duration = product.durationMinutes || DEFAULT_SERVICE_DURATION;
 
     const hours = parseBusinessHours(tenant.businessHours);
     const zone = usableTimeZone(tenant.timeZone);

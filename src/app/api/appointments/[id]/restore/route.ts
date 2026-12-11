@@ -84,7 +84,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       // A taken slot is never a bare "no": the nearest free times come back so the visit can be restored there.
       const visit = await prisma.appointment.findFirst({
         where: { id: params.id, tenantId, deletedAt: { not: null } },
-        select: { appointmentDate: true, durationMinutes: true },
+        select: { appointmentDate: true, durationMinutes: true, productId: true, patientKey: true },
       });
       if (!visit) return apiError(code, status);
       return slotRefused(code, status, {
@@ -92,6 +92,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         zone,
         hours,
         durationMinutes: visit.durationMinutes,
+        productId: visit.productId,
+        patientKey: visit.patientKey,
         target: newStart ?? visit.appointmentDate,
         now: new Date(),
       });

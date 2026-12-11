@@ -3,7 +3,7 @@
 // One visit in the /admin/citas list (moved out of the page, ticket #103). Native visits get the status buttons,
 // Editar and Eliminar; calendar events only open in their calendar and read "En tu calendario" instead of a visit
 // status (#210); a deleted visit shows who deleted or restored it and one action, Recuperar.
-import { AlertTriangle, CalendarCheck, CalendarDays, CalendarX2, Check, CheckCircle2, ExternalLink, Mail, MapPin, MessageSquare, Pencil, Phone, RotateCcw, Trash2, User, Video, ShieldAlert, Loader2 } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarDays, CalendarX2, Check, CheckCircle2, ExternalLink, Layers, Mail, MapPin, MessageSquare, Pencil, Phone, RotateCcw, Trash2, User, Video, ShieldAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { fill } from "@/lib/utils";
 import { priceViewFor } from "@/lib/price-display";
@@ -15,6 +15,7 @@ import { clinicDateKeyOf } from "@/lib/clinic-time";
 import { needsPermissionBadge } from "@/lib/whatsapp-permission";
 import { canOfferReopen, canOfferRestore } from "@/lib/appointment-admin-rules";
 import { CANCELLED_IN_CALENDAR, IN_CALENDAR } from "@/lib/agenda-calendar-rows";
+import { formatDuration } from "@/lib/duration-units";
 
 // Status colors are semantic (pending, confirmed, cancelled), so they stay fixed and do not follow the tenant theme.
 const STATUS_STYLE: Record<string, { bg: string; text: string; border: string; dot: string }> = {
@@ -103,7 +104,7 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
         </div>
         <div className="space-y-0.5">
           <p className="text-sm font-semibold text-gray-900 dark:text-white">{timeStr}</p>
-          <p className="text-xs text-gray-500 dark:text-gray-400">{fill(t.productUi.minutesShort, { minutes: appt.durationMinutes })}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{formatDuration(appt.durationMinutes, t.productUi.durationUnits)}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">{dateStr}</p>
         </div>
       </div>
@@ -169,6 +170,14 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
             <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-gray-800">
               {appt.modality === "ONLINE" ? <Video size={12} strokeWidth={2} aria-hidden="true" /> : <MapPin size={12} strokeWidth={2} aria-hidden="true" />}
               {appt.modality === "ONLINE" ? t.agenda.modalityOnline : t.agenda.modalityInPerson}
+            </span>
+          )}
+
+          {/* Shared space of the service (chairs, a room, a nursing area): tells why several visits share the hour. */}
+          {appt.product?.resources?.[0]?.resource.name && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-gray-800">
+              <Layers size={12} strokeWidth={2} aria-hidden="true" />
+              {appt.product.resources[0].resource.name}
             </span>
           )}
 

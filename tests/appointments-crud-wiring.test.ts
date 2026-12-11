@@ -19,7 +19,7 @@ const RESTORE = read("src/app/api/appointments/[id]/restore/route.ts");
 test("a panel booking is validated, checked by role and never lands outside the rules", () => {
   assert.match(CORE, /parsePanelCreate\(input\.body, now\)/);
   assert.match(CORE, /scheduleChecksFor\(role, d\.override\)/);
-  assert.match(CORE, /isBookable\(product, tenant\)/);
+  assert.match(CORE, /isBookableByTeam\(product, tenant\)/);
   assert.match(CORE, /checkConflicts: checks\.conflicts/);
   assert.match(CORE, /status: d\.alreadyConfirmed \? "CONFIRMED" : "PENDING"/);
   assert.match(CORE, /slotRefused\(deps, "slot_unavailable", 409/);

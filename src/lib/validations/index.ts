@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { passwordIssues, PASSWORD_FORM_MESSAGE } from "@/lib/password-rules";
 import { normalizePriceInput } from "@/lib/price-display";
+import { MAX_DURATION_MINUTES } from "@/lib/duration-units";
 
 // Login accepts any existing password (6 or more characters); the strict rules apply when one is set.
 export const loginSchema = z.object({
@@ -46,9 +47,11 @@ export const productBaseSchema = z.object({
   isActive: z.boolean().default(true),
   images: z.array(z.string()).default([]),
   itemType: z.enum(["PHYSICAL", "SERVICE", "PACKAGE", "SUBSCRIPTION"]).default("PHYSICAL"),
-  durationMinutes: z.number().int().positive("durationPositive").optional().nullable(),
+  durationMinutes: z.number().int().positive("durationPositive").max(MAX_DURATION_MINUTES, "durationTooLong").optional().nullable(),
   requiresBooking: z.boolean().default(false),
   capacity: z.number().int().positive().optional().nullable(),
+  // The shared space the service uses (see src/lib/spaces.ts). Not a product column: the route links it.
+  spaceId: z.string().min(1).max(64).optional().nullable(),
   serviceConfig: z.record(z.any()).optional().nullable(),
   visitModes: z.enum(["IN_PERSON", "ONLINE", "BOTH"]).optional().nullable(),
   // Who handles it with the customer (src/lib/item-handoff.ts).

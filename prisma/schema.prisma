@@ -94,6 +94,7 @@ model Tenant {
   subscription    Subscription?
   patientProfiles PatientProfile[]
   pets            Pet[]
+  resources       Resource[]
   aiTokenLedger   AiTokenLedger[]
 
   createdAt   DateTime @default(now())
@@ -456,6 +457,7 @@ model Product {
   orderItems      OrderItem[]
   appointments    Appointment[]
   reviews         Review[]
+  resources       ProductResource[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -836,6 +838,37 @@ model Pet {
   @@unique([tenantId, patientKey, nameKey], map: "pets_tenantId_patientKey_nameKey_key")
   @@index([tenantId, patientKey])
   @@map("pets")
+}
+
+// A shared space of the business ("espacio": chairs, a room, a nursing area) with a number of places. A service that
+// uses a space only meets the other visits of that space, up to its places (src/lib/slot-capacity.ts). A service
+// with no space keeps the exclusive lane, as before.
+model Resource {
+  id        String            @id @default(uuid())
+  tenantId  String
+  tenant    Tenant            @relation(fields: [tenantId], references: [id])
+  name      String
+  places    Int               @default(1)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  products  ProductResource[]
+
+  @@unique([tenantId, name], map: "resources_tenantId_name_key")
+  @@index([tenantId])
+  @@map("resources")
+}
+
+// Which spaces a service uses and how many places each visit takes (phase 1: one space, one unit).
+model ProductResource {
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  resourceId String
+  resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  units      Int      @default(1)
+
+  @@id([productId, resourceId])
+  @@index([resourceId])
+  @@map("product_resources")
 }
 
 enum AppointmentTrailAction {

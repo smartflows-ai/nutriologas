@@ -12,9 +12,11 @@ import { needsStaffBody } from "@/lib/item-handoff-data";
 import { serviceNotFoundBody } from "@/lib/service-ref";
 import { findServiceForBot } from "@/lib/service-ref-data";
 import { modalityModeFor } from "@/lib/patient-intake";
-import { getBusyPeriods, isSlotFree } from "@/lib/calendar-sync";
+import { getBusyPeriods } from "@/lib/calendar-sync";
+import { slotChecker } from "@/lib/slot-check";
 import { clinicDateKeyOf, clinicDateTime, clinicOffsetOf, isRealClinicTime } from "@/lib/clinic-time";
 import { availabilityMessage } from "@/lib/availability-message";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 import {
   classifyRequestedTime,
   normalizeClock,
@@ -76,13 +78,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const duration = product.durationMinutes ?? 30;
+  const duration = product.durationMinutes ?? DEFAULT_SERVICE_DURATION;
   if (duration <= 0) return invalid("service_duration_invalid", "Este servicio no tiene una duración válida.");
 
   const zone = bot.timeZone;
   const now = Date.now();
   const pastDate = date < clinicDateKeyOf(new Date(now), zone);
   const busy = await getBusyPeriods(bot.tenantId, date, zone);
+  const isFree = await slotChecker(prisma, bot.tenantId, product.id);
 
   // Past times on today's date are left out of the grid: they are neither free nor offered.
   const grid = daySlots(bot.businessHours, date, duration).filter((time) => {
@@ -91,7 +94,7 @@ export async function POST(req: NextRequest) {
   });
   const free = grid.filter((time) => {
     const slot = buildSlot(date, time, duration, bot.businessHours, zone);
-    return slot !== null && isSlotFree(busy, slot.start, slot.end);
+    return slot !== null && isFree(busy, slot.start, slot.end);
   });
 
   // The status of the exact time asked, from its facts: not a grid lookup, so a time that is open but is not on the
@@ -106,7 +109,7 @@ export async function POST(req: NextRequest) {
       inside,
       past: pastDate || startsAt <= now,
       fits,
-      free: slot !== null && isSlotFree(busy, slot.start, slot.end),
+      free: slot !== null && isFree(busy, slot.start, slot.end),
     });
   }
 

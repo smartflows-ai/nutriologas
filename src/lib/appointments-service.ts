@@ -8,6 +8,8 @@ import { patientKeyOf } from "@/lib/patient-key";
 import type { Modality } from "@/lib/patient-intake";
 import type { ConsentSource } from "@/lib/wa-consent";
 import { findOrCreatePet } from "@/lib/pets";
+import { slotChecker, slotConflictChecker } from "@/lib/slot-check";
+import type { SlotConflict } from "@/lib/slot-capacity";
 import { rescheduleResetState } from "@/lib/reminder-state";
 import { isImported, linkClearOnDelete } from "@/lib/calendar-import-rule";
 import {
@@ -16,7 +18,6 @@ import {
   dateKeyInClinicZone,
   getExternalBusyPeriods,
   getNativeBusyPeriods,
-  isSlotFree,
   syncCalendarCreate,
   syncCalendarDelete,
   syncCalendarUpdate,
@@ -82,7 +83,7 @@ export interface CreateAppointmentInput {
 
 export type CreateAppointmentResult =
   | { ok: true; appointment: Awaited<ReturnType<typeof linkCreated>>; meetLink: string | null }
-  | { ok: false; reason: "slot_unavailable" | "already_imported" };
+  | { ok: false; reason: "slot_unavailable" | "already_imported"; conflict?: SlotConflict };
 
 // Shared with appointments-panel-service.ts (ticket #103).
 export function endOf(start: Date, durationMinutes: number): Date {
@@ -136,6 +137,8 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
   // Calendar lookup is a network call, so it runs before the lock is taken.
   const external = checkConflicts ? await getExternalBusyPeriods(input.tenantId, date, zone) : [];
 
+  // Why the time was refused, when it was (the panel tells the assistant which rule applies).
+  let refusedBy: SlotConflict | undefined;
   const created = await lockDay(input.tenantId, date, async (tx) => {
     // Two imports of one event fall on the same day and queue on this lock: the second finds the first (#201).
     if (link?.externalProvider && link.externalEventId) {
@@ -148,8 +151,16 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
     }
     if (checkConflicts) {
       const native = await getNativeBusyPeriods(tx, input.tenantId, date, zone);
+      const conflictOf = await slotConflictChecker(tx, input.tenantId, input.productId);
       // The event an imported visit copies is the same visit, never a clash with itself.
-      if (!isSlotFree([...native, ...external], input.appointmentDate, end, { externalEventId: link?.externalEventId })) return null;
+      const conflict = conflictOf([...native, ...external], input.appointmentDate, end, {
+        self: { externalEventId: link?.externalEventId },
+        patientKey: patientKeyOf(input.customerPhone),
+      });
+      if (conflict) {
+        refusedBy = conflict;
+        return null;
+      }
     }
 
     const patientKey = patientKeyOf(input.customerPhone);
@@ -191,7 +202,7 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
     });
   });
   if (created === "already_imported") return { ok: false, reason: "already_imported" };
-  if (!created) return { ok: false, reason: "slot_unavailable" };
+  if (!created) return { ok: false, reason: "slot_unavailable", conflict: refusedBy };
   // The business's event is never created, moved or rewritten for an imported visit (#189).
   if (imported) return { ok: true, appointment: created, meetLink: null };
 
@@ -215,7 +226,7 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
 
 export interface RescheduleInput {
   tenantId: string;
-  appointment: { id: string; durationMinutes: number } & SyncTarget;
+  appointment: { id: string; durationMinutes: number; productId: string; patientKey?: string | null } & SyncTarget;
   newStart: Date;
   /** Bot reschedules always check conflicts; admin edits may deliberately overbook. */
   checkConflicts: boolean;
@@ -231,9 +242,10 @@ export async function rescheduleAppointment(input: RescheduleInput) {
   const updated = await lockDay(input.tenantId, date, async (tx) => {
     if (input.checkConflicts) {
       const native = await getNativeBusyPeriods(tx, input.tenantId, date, zone);
-      const free = isSlotFree([...native, ...external], input.newStart, end, {
-        appointmentId: appointment.id,
-        externalEventId: appointment.externalEventId,
+      const isFree = await slotChecker(tx, input.tenantId, appointment.productId);
+      const free = isFree([...native, ...external], input.newStart, end, {
+        self: { appointmentId: appointment.id, externalEventId: appointment.externalEventId },
+        patientKey: appointment.patientKey,
       });
       if (!free) return null;
     }
@@ -399,6 +411,8 @@ export async function restoreAppointment(input: RestoreInput): Promise<RestoreRe
     select: {
       id: true,
       status: true,
+      productId: true,
+      patientKey: true,
       appointmentDate: true,
       durationMinutes: true,
       customerName: true,
@@ -434,8 +448,10 @@ export async function restoreAppointment(input: RestoreInput): Promise<RestoreRe
 
   const restored = await lockDay(input.tenantId, date, async (tx) => {
     const native = await getNativeBusyPeriods(tx, input.tenantId, date, zone);
-    // An imported visit keeps its link: its own event is the same visit, never a clash (#189).
-    if (!isSlotFree([...native, ...external], start, end, { externalEventId: visit.externalEventId })) {
+    const isFree = await slotChecker(tx, input.tenantId, visit.productId);
+    // An imported visit keeps its link: its own event is the same visit, never a clash (#189). The visit itself is
+    // deleted, so it is not in the busy list.
+    if (!isFree([...native, ...external], start, end, { self: { externalEventId: visit.externalEventId }, patientKey: visit.patientKey })) {
       return "slot_unavailable" as const;
     }
     const done = await unhide(tx, input, { appointmentDate: start, ...rescheduleResetState() });

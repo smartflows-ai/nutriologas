@@ -33,6 +33,7 @@ import { visitLimitBody } from "@/lib/booking-limit";
 import { decideMinors } from "@/lib/minors-policy";
 import { minorsRefusalBody } from "@/lib/minors-booking";
 import { handOffMinorsNotServed } from "@/lib/minors-booking-data";
+import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -197,7 +198,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const duration = product.durationMinutes ?? 30;
+  const duration = product.durationMinutes ?? DEFAULT_SERVICE_DURATION;
   const slot = buildSlot(date, time, duration, bot.businessHours, bot.timeZone);
   if (!slot) {
     return Response.json(
@@ -263,10 +264,10 @@ export async function POST(req: NextRequest) {
     referredByKey: referral.referredByKey,
     referredByName: referral.referredByName,
     bookingChannel: "WHATSAPP",
-    // The sender wrote first, so booking for themselves is verifiable WhatsApp consent. Booking for someone
-    // else is not: that other number never wrote, so the reminder to them stays gated by consent.
-    whatsappConsentAt: forOther ? null : new Date(),
-    whatsappConsentSource: forOther ? null : "WHATSAPP_BOOKING",
+    // The sender wrote first and asked for this visit. Booking for someone else counts too: letting another person
+    // book for you is accepting the reminder (owner, 10-dic). The reminder names who booked it (reminder-messages).
+    whatsappConsentAt: new Date(),
+    whatsappConsentSource: "WHATSAPP_BOOKING",
     notes: reason,
     petName: pet || null,
     petSpecies: bot.usesPets ? petSpecies ?? null : null,
@@ -284,6 +285,7 @@ export async function POST(req: NextRequest) {
       zone: bot.timeZone,
       hours: bot.businessHours,
       durationMinutes: duration,
+      productId: product.id,
       target: slot.start,
       now: new Date(),
     });

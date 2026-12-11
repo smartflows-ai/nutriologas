@@ -10,6 +10,7 @@ import { isBookable } from "@/lib/bookable";
 import { needsStaff } from "@/lib/item-handoff";
 import { toast } from "@/hooks/useToast";
 import { useTranslation } from "@/i18n";
+import { formatDuration } from "@/lib/duration-units";
 
 interface Product {
   id: string;
@@ -63,7 +64,7 @@ export default function ProductCard({ product, bookingEnabled }: { product: Prod
           <div className="absolute top-3 left-3 z-10">
             <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-white/90 dark:bg-gray-900/90 text-gray-700 dark:text-gray-200 flex items-center gap-1">
               <Clock size={12} />{" "}
-              {product.durationMinutes ? fill(t.productUi.minutesShort, { minutes: product.durationMinutes }) : t.productUi.service}
+              {product.durationMinutes ? formatDuration(product.durationMinutes, t.productUi.durationUnits) : t.productUi.service}
             </span>
           </div>
         )}

@@ -1,6 +1,6 @@
 // src/app/api/internal/whatsapp/sync/route.ts
 import { prisma } from "@/lib/db";
-import { ownerTookOverPatch, resolvePatch } from "@/lib/help-actions";
+import { answeredPatch, ownerTookOverPatch, resolvePatch } from "@/lib/help-actions";
 import { isOptOut } from "@/lib/wa-optout";
 import { messageContentOf } from "@/lib/wa-message-content";
 import { fetchMediaAtArrival, noteMediaFromSync } from "@/lib/wa-media-data";
@@ -188,11 +188,21 @@ export async function POST(req: NextRequest) {
     // A person answering from their phone means the chat was taken care of; any reply (the bot's included) ends an
     // "unanswered" help request, because its cause is gone.
     const replied = fromMe && !isEcho && !isReaction;
-    if (replied && chat.helpPriority > 0 && (ownerWroteToContact || String(chat.helpReason ?? "").startsWith("unanswered"))) {
+    // A person's answer from the phone stops the escalation and keeps the request open until it is marked handled
+    // (answeredPatch). Only the "no reply" request clears completely, because its cause is gone with any reply.
+    const unanswered = String(chat.helpReason ?? "").startsWith("unanswered");
+    if (replied && chat.helpPriority > 0 && (ownerWroteToContact || unanswered)) {
+      const helpPatch = unanswered ? resolvePatch() : answeredPatch(timestamp);
       await (prisma as any).whatsAppChat.update({
         where: { id: chat.id },
         // A person writing into a chat paused by a hand-off: it stays paused, as "a person is writing".
-        data: { ...resolvePatch(), ...(ownerWroteToContact && !chat.botEnabled ? ownerTookOverPatch(chat.botPausedReason) : {}) },
+        data: {
+          ...helpPatch,
+          // An "unanswered" request is cleared by this same write, so it does not keep the hand-off reason.
+          ...(ownerWroteToContact && !chat.botEnabled
+            ? ownerTookOverPatch(chat.botPausedReason, chat.helpPriority > 0 && !unanswered)
+            : {}),
+        },
       });
     }
 

@@ -18,6 +18,10 @@ import Pagination from "@/components/admin/Pagination";
 import { useTenantMeta } from "@/components/admin/TenantMeta";
 import { useTranslation } from "@/i18n";
 import { longestBlockMinutes, parseBusinessHours } from "@/lib/business-hours";
+import { formatDuration } from "@/lib/duration-units";
+import DurationField from "@/components/admin/products/DurationField";
+import SpacesCard from "@/components/admin/products/SpacesCard";
+import type { SpaceOption } from "@/components/admin/products/space-types";
 
 interface Product {
   id: string;
@@ -36,6 +40,8 @@ interface Product {
   capacity?: number | null;
   visitModes?: "IN_PERSON" | "ONLINE" | "BOTH" | null;
   botHandling?: BotHandling;
+  /** Spaces the service uses (admin list only). */
+  resources?: Array<{ resourceId: string }>;
 }
 
 // An empty price input becomes undefined (not NaN): an on-request item has no price to type.
@@ -65,6 +71,7 @@ export default function ProductosPage() {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   // Longest open block of the business week, in minutes. Null until the hours load.
   const [longestBlock, setLongestBlock] = useState<number | null>(null);
+  const [durationMissing, setDurationMissing] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -99,6 +106,16 @@ export default function ProductosPage() {
   const handlingHint =
     handlingValue === "STAFF_ONLY" ? t.productsAdmin.handlingHintStaff : handlingValue === "INFO_THEN_STAFF" ? t.productsAdmin.handlingHintInfo : t.productsAdmin.handlingHintAuto;
   // Services a customer can book to learn the price of an on-request one (visible, bookable, fixed price).
+  // Shared spaces of the business (chairs, a room): optional, so a business with none sees only the card.
+  const [spaces, setSpaces] = useState<SpaceOption[]>([]);
+  const loadSpaces = () => {
+    if (!isBookingEnabled) return;
+    fetch(`/api/spaces?t=${Date.now()}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setSpaces(data?.spaces ?? []))
+      .catch((e) => console.error("Error loading spaces:", e));
+  };
+  useEffect(() => { loadSpaces(); }, [isBookingEnabled]);
   const [targetOptions, setTargetOptions] = useState<Array<{ id: string; name: string }>>([]);
   useEffect(() => {
     if (!open || !isBookingEnabled) return;
@@ -176,7 +193,9 @@ export default function ProductosPage() {
       visitModes: null,
       requiresBooking: profile.defaultType === "SERVICE" && isBookingEnabled,
       botHandling: "AUTO",
+      spaceId: null,
     });
+    setDurationMissing(false);
     setOpen(true);
   };
   const openEdit = (p: Product) => {
@@ -197,9 +216,11 @@ export default function ProductosPage() {
       visitModes: p.visitModes ?? null,
       requiresBooking: p.requiresBooking ?? false,
       botHandling: p.botHandling ?? "AUTO",
+      spaceId: p.resources?.[0]?.resourceId ?? null,
     });
     setImages(p.images ?? []);
     setUploadError("");
+    setDurationMissing(false);
     setOpen(true);
   };
 
@@ -235,6 +256,11 @@ export default function ProductosPage() {
   };
 
   const onSubmit = async (data: ProductInput) => {
+    // A service people can book needs a duration: the agenda blocks that much time. The server checks it too.
+    if (data.itemType !== "PHYSICAL" && data.requiresBooking && !data.durationMinutes) {
+      setDurationMissing(true);
+      return;
+    }
     setLoading(true);
     const url = editing ? `/api/products/${editing.id}` : "/api/products";
     const method = editing ? "PUT" : "POST";
@@ -242,7 +268,7 @@ export default function ProductosPage() {
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...data, images }) });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        setSaveError(body?.error === "assessment_target_invalid" ? translateApiError(t, body.error) ?? t.productsAdmin.saveError : t.productsAdmin.saveError);
+        setSaveError(body?.error === "assessment_target_invalid" || body?.error === "durationRequired" || body?.error === "spaceInvalid" ? translateApiError(t, body.error) ?? t.productsAdmin.saveError : t.productsAdmin.saveError);
         return;
       }
       setSaveError("");
@@ -284,6 +310,8 @@ export default function ProductosPage() {
           <Plus size={18} aria-hidden="true" /> {t.crm.products.newProduct}
         </button>
       </div>
+
+      {isBookingEnabled && <SpacesCard spaces={spaces} onChanged={() => { loadSpaces(); fetchProducts(page); }} />}
 
       {/* Add / edit modal */}
       {open && (
@@ -429,7 +457,7 @@ export default function ProductosPage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className={`grid gap-4 ${selectedItemType === "PHYSICAL" ? "grid-cols-2" : "grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"}`}>
                   {priceModeValue !== "ON_REQUEST" && (
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1.5">{priceModeValue === "FROM" ? t.productsAdmin.startingPrice : t.crm.products.modal.price}</label>
@@ -442,7 +470,7 @@ export default function ProductosPage() {
                     {handlingValue === "STAFF_ONLY" && <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.handlingPriceHidden}</p>}
                   </div>
                   )}
-                  <div>
+                  <div className={priceModeValue === "ON_REQUEST" ? "col-span-2" : undefined}>
                     {selectedItemType === "PHYSICAL" ? (
                       <>
                         <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1.5">{t.crm.products.modal.stock}</label>
@@ -453,11 +481,18 @@ export default function ProductosPage() {
                         <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1.5 flex items-center gap-1">
                           <Clock size={13} className="text-primary" /> {t.productsAdmin.duration}
                         </label>
-                        <input {...register("durationMinutes", { setValueAs: toNumberOrNull })} type="number" placeholder={t.productsAdmin.durationPlaceholder} className="input bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800" />
+                        <DurationField
+                          key={editing?.id ?? "new"}
+                          id="durationMinutes"
+                          initialMinutes={typeof durationValue === "number" ? durationValue : null}
+                          onChange={(minutes) => { setValue("durationMinutes", minutes, { shouldDirty: true }); if (minutes) setDurationMissing(false); }}
+                          error={durationMissing && !durationValue ? t.apiErrors.durationRequired : undefined}
+                        />
+                        {!bookingValue && <p className="text-xs text-gray-500 mt-1.5">{t.productsAdmin.durationOptionalHint}</p>}
                         {bookingValue && longestBlock !== null && typeof durationValue === "number" && durationValue > longestBlock && (
                           <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400 mt-1.5">
                             <AlertTriangle size={14} className="shrink-0 mt-px" />
-                            <span>{fill(t.productsAdmin.durationTooLong, { minutes: String(longestBlock) })}</span>
+                            <span>{fill(t.productsAdmin.durationTooLong, { duration: formatDuration(longestBlock, t.productUi.durationUnits) })}</span>
                           </p>
                         )}
                       </>
@@ -472,25 +507,25 @@ export default function ProductosPage() {
                   </div>
                 )}
 
-                <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 select-none cursor-pointer" onClick={() => (document.getElementById('isActive') as HTMLInputElement).click()}>
-                  <input {...register("isActive")} type="checkbox" id="isActive" className="w-4 h-4 accent-primary rounded cursor-pointer" />
+                <label htmlFor="isActive" className="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 select-none cursor-pointer">
+                  <input {...register("isActive")} type="checkbox" id="isActive" className="check-themed mt-0" />
                   <div>
-                    <label htmlFor="isActive" className="text-xs font-semibold text-gray-900 dark:text-gray-200 block cursor-pointer">{t.crm.products.modal.visible}</label>
+                    <span className="text-xs font-semibold text-gray-900 dark:text-gray-200 block">{t.crm.products.modal.visible}</span>
                     <p className="text-xs text-gray-500">{isActiveValue ? t.crm.products.modal.visibleDesc : t.productsAdmin.visibleHidden}</p>
                   </div>
-                </div>
+                </label>
 
                 {selectedItemType === "SERVICE" && isBookingEnabled && !targetValue && (
-                  <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800">
-                    <input {...register("requiresBooking")} disabled={handlingValue !== "AUTO"} type="checkbox" id="requiresBooking" className="w-4 h-4 accent-primary rounded cursor-pointer disabled:opacity-40" />
+                  <label htmlFor="requiresBooking" className={`flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 select-none ${handlingValue !== "AUTO" ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                    <input {...register("requiresBooking")} disabled={handlingValue !== "AUTO"} type="checkbox" id="requiresBooking" className="check-themed mt-0" />
                     <div>
-                      <label htmlFor="requiresBooking" className="text-xs font-semibold text-gray-900 dark:text-gray-200 block cursor-pointer">{t.productsAdmin.bookingEnable}</label>
+                      <span className="text-xs font-semibold text-gray-900 dark:text-gray-200 block">{t.productsAdmin.bookingEnable}</span>
                       <p className="text-xs text-gray-500">{t.productsAdmin.bookingEnableDesc}</p>
                       {bookingValue && !isActiveValue && <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.bookingNeedsVisible}</p>}
                       {!bookingValue && <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.bookingOffHint}</p>}
                       {handlingValue !== "AUTO" && <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">{t.productsAdmin.handlingBookingOff}</p>}
                     </div>
-                  </div>
+                  </label>
                 )}
 
                 {selectedItemType === "SERVICE" && isBookingEnabled && bookingValue && !targetValue && (
@@ -507,6 +542,17 @@ export default function ProductosPage() {
                       <option value="BOTH">{t.productsAdmin.visitModesBoth}</option>
                     </select>
                     <p className="text-xs text-gray-500 mt-1">{visitModeHint}</p>
+                  </div>
+                )}
+
+                {selectedItemType !== "PHYSICAL" && isBookingEnabled && spaces.length > 0 && (
+                  <div>
+                    <label htmlFor="spaceId" className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1.5">{t.productsAdmin.spaceField}</label>
+                    <select id="spaceId" {...register("spaceId", { setValueAs: (v) => (v ? String(v) : null) })} className="input bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800">
+                      <option value="">{t.productsAdmin.spaceNone}</option>
+                      {spaces.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.places})</option>)}
+                    </select>
+                    <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.spaceHint}</p>
                   </div>
                 )}
 
@@ -592,7 +638,7 @@ export default function ProductosPage() {
                     <span className={`badge text-xs ${p.isActive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>{p.isActive ? t.crm.products.active : t.crm.products.inactive}</span>
                     {p.itemType === "SERVICE" ? (
                       <span className="badge text-xs bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 flex items-center gap-1">
-                        <Clock size={11} /> {p.durationMinutes ? fill(t.productUi.minutesShort, { minutes: p.durationMinutes }) : t.productUi.service}
+                        <Clock size={11} /> {p.durationMinutes ? formatDuration(p.durationMinutes, t.productUi.durationUnits) : t.productUi.service}
                       </span>
                     ) : (
                       <span className={`badge text-xs ${p.stock <= 5 ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-700 dark:text-gray-200"}`}>{t.crm.products.stock} {p.stock}</span>
@@ -632,7 +678,7 @@ export default function ProductosPage() {
                             {needsStaff(p) && <StatusBadge icon={UserRound}>{t.productsAdmin.handlingBadge}</StatusBadge>}
                             {p.itemType === "SERVICE" && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-primary dark:bg-gray-800 dark:text-primary">
-                                <Clock size={10} /> {t.productUi.service} {p.durationMinutes ? `• ${p.durationMinutes}m` : ""}
+                                <Clock size={10} /> {t.productUi.service} {p.durationMinutes ? `• ${formatDuration(p.durationMinutes, t.productUi.durationUnits)}` : ""}
                               </span>
                             )}
                           </div>

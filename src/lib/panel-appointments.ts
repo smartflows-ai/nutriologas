@@ -36,7 +36,7 @@ export const realPanelDeps: PanelDeps = {
   findProduct: (tenantId, productId, { activeOnly }) =>
     prisma.product.findFirst({
       where: { id: productId, tenantId, deletedAt: null, ...(activeOnly ? { isActive: true } : {}) },
-      select: { id: true, name: true, durationMinutes: true, requiresBooking: true, visitModes: true },
+      select: { id: true, name: true, durationMinutes: true, itemType: true, requiresBooking: true, visitModes: true },
     }),
   // One guest account per phone; upsert so two first bookings at once never collide (security review, my #7).
   guestUserId: async (tenantId, phone, name) => {
@@ -52,7 +52,7 @@ export const realPanelDeps: PanelDeps = {
   knownPatientName: async (tenantId, phone) => (await getKnownPatient(tenantId, patientKeyOf(phone)))?.name ?? null,
   createVisit: async (input) => {
     const result = await createAppointment({ ...input, calendar: { ...input.calendar } });
-    return result.ok ? { ok: true, appointment: result.appointment } : { ok: false };
+    return result.ok ? { ok: true, appointment: result.appointment } : { ok: false, conflict: result.conflict };
   },
   updateVisit: (tenantId, visit, changes, checkConflicts) => updateVisit(tenantId, visit, changes, checkConflicts),
   reopenVisit: (tenantId, visit, toStatus, now) => reopenVisit(tenantId, visit, toStatus, now),
