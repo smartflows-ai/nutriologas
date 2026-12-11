@@ -45,7 +45,6 @@ const OUT_OF_SCOPE = "not a question or a notice (drawer, side panel, viewer, ga
 
 // 1. The dark overlay.
 check("only Dialog draws a full-screen overlay", /fixed inset-0/, [`${PIECES}Dialog.tsx`], {
-  "src/app/admin/social-campaign/page.tsx": "group D",
   "src/app/admin/pedidos/[id]/OrderStatusSelect.tsx": "group E",
   "src/components/admin/team/TempPasswordDialog.tsx": "group E",
   "src/components/admin/CreditsDrawer.tsx": OUT_OF_SCOPE,
@@ -62,7 +61,6 @@ check("only Dialog draws a full-screen overlay", /fixed inset-0/, [`${PIECES}Dia
 
 // 2. A dialog role written by hand.
 check("only Dialog declares a dialog role", /role=["'](alert)?dialog["']/, [`${PIECES}Dialog.tsx`], {
-  "src/app/admin/social-campaign/page.tsx": "group D",
   "src/components/admin/team/TempPasswordDialog.tsx": "group E",
   "src/components/admin/FormPanel.tsx": OUT_OF_SCOPE,
   "src/components/admin/whatsapp/media/MediaImage.tsx": OUT_OF_SCOPE,

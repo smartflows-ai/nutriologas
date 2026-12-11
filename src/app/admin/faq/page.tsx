@@ -3,7 +3,9 @@ import { useState, useEffect } from "react";
 import { Trash2, Plus, GripVertical, Check, Pencil, Eye, EyeOff, HelpCircle } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import FormPanel from "@/components/admin/FormPanel";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { notify } from "@/components/ui/feedback/notify";
+import { fill } from "@/lib/utils";
 
 interface FAQ {
   id: string;
@@ -26,8 +28,8 @@ export default function FAQPage() {
   const [editQuestion, setEditQuestion] = useState("");
   const [editAnswer, setEditAnswer] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
 
   const fetchFaqs = async () => {
     const res = await fetch(`/api/faqs?t=${Date.now()}`);
@@ -57,16 +59,21 @@ export default function FAQPage() {
     }
   };
 
-  const confirmDeleteFaq = async () => {
-    if (!deletingId || isDeleting) return;
-    setIsDeleting(true);
-    try {
-      await fetch(`/api/faqs/${deletingId}`, { method: "DELETE" });
-      await fetchFaqs();
-    } finally {
-      setIsDeleting(false);
-      setDeletingId(null);
-    }
+  // Deleting asks first (danger): api/faqs/[id] DELETE erases the row, so the WhatsApp assistant stops using it.
+  const requestDeleteFaq = async (faq: FAQ) => {
+    const confirmed = await askFirst({
+      title: fill(t.confirmUi.deleteNamedTitle, { name: faq.question }),
+      description: t.crm.faq.deleteConsequence,
+      confirmLabel: t.confirmUi.deleteFaqAction,
+      tone: "danger",
+      action: async () => {
+        const res = await fetch(`/api/faqs/${faq.id}`, { method: "DELETE" });
+        if (!res.ok) throw await res.json().catch(() => ({}));
+      },
+    });
+    if (!confirmed) return;
+    notify.success(fill(t.confirmUi.deletedNamed, { name: faq.question }));
+    await fetchFaqs();
   };
 
   const toggleActive = async (faq: FAQ) => {
@@ -283,8 +290,9 @@ export default function FAQPage() {
                       <Pencil size={16} />
                     </button>
                     <button
-                      onClick={() => setDeletingId(faq.id)}
+                      onClick={() => void requestDeleteFaq(faq)}
                       title={t.adminUi.faqDelete}
+                      aria-label={t.confirmUi.deleteFaqAction}
                       className="p-2 rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-500 transition-colors flex justify-center"
                     >
                       <Trash2 size={16} />
@@ -296,17 +304,7 @@ export default function FAQPage() {
           </div>
         )}
       </div>
-      {deletingId && (
-        <ConfirmModal
-          title={t.confirmUi.deleteTitle}
-          message={t.crm.faq.deleteConfirm}
-          confirmLabel={t.confirmUi.deleteAction}
-          variant="danger"
-          isBusy={isDeleting}
-          onConfirm={() => void confirmDeleteFaq()}
-          onCancel={() => setDeletingId(null)}
-        />
-      )}
+      {confirmDialog}
     </div>
   );
 }

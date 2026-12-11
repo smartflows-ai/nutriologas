@@ -13,7 +13,8 @@ import StatusBadge from "@/components/ui/StatusBadge";
 import { needsStaff, type BotHandling } from "@/lib/item-handoff";
 import ImageCropperModal from "@/components/admin/ImageCropperModal";
 import FormPanel from "@/components/admin/FormPanel";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { notify } from "@/components/ui/feedback/notify";
 import Pagination from "@/components/admin/Pagination";
 import { useTenantMeta } from "@/components/admin/TenantMeta";
 import { useTranslation } from "@/i18n";
@@ -73,8 +74,8 @@ export default function ProductosPage() {
   const [longestBlock, setLongestBlock] = useState<number | null>(null);
   const [durationMissing, setDurationMissing] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
 
   const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<ProductInput>({
     resolver: zodResolver(productSchema),
@@ -282,16 +283,24 @@ export default function ProductosPage() {
     }
   };
 
-  const confirmDeleteProduct = async () => {
-    if (!deletingId || isDeleting) return;
-    setIsDeleting(true);
-    try {
-      await fetch(`/api/products/${deletingId}`, { method: "DELETE" });
-      await fetchProducts(page);
-    } finally {
-      setIsDeleting(false);
-      setDeletingId(null);
-    }
+  // Deleting asks first (danger) and names the item. The server deletes it, or hides it when appointments, orders
+  // or reviews point to it (api/products/[id] DELETE answers deleted: "hard" | "soft"); its photos go either way.
+  const requestDeleteProduct = async (p: Product) => {
+    const result: { deleted?: string } = {};
+    const confirmed = await askFirst({
+      title: fill(t.confirmUi.deleteNamedTitle, { name: p.name }),
+      description: t.crm.products.modal.deleteConsequence,
+      confirmLabel: p.itemType === "SERVICE" ? t.confirmUi.deleteServiceAction : t.confirmUi.deleteProductAction,
+      tone: "danger",
+      action: async () => {
+        const res = await fetch(`/api/products/${p.id}`, { method: "DELETE" });
+        if (!res.ok) throw await res.json().catch(() => ({}));
+        result.deleted = (await res.json().catch(() => ({}))).deleted;
+      },
+    });
+    if (!confirmed) return;
+    notify.success(fill(result.deleted === "soft" ? t.confirmUi.hiddenNamed : t.confirmUi.deletedNamed, { name: p.name }));
+    await fetchProducts(page);
   };
 
   return (
@@ -647,7 +656,7 @@ export default function ProductosPage() {
                 </div>
                 <div className="flex flex-col gap-1 flex-shrink-0">
                   <button onClick={() => openEdit(p)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-primary transition-colors"><Pencil size={16} /></button>
-                  <button onClick={() => setDeletingId(p.id)} aria-label={t.confirmUi.deleteAction} className="p-2 rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>
+                  <button onClick={() => void requestDeleteProduct(p)} aria-label={t.confirmUi.deleteAction} className="p-2 rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>
                 </div>
               </div>
             ))}
@@ -700,7 +709,7 @@ export default function ProductosPage() {
                     <td className="px-4 py-3">
                       <div className="flex gap-2 justify-end">
                         <button onClick={() => openEdit(p)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 hover:text-primary transition-colors"><Pencil size={16} /></button>
-                        <button onClick={() => setDeletingId(p.id)} aria-label={t.confirmUi.deleteAction} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-gray-500 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>
+                        <button onClick={() => void requestDeleteProduct(p)} aria-label={t.confirmUi.deleteAction} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-gray-500 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>
                       </div>
                     </td>
                   </tr>
@@ -730,17 +739,7 @@ export default function ProductosPage() {
           }}
         />
       )}
-      {deletingId && (
-        <ConfirmModal
-          title={t.confirmUi.deleteTitle}
-          message={t.crm.products.modal.deleteConfirm}
-          confirmLabel={t.confirmUi.deleteAction}
-          variant="danger"
-          isBusy={isDeleting}
-          onConfirm={() => void confirmDeleteProduct()}
-          onCancel={() => setDeletingId(null)}
-        />
-      )}
+      {confirmDialog}
     </div>
   );
 }

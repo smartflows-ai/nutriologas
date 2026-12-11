@@ -524,6 +524,7 @@ export interface Translations {
         updateBtn: string;
         createBtn: string;
         deleteConfirm: string;
+        deleteConsequence: string,
         cropTitle: string;
         uploadError: string;
       };
@@ -544,6 +545,7 @@ export interface Translations {
       subtitle: string;
       newBanner: string;
       deleteConfirm: string;
+      deleteConsequence: string,
       addTitle: string;
       fileLabel: string;
       replace: string;
@@ -599,6 +601,7 @@ export interface Translations {
       subtitle: string;
       newQuestionBtn: string;
       deleteConfirm: string;
+      deleteConsequence: string,
       addTitle: string;
       questionLabel: string;
       questionPlaceholder: string;
@@ -1010,6 +1013,7 @@ export interface Translations {
       modalDeleteTitle: string;
       modalDeleteDesc1: string;
       modalDeleteDesc2: string;
+      deleteConsequence: string,
       cancel: string;
       deleting: string;
       pausedByCredits: string;
@@ -1481,6 +1485,18 @@ export interface Translations {
     cancelOrderAction: string;
     cancelVisitTitle: string;
     cancelVisitAction: string;
+    /** Delete buttons say verb + thing; a product of type SERVICE is a service. */
+    deleteServiceAction: string;
+    deleteProductAction: string;
+    deleteImageAction: string;
+    /** A carousel image without a description. */
+    deleteImageTitle: string;
+    deleteFaqAction: string;
+    deleteCampaignAction: string;
+    /** Notices after a delete: {name} is the thing; hidden when the server kept it for its history. */
+    deletedNamed: string;
+    hiddenNamed: string;
+    deletedImage: string;
   };
   /** Shared texts of the confirm and feedback pieces (src/components/ui/feedback). */
   feedback: {
