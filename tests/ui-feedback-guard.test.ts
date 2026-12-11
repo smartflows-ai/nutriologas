@@ -45,8 +45,6 @@ const OUT_OF_SCOPE = "not a question or a notice (drawer, side panel, viewer, ga
 
 // 1. The dark overlay.
 check("only Dialog draws a full-screen overlay", /fixed inset-0/, [`${PIECES}Dialog.tsx`], {
-  "src/app/admin/pedidos/[id]/OrderStatusSelect.tsx": "group E",
-  "src/components/admin/team/TempPasswordDialog.tsx": "group E",
   "src/components/admin/CreditsDrawer.tsx": OUT_OF_SCOPE,
   "src/components/admin/AdminSidebar.tsx": OUT_OF_SCOPE,
   "src/components/admin/FormPanel.tsx": OUT_OF_SCOPE,
@@ -59,24 +57,18 @@ check("only Dialog draws a full-screen overlay", /fixed inset-0/, [`${PIECES}Dia
   "src/components/marketing/SignInModal.tsx": OUT_OF_SCOPE,
 });
 
-// 2. A dialog role written by hand.
-check("only Dialog declares a dialog role", /role=["'](alert)?dialog["']/, [`${PIECES}Dialog.tsx`], {
-  "src/components/admin/team/TempPasswordDialog.tsx": "group E",
+// 2. A dialog role written by hand. Passing role to <Dialog> as its first prop (an alertdialog) is the shared piece.
+check("only Dialog declares a dialog role", /(?<!<Dialog\s+)role=["'](alert)?dialog["']/, [`${PIECES}Dialog.tsx`], {
   "src/components/admin/FormPanel.tsx": OUT_OF_SCOPE,
   "src/components/admin/whatsapp/media/MediaImage.tsx": OUT_OF_SCOPE,
 });
 
 // 3. The toast library: notify is the only door.
 check("only notify and FeedbackToaster import the toast library", /from ["']sonner["']/, [`${PIECES}notify.tsx`, `${PIECES}FeedbackToaster.tsx`], {
-  "src/components/admin/CreditsDrawer.tsx": "group E",
-  "src/components/chat/ChatAssistant.tsx": "group E",
 });
 
 // 4. The old hand-made toast.
 check("nobody imports the old hand-made toast", /from ["']@\/hooks\/useToast["']/, [], {
-  "src/components/admin/team/TeamManager.tsx": "group E",
-  "src/components/admin/team/useTeam.ts": "group E",
-  "src/components/admin/team/StaffWhatsappField.tsx": "group E",
   "src/components/shop/AddToCartButton.tsx": "group F",
   "src/components/shop/ProductCard.tsx": "group F",
   "src/components/shop/ReviewForm.tsx": "group F",

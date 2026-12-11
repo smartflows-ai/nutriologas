@@ -1332,6 +1332,7 @@ export const es: Translations = {
       remaining: "Disponible",
       recharge: "Recargar créditos",
       exhaustedToast: "Has agotado tus créditos de Newy AI este mes. Recarga para continuar usando el asistente y las campañas sociales.",
+      statusLoadError: "No se pudo leer tu saldo de Créditos Newy AI. Vuelve a intentarlo en un momento.",
       warningToast: "Te queda menos del 10% de créditos de Newy AI. Recarga pronto para no interrumpir el servicio.",
       campaignPausedByCredits: "Pausada por créditos insuficientes",
       resumeOnRecharge: "Se reactivará automáticamente al recargar",

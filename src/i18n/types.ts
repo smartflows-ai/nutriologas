@@ -1164,6 +1164,7 @@ export interface Translations {
       remaining: string;
       recharge: string;
       exhaustedToast: string;
+      statusLoadError: string;
       warningToast: string;
       campaignPausedByCredits: string;
       resumeOnRecharge: string;

@@ -4,9 +4,8 @@
 // One action at a time: a second click while a request is in flight is ignored, so a password is never
 // reset twice (the first temporary password would already be invalid when the dialog shows it).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "@/hooks/useToast";
 import { useTranslation } from "@/i18n";
-import { translateApiError } from "@/i18n/validation";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
 import { LOGIN_PATH } from "@/lib/account-state";
 import type { StaffUser, TeamOverview } from "@/lib/staff-users";
 
@@ -19,6 +18,8 @@ interface ActionOutcome {
   // Set only after a password reset: shown once by the caller and never stored here.
   tempPassword?: string;
   isDone: boolean;
+  /** Why it failed, translated (never the server's raw answer); the caller shows it where the action was asked. */
+  error?: string;
 }
 
 export function useTeam() {
@@ -69,15 +70,11 @@ export function useTeam() {
       });
       if (leaveIfSignedOut(res.status)) return { isDone: false };
       const data: { error?: string; tempPassword?: string } = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast(translateApiError(t, data.error ?? "internal_error") ?? "");
-        return { isDone: false };
-      }
+      if (!res.ok) return { isDone: false, error: feedbackErrorText(t, data) };
       await load();
       return { isDone: true, tempPassword: data.tempPassword };
-    } catch {
-      toast(translateApiError(t, "internal_error") ?? "");
-      return { isDone: false };
+    } catch (err) {
+      return { isDone: false, error: feedbackErrorText(t, err) };
     } finally {
       isRunning.current = false;
       setIsBusy(false);
