@@ -68,6 +68,10 @@ test("the connect window is the shared Dialog and shows translated errors inside
   assert.match(CONNECT, /role="alert"/);
 });
 
+test("a click outside or Escape does not close the QR window while the phone scans it", () => {
+  assert.match(CONNECT, /<Dialog\b[^>]*dismissible=\{step !== "qr"\}/);
+});
+
 test("the help and sending cards save once and show the result beside their control", () => {
   for (const code of [HELP, RISK]) {
     assert.match(code, /from ["']@\/components\/ui\/feedback\/useAction["']/);

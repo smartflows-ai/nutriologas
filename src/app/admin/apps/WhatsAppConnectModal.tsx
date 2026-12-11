@@ -134,7 +134,8 @@ export default function WhatsAppConnectModal({
   }, []);
 
   return (
-    <Dialog title={t.crm.apps.whatsappModal.title} onClose={onClose}>
+    // While the QR shows, a stray click outside or Escape must not close it: the person is holding the phone.
+    <Dialog title={t.crm.apps.whatsappModal.title} onClose={onClose} dismissible={step !== "qr"}>
       <div className="mt-4">
         {error && (
           <p role="alert" className="mb-4 flex items-start gap-2 text-sm text-[color:var(--feedback-danger)]">
