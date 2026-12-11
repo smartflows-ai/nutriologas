@@ -45,9 +45,6 @@ const OUT_OF_SCOPE = "not a question or a notice (drawer, side panel, viewer, ga
 
 // 1. The dark overlay.
 check("only Dialog draws a full-screen overlay", /fixed inset-0/, [`${PIECES}Dialog.tsx`], {
-  "src/app/admin/citas/page.tsx": "group A",
-  "src/components/crm/CalendarView.tsx": "group A",
-  "src/components/admin/VisitNoteDialog.tsx": "group A",
   "src/app/admin/whatsapp/page.tsx": "group B",
   "src/app/admin/apps/page.tsx": "group B",
   "src/app/admin/apps/WhatsAppConnectModal.tsx": "group B",
@@ -68,7 +65,6 @@ check("only Dialog draws a full-screen overlay", /fixed inset-0/, [`${PIECES}Dia
 
 // 2. A dialog role written by hand.
 check("only Dialog declares a dialog role", /role=["'](alert)?dialog["']/, [`${PIECES}Dialog.tsx`], {
-  "src/app/admin/citas/page.tsx": "group A",
   "src/app/admin/whatsapp/page.tsx": "group B",
   "src/app/admin/apps/WhatsAppConnectModal.tsx": "group B",
   "src/app/admin/social-campaign/page.tsx": "group D",
@@ -79,9 +75,6 @@ check("only Dialog declares a dialog role", /role=["'](alert)?dialog["']/, [`${P
 
 // 3. The toast library: notify is the only door.
 check("only notify and FeedbackToaster import the toast library", /from ["']sonner["']/, [`${PIECES}notify.tsx`, `${PIECES}FeedbackToaster.tsx`], {
-  "src/app/admin/citas/page.tsx": "group A",
-  "src/components/crm/CalendarView.tsx": "group A",
-  "src/components/admin/VisitNoteDialog.tsx": "group A",
   "src/app/admin/whatsapp/page.tsx": "group B",
   "src/components/admin/CreditsDrawer.tsx": "group E",
   "src/components/chat/ChatAssistant.tsx": "group E",

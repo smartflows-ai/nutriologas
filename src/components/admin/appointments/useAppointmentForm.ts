@@ -5,7 +5,9 @@
 // One action at a time: a double click never creates two visits.
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n";
-import { translateApiError } from "@/i18n/validation";
+import { localeFor } from "@/lib/utils";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
 import { markSlots } from "@/lib/business-hours";
 import { clinicDateKeyOf, clinicDateTime, clinicTimeOf } from "@/lib/clinic-time";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
@@ -16,6 +18,7 @@ import { buildFullPhone, defaultDialCodeForZone, splitFullPhone } from "@/lib/ph
 import type { VisitPrefill } from "@/lib/chat-appointment";
 import { isPlausibleFullName } from "@/lib/full-name";
 import type { AppointmentItem, FreeSlot, ServiceOption, VisitModality } from "./types";
+import { visitQuestion, visitWhen } from "./visit-feedback";
 
 export type FormTarget =
   /** prefill: a new visit started from a WhatsApp chat (src/lib/chat-appointment.ts). */
@@ -57,7 +60,9 @@ function useKnownPatient(phone: string, enabled: boolean) {
 }
 
 export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
   const zone = useBusinessTimeZone();
   const visit = target.mode === "edit" ? target.visit : null;
   const original = useMemo(() => {
@@ -241,6 +246,18 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
       setError(t.agenda.form.noChanges);
       return;
     }
+    // D7: a new time sends the patient a WhatsApp, so it asks first (only a visit with a phone gets one).
+    // A change of name, note or any other field saves without asking.
+    if (visit && "appointmentDate" in body) {
+      const when = visitWhen(new Date(at), localeFor(lang), zone);
+      const question = visitQuestion(t, {
+        action: "move",
+        hasPhone: Boolean(visit.customerPhone?.trim()),
+        time: when.time,
+        date: when.dayKey !== original?.day ? when.day : null,
+      });
+      if (question && !(await askFirst(question))) return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -258,9 +275,9 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
         setAlternatives(Array.isArray(data.alternatives) ? data.alternatives : []);
         setCanOverride(canOverbook && !override);
       }
-      setError(translateApiError(t, data.error) || t.agenda.toastUpdateError);
-    } catch {
-      setError(t.agenda.toastUpdateErrorNet);
+      setError(feedbackErrorText(t, data.error));
+    } catch (failure) {
+      setError(feedbackErrorText(t, failure));
     } finally {
       setBusy(false);
     }
@@ -328,5 +345,6 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     submit,
     pickAlternative,
     dismissRefusal,
+    confirmDialog,
   };
 }

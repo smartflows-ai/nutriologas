@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarArrowDown, ChevronLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import ConfirmModal from "@/components/shared/ConfirmModal";
 import { useTranslation } from "@/i18n";
-import { translateApiError } from "@/i18n/validation";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
 import { samePhoneOtherName } from "@/lib/import-rows";
 import { patientKeyOf } from "@/lib/patient-key";
 import { fill } from "@/lib/utils";
@@ -223,7 +223,7 @@ export default function ImportScreen() {
         {header}
         {picker}
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {translateApiError(t, table.loadError ?? "internal_error")}
+          {feedbackErrorText(t, table.loadError)}
         </p>
       </div>
     );
@@ -382,7 +382,7 @@ export default function ImportScreen() {
               )}
               {table.actionError && (
                 <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-                  {translateApiError(t, table.actionError)}
+                  {feedbackErrorText(t, table.actionError)}
                 </p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -446,11 +446,13 @@ export default function ImportScreen() {
           onCancel={() => setPendingRange(null)}
         />
       )}
-      {table.phase === "confirm" && table.preview && (
+      {/* Stays open while it imports: its button shows the work and nothing can close it halfway. */}
+      {(table.phase === "confirm" || table.phase === "importing") && table.preview && (
         <ConfirmModal
           title={ti.summaryTitle}
           message={summaryText}
           confirmLabel={ti.summaryConfirm}
+          isBusy={table.phase === "importing"}
           onConfirm={() => void table.confirmImport()}
           onCancel={table.cancelImport}
         />

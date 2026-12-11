@@ -2,10 +2,12 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending: one way to ask before an action and report its result (2026-12-11, plan `.claude/plans/confirmaciones-ui.plan.md`, PR 1 of 8, branch `feat/ui-confirm-feedback`, not merged)
+### Pending: one way to ask before an action and report its result (2026-12-11, plan `.claude/plans/confirmaciones-ui.plan.md`, 8 parts as commits on one branch `feat/ui-confirm-feedback` (D10), not pushed)
 
-- PR 1 adds the shared pieces (`src/components/ui/feedback/`), the status tokens, the layer scale, the notices bottom right (also on the phone), every text the groups will use (D6, D7, D8), the guard `tests/ui-feedback-guard.test.ts` and the rule in `ui-tenant.md`. No screen is migrated yet; `ConfirmModal` is a wrapper with the same props, so its 9 screens get the focus handling and the busy lock now. No database change, no n8n change.
-- Still to do: PR 2 to 7 (one group of screens each, in parallel after PR 1 merges), PR 8 (remove `useToast` and `ConfirmModal`, empty the guard lists). The owner's round on the test business after each deploy (plan section 7).
+- Part 1 adds the shared pieces (`src/components/ui/feedback/`), the status tokens, the layer scale, the notices bottom right (also on the phone), every text the groups will use (D6, D7, D8), the guard `tests/ui-feedback-guard.test.ts` and the rule in `ui-tenant.md`. No screen is migrated yet; `ConfirmModal` is a wrapper with the same props, so its 9 screens get the focus handling and the busy lock now. No database change, no n8n change.
+- Part 2 (group A, agenda): confirming, reopening to confirmed and cancelling a visit ask first, and so does saving an edit with a new time (D6, D7, D11), only for a visit with a phone (the server sends no WhatsApp without one). One notice per action; the restore-times and clinical-note windows use the shared `Dialog`; the import summary stays open while it imports; no raw error text. The unused `src/components/crm/CalendarView.tsx` was removed (it rendered calendar descriptions as HTML). Rules: `src/components/admin/appointments/visit-feedback.ts`, tests `tests/visit-feedback.test.ts`. Not checked in a browser.
+- Still to do: parts C, B, D, E, F (one group of screens each, one after the other), then G (remove `useToast` and `ConfirmModal`, empty the guard lists). Push, PR and merge once at the end; the round on the test business after the deploy (plan section 7).
+- Found in part 2, not changed: the five `@fullcalendar/*` packages in `package.json` are no longer imported anywhere.
 
 ### Pending: shared spaces for simultaneous visits (2026-12-10, branch `feat/concurrent-appointments`, PR #227, commits `ebdbbf9` and `08ef49c`, not merged)
 

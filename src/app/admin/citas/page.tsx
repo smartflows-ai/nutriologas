@@ -7,7 +7,6 @@ import { Calendar as CalendarIcon, CalendarArrowDown, Clock, Search, RefreshCw, 
 import { localeFor, fill } from "@/lib/utils";
 import { useTranslation } from "@/i18n";
 import { useCalendarAccount } from "@/hooks/useCalendarAccount";
-import { translateApiError } from "@/i18n/validation";
 import Pagination from "@/components/admin/Pagination";
 import VisitNoteDialog from "@/components/admin/VisitNoteDialog";
 import ConfirmModal from "@/components/shared/ConfirmModal";
@@ -21,7 +20,11 @@ import { IN_CALENDAR } from "@/lib/agenda-calendar-rows";
 import { clinicDateKeyOf } from "@/lib/clinic-time";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import FilterChip from "@/components/ui/FilterChip";
-import { toast } from "sonner";
+import Dialog from "@/components/ui/feedback/Dialog";
+import { notify } from "@/components/ui/feedback/notify";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
+import { noticeActionOfStatus, savedNotice, statusNotice, visitQuestion, visitWhen, type Notice } from "@/components/admin/appointments/visit-feedback";
 import Link from "next/link";
 
 /** Mini-calendar for interactive date navigation */
@@ -287,44 +290,52 @@ function CitasContent() {
     setPage(1);
   };
 
-  const updateStatus = async (id: string, newStatus: string) => {
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
+  const showNotice = (notice: Notice | null) => {
+    if (notice) notify[notice.kind](notice.message);
+  };
+
+  const updateStatus = async (id: string, newStatus: VisitStatus) => {
     setUpdatingId(id);
-    setUpdatingStatus(newStatus as VisitStatus);
+    setUpdatingStatus(newStatus);
     try {
       const res = await fetch(`/api/appointments/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         setRefreshKey((k) => k + 1);
-        if (data.calendarSynced === false) toast.warning(t.agenda.toastCalendarNotUpdated);
-        if (newStatus === "CONFIRMED") {
-          if (data.whatsappSent) {
-            toast.success(t.agenda.toastConfirmedWa);
-          } else if (data.whatsappReason) {
-            toast.info(fill(t.agenda.toastConfirmedWaReason, { reason: data.whatsappReason }));
-          } else {
-            toast.success(t.agenda.toastConfirmed);
-          }
-        } else if (newStatus === "COMPLETED") {
-          toast.success(t.agenda.toastCompleted);
-        } else if (newStatus === "CANCELLED") {
-          toast.error(t.agenda.toastCancelled);
-        } else if (newStatus === "NO_SHOW") {
-          toast.warning(t.agenda.toastNoShow);
-        }
+        showNotice(statusNotice(t, newStatus, data));
       } else {
-        const d = await res.json();
-        toast.error(translateApiError(t, d.error) || t.agenda.toastUpdateError);
+        notify.error(feedbackErrorText(t, data.error));
       }
-    } catch {
-      toast.error(t.agenda.toastUpdateErrorNet);
+    } catch (error) {
+      notify.error(feedbackErrorText(t, error));
     } finally {
       setUpdatingId(null);
       setUpdatingStatus(null);
     }
+  };
+
+  // D6 and D11: a change that sends the patient a WhatsApp (confirm, reopen to confirmed, cancel) asks first.
+  // The server sends it only to a visit with a phone, so a visit without one changes at once.
+  const requestStatus = async (id: string, newStatus: VisitStatus) => {
+    const visit = items.find((item) => item.id === id);
+    const action = noticeActionOfStatus(newStatus);
+    if (visit && action) {
+      const when = visitWhen(new Date(visit.appointmentDate), locale, zone);
+      const question = visitQuestion(t, {
+        action,
+        hasPhone: Boolean(visit.customerPhone?.trim()),
+        time: when.time,
+        date: action === "cancel" && when.dayKey !== todayKey ? when.day : null,
+      });
+      if (question && !(await askFirst(question))) return;
+    }
+    void updateStatus(id, newStatus);
   };
 
   // Soft delete: the visit leaves the agenda and frees its time; it stays in "Eliminadas" with who and when.
@@ -334,15 +345,15 @@ function CitasContent() {
     setUpdatingId(visit.id);
     try {
       const res = await fetch(`/api/appointments/${visit.id}`, { method: "DELETE" });
+      const d = await res.json().catch(() => ({}));
       if (res.ok) {
-        toast.success(t.agenda.toastDeleted);
+        notify.success(t.agenda.toastDeleted);
         refresh();
       } else {
-        const d = await res.json().catch(() => ({}));
-        toast.error(translateApiError(t, d.error) || t.agenda.toastUpdateError);
+        notify.error(feedbackErrorText(t, d.error));
       }
-    } catch {
-      toast.error(t.agenda.toastUpdateErrorNet);
+    } catch (error) {
+      notify.error(feedbackErrorText(t, error));
     } finally {
       setUpdatingId(null);
       setDeleting(null);
@@ -360,18 +371,17 @@ function CitasContent() {
       });
       const d = await res.json().catch(() => ({}));
       if (res.ok) {
-        toast.success(t.agenda.toastRestored);
-        if (d.calendarSynced === false) toast.warning(t.agenda.toastCalendarNotUpdated);
+        showNotice(savedNotice(t, t.agenda.toastRestored, d.calendarSynced !== false));
         setRestoring(null);
         refresh();
       } else if (d.error === "slot_unavailable" || d.error === "outside_business_hours") {
         setRestoring({ visit, alternatives: Array.isArray(d.alternatives) ? d.alternatives : [] });
       } else {
         setRestoring(null);
-        toast.error(translateApiError(t, d.error) || t.agenda.toastUpdateError);
+        notify.error(feedbackErrorText(t, d.error));
       }
-    } catch {
-      toast.error(t.agenda.toastUpdateErrorNet);
+    } catch (error) {
+      notify.error(feedbackErrorText(t, error));
     } finally {
       setUpdatingId(null);
     }
@@ -379,8 +389,7 @@ function CitasContent() {
 
   const onFormSaved = (kind: "created" | "updated", calendarSynced: boolean) => {
     setFormTarget(null);
-    toast.success(kind === "created" ? t.agenda.toastCreated : t.agenda.toastUpdated);
-    if (!calendarSynced) toast.warning(t.agenda.toastCalendarNotUpdated);
+    showNotice(savedNotice(t, kind === "created" ? t.agenda.toastCreated : t.agenda.toastUpdated, calendarSynced));
     refresh();
   };
 
@@ -601,7 +610,7 @@ function CitasContent() {
                   canNotes={canNotes}
                   busy={updatingId === appt.id}
                   busyStatus={updatingId === appt.id ? updatingStatus : null}
-                  onStatus={updateStatus}
+                  onStatus={requestStatus}
                   onNotes={setEditingNotesId}
                   onEdit={canEdit ? (a) => setFormTarget({ mode: "edit", visit: a }) : undefined}
                   onDelete={canDelete ? setDeleting : undefined}
@@ -652,17 +661,8 @@ function CitasContent() {
 
       {/* ── Restore into a taken slot: pick one of the nearest free times ── */}
       {restoring && (
-        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-4" onClick={() => setRestoring(null)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="restore-times-title"
-            className="bg-white dark:bg-gray-950 rounded-xl shadow-lg w-full max-w-md p-6 border border-gray-200 dark:border-gray-800 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 id="restore-times-title" className="text-lg font-semibold text-gray-900 dark:text-white">
-              {t.agenda.alternativesTitle}
-            </h3>
+        <Dialog title={t.agenda.alternativesTitle} onClose={() => setRestoring(null)} busy={updatingId === restoring.visit.id}>
+          <div className="space-y-4">
             <AlternativesPicker
               alternatives={restoring.alternatives}
               locale={locale}
@@ -675,8 +675,10 @@ function CitasContent() {
               </button>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
+
+      {confirmDialog}
     </div>
   );
 }

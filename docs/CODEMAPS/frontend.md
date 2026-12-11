@@ -26,7 +26,7 @@ admin/      AdminSidebar (serviceFirst label, integration filtering) CreditsBadg
             whatsapp/media/  MediaBubble MediaImage MediaDocument MediaNotice useMediaUrl useAppliedSrc media-view.ts (chat files, #182)
             WhatsAppRiskCard WhatsAppPauseBanner ConnectCalendarButton StaffNoSections
 auth/       ChangePasswordForm (used by cambiar-contrasena)
-crm/        SalesChart AppointmentsChart ProductsChart RatingsChart CampaignMetrics CalendarView DashboardFilters
+crm/        SalesChart AppointmentsChart ProductsChart RatingsChart CampaignMetrics DashboardFilters
 chat/       ChatAssistant AssistantThinkingIndicator
 marketing/  landing sections + OnboardingModal (signup) SignInModal DemoModal
 shared/     ConfirmModal (wrapper over ui/feedback/ConfirmDialog until PR 8)

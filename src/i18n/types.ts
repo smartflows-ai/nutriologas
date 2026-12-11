@@ -1618,6 +1618,11 @@ export interface Translations {
     moveVisitTitleDate: string;
     moveVisitMessage: string;
     moveVisitAction: string;
+    /** D11: question before "Cancel" (it sends a WhatsApp). {time}; {date} when the visit is not today. */
+    cancelVisitTitle: string;
+    cancelVisitTitleDate: string;
+    cancelVisitMessage: string;
+    cancelVisitAction: string;
     alternativesTitle: string;
     alternativesHint: string;
     alternativesNone: string;

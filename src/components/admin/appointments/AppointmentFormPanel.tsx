@@ -350,6 +350,7 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
           </button>
         </div>
       </form>
+      {f.confirmDialog}
     </FormPanel>
   );
 }
