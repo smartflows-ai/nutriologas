@@ -1636,6 +1636,7 @@ export const es: Translations = {
     addShort: "Añadir",
     soldOut: "Agotado",
     addedToCart: "{name} agregado al carrito",
+    addToCartButton: "Agregar al carrito",
     reviewsCount: "({count} opiniones)",
     reviewsTitle: "Reseñas ({count})",
     reviewsEmpty: "Aún no hay reseñas para este producto. ¡Sé el primero en opinar!",

@@ -8,7 +8,7 @@ import { localeFor, fill } from "@/lib/utils";
 import { priceViewFor, isPurchasable, type PriceMode } from "@/lib/price-display";
 import { isBookable } from "@/lib/bookable";
 import { needsStaff } from "@/lib/item-handoff";
-import { toast } from "@/hooks/useToast";
+import { notify } from "@/components/ui/feedback/notify";
 import { useTranslation } from "@/i18n";
 import { formatDuration } from "@/lib/duration-units";
 
@@ -41,7 +41,7 @@ export default function ProductCard({ product, bookingEnabled }: { product: Prod
   const handleAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     addItem({ id: product.id, name: product.name, price: product.price, image: product.images[0], slug: product.slug });
-    toast(fill(t.productUi.addedToCart, { name: product.name }));
+    notify.success(fill(t.productUi.addedToCart, { name: product.name }));
   };
 
   const handleBooking = (e: React.MouseEvent) => {

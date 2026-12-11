@@ -9,7 +9,7 @@ import { clinicDateKeyOf } from "@/lib/clinic-time";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import Link from "next/link";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
 import { formatDuration } from "@/lib/duration-units";
 
 interface AppointmentData {
@@ -47,7 +47,8 @@ export default function CustomerAppointmentsList({
   const locale = localeFor(lang);
   const [appointments, setAppointments] = useState(initialAppointments);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
 
   const STATUS_LABEL: Record<string, string> = {
     PENDING: t.myAppointments.statusPending,
@@ -57,26 +58,31 @@ export default function CustomerAppointmentsList({
     NO_SHOW: t.myAppointments.statusNoShow,
   };
 
-  const handleCancel = async (id: string) => {
+  // Cancelling asks first; the way out says "Volver" so it never reads as a second "cancel".
+  // A refusal or a network failure shows inside the dialog, which stays open.
+  const requestCancel = (id: string) => {
     if (cancellingId) return;
-    setCancellingId(id);
-    try {
-      const res = await fetch(`/api/appointments/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "CANCELLED" }),
-      });
-      if (res.ok) {
-        setAppointments((prev) =>
-          prev.map((a) => (a.id === id ? { ...a, status: "CANCELLED" } : a))
-        );
-      }
-    } catch (e) {
-      console.error("Error cancelling appointment:", e);
-    } finally {
-      setCancellingId(null);
-      setConfirmingId(null);
-    }
+    void askFirst({
+      title: t.confirmUi.cancelVisitTitle,
+      description: t.myAppointments.confirmCancel,
+      confirmLabel: t.confirmUi.cancelVisitAction,
+      cancelLabel: t.feedback.back,
+      tone: "danger",
+      action: async () => {
+        setCancellingId(id);
+        try {
+          const res = await fetch(`/api/appointments/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: "CANCELLED" }),
+          });
+          if (!res.ok) throw await res.json().catch(() => ({}));
+          setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, status: "CANCELLED" } : a)));
+        } finally {
+          setCancellingId(null);
+        }
+      },
+    });
   };
 
   if (appointments.length === 0) {
@@ -159,9 +165,10 @@ export default function CustomerAppointmentsList({
             {canCancel && (
               <div className="w-full md:w-auto flex justify-end pt-3 md:pt-0 border-t md:border-t-0 border-gray-100 dark:border-gray-800">
                 <button
-                  onClick={() => setConfirmingId(item.id)}
+                  type="button"
+                  onClick={() => requestCancel(item.id)}
                   disabled={cancellingId === item.id}
-                  className="px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-all"
+                  className="px-4 py-2 min-h-11 text-xs font-semibold text-[color:var(--feedback-danger)] hover:bg-[color:var(--feedback-danger-soft)] rounded-xl transition-all"
                 >
                   {cancellingId === item.id ? t.myAppointments.cancelling : t.myAppointments.cancel}
                 </button>
@@ -170,17 +177,7 @@ export default function CustomerAppointmentsList({
           </div>
         );
       })}
-      {confirmingId && (
-        <ConfirmModal
-          title={t.confirmUi.cancelVisitTitle}
-          message={t.myAppointments.confirmCancel}
-          confirmLabel={t.confirmUi.cancelVisitAction}
-          variant="danger"
-          isBusy={cancellingId !== null}
-          onConfirm={() => void handleCancel(confirmingId)}
-          onCancel={() => setConfirmingId(null)}
-        />
-      )}
+      {confirmDialog}
     </div>
   );
 }

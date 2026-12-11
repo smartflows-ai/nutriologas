@@ -1455,6 +1455,8 @@ export interface Translations {
     addShort: string;
     soldOut: string;
     addedToCart: string;
+    /** The product page's add button. */
+    addToCartButton: string;
     reviewsCount: string;
     reviewsTitle: string;
     reviewsEmpty: string;

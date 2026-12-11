@@ -215,7 +215,7 @@ export function ConektaCheckout({
   if (error) {
     return (
       <div className="text-center py-10">
-        <p className="text-red-500 text-sm mb-4">{error}</p>
+        <p role="alert" className="text-[color:var(--feedback-danger)] text-sm mb-4">{error}</p>
         <button
           onClick={() => window.location.reload()}
           className="btn-primary text-sm px-4 py-2"

@@ -1,13 +1,16 @@
 "use client";
 // src/app/(public)/carrito/page.tsx
-import { useCartStore } from "@/store/cart";
-import { formatPrice, localeFor } from "@/lib/utils";
+import { useCartStore, type CartItem } from "@/store/cart";
+import { fill, formatPrice, localeFor } from "@/lib/utils";
 import { Trash2, Plus, Minus, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "@/i18n";
+import { notify } from "@/components/ui/feedback/notify";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { restoreCartItem } from "@/components/shop/cart-undo";
 
 export default function CarritoPage() {
   const { items, removeItem, updateQuantity, total, clearCart } = useCartStore();
@@ -15,6 +18,28 @@ export default function CarritoPage() {
   const router = useRouter();
   const { t, lang } = useTranslation();
   const locale = localeFor(lang);
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
+
+  // D8: removing one item is immediate and easy to undo for a few seconds; it goes back where it was.
+  const removeWithUndo = (item: CartItem, index: number) => {
+    removeItem(item.id);
+    notify.undo(fill(t.feedback.cartItemRemoved, { name: item.name }), {
+      label: t.feedback.undo,
+      onClick: () => useCartStore.setState((s) => ({ items: restoreCartItem(s.items, item, index) })),
+    });
+  };
+
+  // Emptying the whole cart cannot be undone in one step: it asks first.
+  const askClearCart = async () => {
+    const confirmed = await askFirst({
+      title: t.feedback.clearCartTitle,
+      description: t.feedback.clearCartMessage,
+      confirmLabel: t.feedback.clearCartAction,
+      tone: "danger",
+    });
+    if (confirmed) clearCart();
+  };
 
   const handleCheckout = () => {
     if (status === "authenticated") {
@@ -41,7 +66,7 @@ export default function CarritoPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Items */}
         <div className="lg:col-span-2 space-y-4">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <div key={item.id} className="card flex gap-4 p-4">
               <div className="w-20 h-20 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
                 {item.image ? <Image src={item.image} alt={item.name} width={80} height={80} className="object-cover w-full h-full" /> : null}
@@ -50,18 +75,25 @@ export default function CarritoPage() {
                 <p className="font-semibold text-gray-900 dark:text-white truncate">{item.name}</p>
                 <p className="text-primary font-semibold">{formatPrice(item.price, locale)}</p>
                 <div className="flex items-center gap-3 mt-2">
-                  <button onClick={() => updateQuantity(item.id, item.quantity - 1)} className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"><Minus size={14} /></button>
+                  <button onClick={() => (item.quantity <= 1 ? removeWithUndo(item, index) : updateQuantity(item.id, item.quantity - 1))} className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"><Minus size={14} /></button>
                   <span className="font-medium w-6 text-center">{item.quantity}</span>
                   <button onClick={() => updateQuantity(item.id, item.quantity + 1)} className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"><Plus size={14} /></button>
                 </div>
               </div>
               <div className="flex flex-col items-end justify-between">
                 <p className="font-semibold text-gray-900 dark:text-white">{formatPrice(item.price * item.quantity, locale)}</p>
-                <button onClick={() => removeItem(item.id)} className="text-red-400 hover:text-red-600"><Trash2 size={18} /></button>
+                <button
+                  type="button"
+                  onClick={() => removeWithUndo(item, index)}
+                  aria-label={fill(t.feedback.removeFromCartLabel, { name: item.name })}
+                  className="min-w-11 min-h-11 -mr-2 -mb-2 inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-[color:var(--feedback-danger)] hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                >
+                  <Trash2 size={18} aria-hidden="true" />
+                </button>
               </div>
             </div>
           ))}
-          <button onClick={clearCart} className="text-sm text-gray-400 hover:text-red-500 transition-colors">{t.storefront.cart.clearCart}</button>
+          <button type="button" onClick={() => void askClearCart()} className="text-sm text-gray-400 hover:text-[color:var(--feedback-danger)] transition-colors min-h-11">{t.storefront.cart.clearCart}</button>
         </div>
 
         {/* Resumen */}
@@ -81,6 +113,7 @@ export default function CarritoPage() {
           <Link href="/productos" className="btn-ghost block text-center w-full py-2 mt-2 text-sm">{t.storefront.cart.continueShopping}</Link>
         </div>
       </div>
+      {confirmDialog}
     </div>
   );
 }

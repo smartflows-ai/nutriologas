@@ -69,9 +69,6 @@ check("only notify and FeedbackToaster import the toast library", /from ["']sonn
 
 // 4. The old hand-made toast.
 check("nobody imports the old hand-made toast", /from ["']@\/hooks\/useToast["']/, [], {
-  "src/components/shop/AddToCartButton.tsx": "group F",
-  "src/components/shop/ProductCard.tsx": "group F",
-  "src/components/shop/ReviewForm.tsx": "group F",
 });
 
 // 5. A notice fed with a raw server message or a fixed text (white label, i18n).
