@@ -23,6 +23,16 @@ html {
   --color-accent-rgb: 74 222 128;
   --font-family-base: 'Inter', system-ui, sans-serif;
 
+  /* Status colors for errors and warnings: the same for every business, unlike success, which uses --color-primary
+     (plan confirmaciones-ui, D5). Used only through src/components/ui/feedback/. */
+  --feedback-danger: #b91c1c;
+  --feedback-danger-soft: rgb(185 28 28 / 0.1);
+  --on-danger: #ffffff;
+  --feedback-warning: #b45309;
+  --feedback-warning-soft: rgb(180 83 9 / 0.1);
+  /* Distance of the floating notices from the bottom edge (raised above a floating action button, below). */
+  --feedback-toast-bottom: 24px;
+
   /* NewAigent dark brand (landing + SaaS-global pages). One source for CSS vars and the Tailwind `mk` palette. */
   --mk-bg: #07070f;           --mk-bg-rgb: 7 7 15;
   --mk-deep: #05050d;         --mk-deep-rgb: 5 5 13;
@@ -38,6 +48,19 @@ html {
   --mk-blue: #60a5fa;         --mk-blue-rgb: 96 165 250;
   --mk-emerald: #10b981;      --mk-emerald-rgb: 16 185 129;
   --mk-red: #f87171;          --mk-red-rgb: 248 113 113;
+}
+
+.dark {
+  --feedback-danger: #f87171;
+  --feedback-danger-soft: rgb(248 113 113 / 0.15);
+  --on-danger: #450a0a;
+  --feedback-warning: #fbbf24;
+  --feedback-warning-soft: rgb(251 191 36 / 0.15);
+}
+
+/* The store's floating WhatsApp button (bottom-6, 56px high): notices sit above it, never on it (D9). */
+html:has([data-floating-action]) {
+  --feedback-toast-bottom: 96px;
 }
 
 @layer base {

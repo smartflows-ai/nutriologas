@@ -8,7 +8,7 @@ import { LanguageProvider } from "@/i18n";
 import { getTranslationServer } from "@/i18n/server";
 import { headers } from "next/headers";
 import { Lang } from "@/i18n/types";
-import { Toaster } from "sonner";
+import FeedbackToaster from "@/components/ui/feedback/FeedbackToaster";
 import { themeColorVars } from "@/lib/theme-vars";
 import { tenantPreview } from "@/lib/tenant-metadata";
 import { cache } from "react";
@@ -137,7 +137,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
           <LanguageProvider initialLang={initialLang as Lang}>
             {children}
-            <Toaster richColors position="top-right" />
+            <FeedbackToaster />
           </LanguageProvider>
         </ThemeProvider>
       </body>

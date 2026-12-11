@@ -19,7 +19,7 @@ shop/       Navbar ProductCard ProductGallery ProductSort HeroCarousel AddToCart
             CustomerAppointmentsList ReviewForm ReviewSection WhatsAppButton SessionProviderWrapper
 admin/      AdminSidebar (serviceFirst label, integration filtering) CreditsBadge CreditsDrawer(portal)
             TrialBanner TrialExpiredGate ReminderSettingsCard ReminderMessagesCard (deadline-time button only in the confirmation field)
-            PendingConfirmations VisitNoteDialog ImageCropperModal FormPanel Pagination ConfirmModal
+            PendingConfirmations VisitNoteDialog ImageCropperModal FormPanel Pagination
             SessionWatch (admin layout; on each section change fetches /api/auth/session and redirects when access is locked)
             team/       TeamManager TeamUserRow NewTeamUserForm TempPasswordDialog useTeam (data hook)
             import/     ImportScreen ImportRows ImportFilters ImportRangePicker EventColor useImportTable touch.ts (touch by pointer, #207)
@@ -29,9 +29,12 @@ auth/       ChangePasswordForm (used by cambiar-contrasena)
 crm/        SalesChart AppointmentsChart ProductsChart RatingsChart CampaignMetrics CalendarView DashboardFilters
 chat/       ChatAssistant AssistantThinkingIndicator
 marketing/  landing sections + OnboardingModal (signup) SignInModal DemoModal
-shared/     AddressSearch (Google Places via /api/places/*; `separatePoint` in Negocio keeps text and map point apart, #206)
+shared/     ConfirmModal (wrapper over ui/feedback/ConfirmDialog until PR 8)
+            AddressSearch (Google Places via /api/places/*; `separatePoint` in Negocio keeps text and map point apart, #206)
             MapPointPicker (map with a pin; loads only with NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY)
 ui/         FilterChip (filter pill, text on primary via --on-primary)  RadioOption (flat radio row, 44px tap area on phones)
+            feedback/  Dialog (the only overlay) ConfirmDialog useConfirm notify FeedbackToaster FeedbackToast InlineStatus useAction
+                       + pure logic: dialog-logic action-runner feedback-error feedback-kinds layers (rule: ui-tenant.md "Asking before an action")
 legal/      LegalPageLayout  order/ DownloadTicketButton PrintButton
 ```
 

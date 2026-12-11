@@ -2,6 +2,11 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: one way to ask before an action and report its result (2026-12-11, plan `.claude/plans/confirmaciones-ui.plan.md`, PR 1 of 8, branch `feat/ui-confirm-feedback`, not merged)
+
+- PR 1 adds the shared pieces (`src/components/ui/feedback/`), the status tokens, the layer scale, the notices bottom right (also on the phone), every text the groups will use (D6, D7, D8), the guard `tests/ui-feedback-guard.test.ts` and the rule in `ui-tenant.md`. No screen is migrated yet; `ConfirmModal` is a wrapper with the same props, so its 9 screens get the focus handling and the busy lock now. No database change, no n8n change.
+- Still to do: PR 2 to 7 (one group of screens each, in parallel after PR 1 merges), PR 8 (remove `useToast` and `ConfirmModal`, empty the guard lists). The owner's round on the test business after each deploy (plan section 7).
+
 ### Pending: shared spaces for simultaneous visits (2026-12-10, branch `feat/concurrent-appointments`, PR #227, commits `ebdbbf9` and `08ef49c`, not merged)
 
 - `prisma/sql/39-shared-spaces` **applied to production on 2026-12-10** (PostgreSQL 17.6) after a verified `pg_dump` backup kept outside the repo (`prod-before-39-shared-spaces-20261210-223608.dump`, 624 KB, listed with `pg_restore --list`). Applied in one transaction: `resources` and `product_resources` created, indexes, foreign keys, the two CHECK constraints and row level security on. Before and after: 3 businesses, 21 products and 62 visits unchanged. The code of PR #227 can merge now (database first); it still needs the open items below.

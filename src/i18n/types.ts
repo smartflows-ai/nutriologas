@@ -1472,11 +1472,38 @@ export interface Translations {
   };
   confirmUi: {
     deleteTitle: string;
+    /** The question names the thing: {name}. */
+    deleteNamedTitle: string;
     deleteAction: string;
     cancelOrderTitle: string;
     cancelOrderAction: string;
     cancelVisitTitle: string;
     cancelVisitAction: string;
+  };
+  /** Shared texts of the confirm and feedback pieces (src/components/ui/feedback). */
+  feedback: {
+    success: string;
+    saved: string;
+    saving: string;
+    error: string;
+    warning: string;
+    info: string;
+    working: string;
+    cancel: string;
+    back: string;
+    close: string;
+    closeNotice: string;
+    undo: string;
+    notificationsLabel: string;
+    genericError: string;
+    networkError: string;
+    tryAgain: string;
+    /** D8: store cart. {name} = the product. */
+    cartItemRemoved: string;
+    removeFromCartLabel: string;
+    clearCartTitle: string;
+    clearCartMessage: string;
+    clearCartAction: string;
   };
   agenda: {
     title: string;
@@ -1582,6 +1609,15 @@ export interface Translations {
     toastDeleted: string;
     toastRestored: string;
     toastCalendarNotUpdated: string;
+    /** D6: question before "Confirm" (it sends a WhatsApp). {time} = the visit's time. */
+    confirmVisitTitle: string;
+    confirmVisitMessage: string;
+    confirmVisitAction: string;
+    /** D7: question before saving a new time (it sends a WhatsApp). {time}; {date} when the day changes too. */
+    moveVisitTitle: string;
+    moveVisitTitleDate: string;
+    moveVisitMessage: string;
+    moveVisitAction: string;
     alternativesTitle: string;
     alternativesHint: string;
     alternativesNone: string;
