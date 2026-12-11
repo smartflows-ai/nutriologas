@@ -57,21 +57,23 @@ export default function ImportScreen() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [table.hasUnsavedEdits]);
 
+  // Only what the rows are built from: `table` is a new object on every render and rebuilt every list below each time.
+  const { edits, answers, stateOf } = table;
   const allRows: ListRow[] = useMemo(() => {
     if (!data) return [];
     const samePhone = samePhoneOtherName(
-      data.rows.map((row) => ({ eventId: row.eventId, phoneKey: patientKeyOf(table.edits[row.eventId]?.phone), name: table.edits[row.eventId]?.name ?? "" }))
+      data.rows.map((row) => ({ eventId: row.eventId, phoneKey: patientKeyOf(edits[row.eventId]?.phone), name: edits[row.eventId]?.name ?? "" }))
     );
     return data.rows.map((row) => {
-      const state = table.stateOf(row);
+      const state = stateOf(row);
       // The server's warning holds while the phone and name it was checked with are still the ones on the row.
-      const answer = table.answers[row.eventId];
-      const edit = table.edits[row.eventId];
+      const answer = answers[row.eventId];
+      const edit = edits[row.eventId];
       const stillSame = answer && edit && answer.phone === edit.phone && answer.name === edit.name;
       const storedName = stillSame && answer.warnings?.includes("known_other_name") ? answer.storedName ?? null : null;
       return { row, edit, state: state.state, canTick: state.canTick, problems: state.problems, samePhone: samePhone.has(row.eventId), storedName };
     });
-  }, [data, table]);
+  }, [data, edits, answers, stateOf]);
 
   // Every filter but the color one: what the color counts are taken from, so "Flamenco (3)" shows 3 rows.
   const passesOtherFilters = useMemo(

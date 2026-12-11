@@ -45,3 +45,11 @@ export function forgetUntick(untickedByHand: ReadonlySet<string>, eventId: strin
   if (!untickedByHand.has(eventId)) return untickedByHand;
   return new Set(Array.from(untickedByHand).filter((id) => id !== eventId));
 }
+
+/**
+ * True when both sets hold the same ids. The screen hands the open page's ids on every render; keeping the stored set
+ * when they are equal stops a render that would hand them again, forever (the screen froze after #219).
+ */
+export function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && Array.from(a).every((id) => b.has(id));
+}

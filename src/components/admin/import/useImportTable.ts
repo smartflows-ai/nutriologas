@@ -12,7 +12,7 @@ import { applyDefaultService, copyFromRow, copyTargets, type FillRow } from "@/l
 import { phoneParts } from "@/lib/import-phone";
 import { DEFAULT_DIAL_CODE, defaultDialCodeForZone } from "@/lib/phone";
 import type { MinorsPolicy } from "@/lib/minors-policy";
-import { forgetUntick, rememberToggle, withAutoTicks } from "@/lib/import-auto-tick";
+import { forgetUntick, rememberToggle, sameIds, withAutoTicks } from "@/lib/import-auto-tick";
 
 export interface ImportData {
   /** The calendar days read (business calendar, end day included). */
@@ -213,8 +213,14 @@ export function useImportTable() {
     setSelected((current) => new Set([...Array.from(current), ...eventIds]));
   }, []);
 
-  /** The rows of the page the person has open: only they tick themselves (#219, D10). */
-  const showPage = useCallback((ids: ReadonlySet<string>) => setPageIds(ids), []);
+  /**
+   * The rows of the page the person has open: only they tick themselves (#219, D10). The same ids keep the stored set,
+   * so handing the page again on every render does not render the screen again.
+   */
+  const showPage = useCallback(
+    (ids: ReadonlySet<string>) => setPageIds((current) => (current && sameIds(current, ids) ? current : ids)),
+    []
+  );
 
   /** Nothing hidden is imported: a ticked row that a filter hides is untucked. */
   const keepOnly = useCallback((visibleIds: ReadonlySet<string>) => {
