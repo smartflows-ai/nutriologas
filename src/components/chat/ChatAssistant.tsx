@@ -19,8 +19,8 @@ import {
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "@/i18n";
-import { translateApiError } from "@/i18n/validation";
-import { toast } from "sonner";
+import { notify } from "@/components/ui/feedback/notify";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
 import { formatPrice, localeFor } from "@/lib/utils";
 import { getVerticalProfile } from "@/lib/vertical-profile";
 import CreditsDrawer from "@/components/admin/CreditsDrawer";
@@ -220,20 +220,22 @@ export default function ChatAssistant({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  // A failed balance read is said once per visit (H4: it used to be swallowed); later reads retry quietly.
+  const creditStatusError = useRef(false);
   const fetchCreditStatus = () => {
     fetch("/api/credits")
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("credits_status"))))
       .then((d) => {
         if (d.creditStatus) {
           setCreditStatus(d.creditStatus);
-          if (d.creditStatus.isExhausted) {
-            toast.error(
-              t.crm.credits.exhaustedToast
-            );
-          }
+          if (d.creditStatus.isExhausted) notify.warning(t.crm.credits.exhaustedToast);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (creditStatusError.current) return;
+        creditStatusError.current = true;
+        notify.error(t.crm.credits.statusLoadError);
+      });
   };
 
   useEffect(() => {
@@ -242,9 +244,7 @@ export default function ChatAssistant({
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (params.get("recharge") === "success") {
-        toast.success(
-          t.crm.credits.rechargeSuccess
-        );
+        notify.success(t.crm.credits.rechargeSuccess);
         window.history.replaceState({}, document.title, window.location.pathname);
       }
     }
@@ -258,9 +258,7 @@ export default function ChatAssistant({
     if (!text.trim() || loading) return;
 
     if (creditStatus?.isExhausted) {
-      toast.error(
-        t.crm.credits.exhaustedToast
-      );
+      notify.warning(t.crm.credits.exhaustedToast);
       setDrawerOpen(true);
       return;
     }
@@ -285,9 +283,7 @@ export default function ChatAssistant({
 
       if (res.status === 402) {
         setCreditStatus((prev: any) => ({ ...(prev ?? {}), isExhausted: true }));
-        toast.error(
-          t.crm.credits.exhaustedToast
-        );
+        notify.warning(t.crm.credits.exhaustedToast);
         setDrawerOpen(true);
         setMessages((prev) => [
           ...prev,
@@ -301,9 +297,8 @@ export default function ChatAssistant({
       }
 
       const data = await res.json();
-      if (!res.ok) {
-        throw new Error(translateApiError(t, data.error) || t.assistantUi.processError);
-      }
+      // The API's error code is thrown as is and shown translated below (never its raw text).
+      if (!res.ok) throw data;
 
       setMessages((prev) => [
         ...prev,
@@ -320,10 +315,11 @@ export default function ChatAssistant({
       } else {
         fetchCreditStatus();
       }
-    } catch {
+    } catch (err) {
+      // H4: the reply says why it failed (connection, a known code, or the generic text), translated.
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: t.crm.assistant.chat.error },
+        { role: "assistant", content: feedbackErrorText(t, err) },
       ]);
     } finally {
       setLoading(false);

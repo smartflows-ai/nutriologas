@@ -3,9 +3,9 @@
 // The WhatsApp number a staff member receives "a chat needs help" notices on. The owner sets it; an empty value
 // clears it. The server validates the number and refuses the business line and the owner's own number.
 import { useState } from "react";
-import { toast } from "@/hooks/useToast";
 import { useTranslation } from "@/i18n";
-import { translateApiError } from "@/i18n/validation";
+import { useAction } from "@/components/ui/feedback/useAction";
+import InlineStatus from "@/components/ui/feedback/InlineStatus";
 
 interface Props {
   userId: string;
@@ -19,34 +19,23 @@ export default function StaffWhatsappField({ userId, value, disabled, onSaved }:
   const { t } = useTranslation();
   const tx = t.team;
   const [draft, setDraft] = useState(value ?? "");
-  const [isSaving, setIsSaving] = useState(false);
   const inputId = `staff-whatsapp-${userId}`;
   const isChanged = draft.trim() !== (value ?? "");
   const isEmpty = !draft.trim();
 
-  const save = async () => {
-    if (isSaving) return;
-    setIsSaving(true);
-    try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "set_whatsapp", whatsappNumber: draft }),
-      });
-      const data: { error?: string; whatsappNumber?: string | null } = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast(translateApiError(t, data.error ?? "internal_error") ?? "");
-        return;
-      }
-      setDraft(data.whatsappNumber ?? "");
-      toast(tx.whatsappSaved);
-      onSaved();
-    } catch {
-      toast(translateApiError(t, "internal_error") ?? "");
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  // "Saved" or the translated error beside the button (the server refuses the business line and the owner's own number).
+  const save = useAction(async () => {
+    const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set_whatsapp", whatsappNumber: draft }),
+    });
+    const data: { error?: string; whatsappNumber?: string | null } = await res.json().catch(() => ({}));
+    if (!res.ok) throw data;
+    setDraft(data.whatsappNumber ?? "");
+    onSaved();
+  });
+  const isSaving = save.busy;
 
   return (
     <div className="mt-3">
@@ -69,11 +58,12 @@ export default function StaffWhatsappField({ userId, value, disabled, onSaved }:
         <button
           type="button"
           disabled={disabled || isSaving || !isChanged || isEmpty}
-          onClick={() => void save()}
+          onClick={() => void save.run()}
           className="btn-secondary inline-flex items-center justify-center min-h-11 sm:min-h-0 disabled:opacity-50"
         >
           {tx.whatsappSave}
         </button>
+        <InlineStatus state={save.inline} message={save.error} />
       </div>
       <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{isEmpty ? tx.whatsappRequired : value ? tx.whatsappHint : tx.whatsappEmpty}</p>
     </div>

@@ -5,7 +5,7 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X, Zap, AlertTriangle, CreditCard, RefreshCw, Coins, Cpu } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/components/ui/feedback/notify";
 import { useTranslation } from "@/i18n";
 
 interface CreditStatus {
@@ -67,10 +67,10 @@ export default function CreditsDrawer({ status, onClose, onRefresh }: Props) {
       if (data.url) {
         window.location.href = data.url;
       } else {
-        toast.error(t.adminUi.paymentStartError);
+        notify.error(t.adminUi.paymentStartError);
       }
     } catch {
-      toast.error(t.adminUi.paymentConnError);
+      notify.error(t.adminUi.paymentConnError);
     } finally {
       setRecharging(false);
     }

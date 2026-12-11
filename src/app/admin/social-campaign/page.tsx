@@ -5,7 +5,7 @@
 import { priceViewFor, type PriceMode } from "@/lib/price-display";
 import { useState, useEffect } from "react";
 import {
-  Facebook, Instagram, Sparkles, Loader2, X, Check, Plus,
+  Facebook, Instagram, Sparkles, Loader2, Check, Plus,
   ChevronDown, Zap, Target, MessageSquare, Tag, Calendar,
   Pause, Play, Trash2, Edit3, Clock, Globe, LayoutList, History, Search, Filter,
   ExternalLink, Image as ImageIcon, FileText, AlertTriangle
@@ -17,6 +17,11 @@ import remarkGfm from "remark-gfm";
 import { useTranslation } from "@/i18n";
 import CreditsDrawer from "@/components/admin/CreditsDrawer";
 import FormPanel from "@/components/admin/FormPanel";
+import Dialog from "@/components/ui/feedback/Dialog";
+import { notify } from "@/components/ui/feedback/notify";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
+import { fill } from "@/lib/utils";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Product {
@@ -142,24 +147,10 @@ export default function SocialCampaignPage() {
   const [formEndDate, setFormEndDate] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // Notification
-  const [notif, setNotif] = useState<{ msg: string; ok: boolean } | null>(null);
-
-  // Delete confirmation modal
-  const [confirmDelete, setConfirmDelete] = useState<SocialCampaign | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
 
   useEffect(() => { loadAll(); }, []);
-
-  // ESC key closes the delete modal (when not in flight)
-  useEffect(() => {
-    if (!confirmDelete) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !deleting) setConfirmDelete(null);
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [confirmDelete, deleting]);
 
   const loadAll = async () => {
     setLoading(true);
@@ -203,7 +194,7 @@ export default function SocialCampaignPage() {
   // ── Save campaign ─────────────────────────────────────────────────────────
   const handleSave = async () => {
     if (!formPlatforms.length || !formEndDate || !formContext.trim()) {
-      setNotif({ msg: t.crm.social.validationRequired, ok: false });
+      notify.warning(t.crm.social.validationRequired);
       return;
     }
     setSaving(true);
@@ -233,15 +224,15 @@ export default function SocialCampaignPage() {
         method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       if (res.ok) {
-        setNotif({ msg: editId ? t.crm.social.campaignUpdated : t.crm.social.campaignCreated, ok: true });
+        notify.success(editId ? t.crm.social.campaignUpdated : t.crm.social.campaignCreated);
         resetForm();
         setView("list");
         loadAll();
       } else {
-        const d = await res.json();
-        setNotif({ msg: d.error ?? t.crm.social.unexpectedError, ok: false });
+        // The API's error code becomes its translation; anything else the generic text (never the raw answer).
+        notify.error(feedbackErrorText(t, await res.json().catch(() => ({}))));
       }
-    } catch { setNotif({ msg: t.crm.social.unexpectedError, ok: false }); }
+    } catch (err) { notify.error(feedbackErrorText(t, err)); }
     finally { setSaving(false); }
   };
 
@@ -262,31 +253,27 @@ export default function SocialCampaignPage() {
       setCampaigns(prev =>
         prev.map(c => c.id === id ? { ...c, isActive: current } : c)
       );
-      setNotif({ msg: t.crm.social.toggleError, ok: false });
+      notify.error(t.crm.social.toggleError);
     }
   };
 
   // ── Delete ────────────────────────────────────────────────────────────────
-  const requestDeleteCampaign = (campaign: SocialCampaign) => {
-    setConfirmDelete(campaign);
-  };
-
-  const confirmDeleteCampaign = async () => {
-    if (!confirmDelete) return;
-    const campaign = confirmDelete;
-    setDeleting(true);
-    try {
-      const res = await fetch(`/api/campaigns/social/${campaign.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete");
-      setConfirmDelete(null);
-      setNotif({ msg: t.crm.social.campaignDeleted, ok: true });
-      loadAll();
-    } catch {
-      setConfirmDelete(null);
-      setNotif({ msg: t.crm.social.deleteError, ok: false });
-    } finally {
-      setDeleting(false);
-    }
+  // Deleting asks first (danger). api/campaigns/social/[id] DELETE removes the campaign; its posts cascade
+  // (schema: SocialPost onDelete Cascade), the scheduler no longer finds it (social/due), nothing is removed from the networks.
+  const requestDeleteCampaign = async (campaign: SocialCampaign) => {
+    const confirmed = await askFirst({
+      title: fill(t.confirmUi.deleteNamedTitle, { name: campaign.name }),
+      description: t.crm.social.deleteConsequence,
+      confirmLabel: t.confirmUi.deleteCampaignAction,
+      tone: "danger",
+      action: async () => {
+        const res = await fetch(`/api/campaigns/social/${campaign.id}`, { method: "DELETE" });
+        if (!res.ok) throw await res.json().catch(() => ({}));
+      },
+    });
+    if (!confirmed) return;
+    notify.success(t.crm.social.campaignDeleted);
+    loadAll();
   };
 
   // ── Edit ──────────────────────────────────────────────────────────────────
@@ -518,8 +505,8 @@ export default function SocialCampaignPage() {
                     className="p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-lg transition-all">
                     {c.isActive ? <Pause size={15} /> : <Play size={15} />}
                   </button>
-                  <button onClick={() => requestDeleteCampaign(c)} title={t.crm.social.delete}
-                    className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-all">
+                  <button onClick={() => void requestDeleteCampaign(c)} title={t.crm.social.delete} aria-label={t.confirmUi.deleteCampaignAction}
+                    className="p-2 text-gray-400 hover:text-[color:var(--feedback-danger)] hover:bg-[color:var(--feedback-danger-soft)] rounded-lg transition-all">
                     <Trash2 size={15} />
                   </button>
                 </div>
@@ -876,110 +863,33 @@ export default function SocialCampaignPage() {
         </FormPanel>
       )}
 
-      {/* ── DELETE CONFIRMATION MODAL ────────────────────────────────────── */}
-      {confirmDelete && (
-        <div
-          className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
-          onClick={() => { if (!deleting) setConfirmDelete(null); }}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-campaign-title"
-        >
-          <div
-            className="bg-white dark:bg-gray-900 rounded-xl shadow-lg w-full max-w-sm p-7 text-center border border-gray-100 dark:border-gray-800 animate-in duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mx-auto w-14 h-14 rounded-full flex items-center justify-center mb-5 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 ring-2 ring-red-50 dark:ring-red-900/10">
-              <Trash2 size={24} />
-            </div>
-            <h3 id="delete-campaign-title" className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-              {t.crm.social.modalDeleteTitle}
-            </h3>
-            <p className="text-gray-500 dark:text-gray-400 text-sm mb-2 leading-relaxed">
-              {t.crm.social.modalDeleteDesc1}{" "}
-              <span className="font-semibold text-gray-900 dark:text-white">
-                {confirmDelete.name}
-              </span>
-            </p>
-            <p className="text-gray-400 dark:text-gray-500 text-xs mb-6 leading-relaxed">
-              {t.crm.social.modalDeleteDesc2}
-            </p>
-            <div className="flex flex-col-reverse sm:flex-row gap-2.5">
-              <button
-                disabled={deleting}
-                onClick={() => setConfirmDelete(null)}
-                className="flex-1 px-5 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {t.crm.social.cancel}
-              </button>
-              <button
-                disabled={deleting}
-                onClick={confirmDeleteCampaign}
-                className="flex-1 flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-red-600 rounded-xl hover:bg-red-700 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {deleting ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    <span>{t.crm.social.deleting}</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 size={14} />
-                    <span>{t.crm.social.delete}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {confirmDialog}
 
       {/* ── POST DETAIL MODAL ────────────────────────────────────────────── */}
       {selectedPost && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 "
-          onClick={() => setSelectedPost(null)}
-        >
-          <div
-            className="bg-white dark:bg-gray-900 rounded-xl shadow-lg w-full max-w-lg mx-4 max-h-[90vh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="p-6 border-b border-gray-100 dark:border-gray-800">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3 flex-1 min-w-0">
-                  <div
-                    className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
-                    style={{ backgroundColor: "var(--color-primary)" }}
-                  >
-                    <Sparkles size={18} className="text-white" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-gray-900 dark:text-white text-lg leading-tight">
-                      {selectedPost.campaign?.name || t.crm.social.deletedCampaign}
-                    </h3>
-                    <div className="flex flex-wrap gap-1.5 mt-1.5">
-                      {selectedPost.platforms.map((p: string) => p === "FACEBOOK" ?
-                        <span key={p} className="badge bg-blue-50 text-blue-600 dark:bg-blue-900/30 text-xs"><Facebook size={10} className="mr-1 inline" />Facebook</span> :
-                        <span key={p} className="badge bg-pink-50 text-pink-600 dark:bg-pink-900/30 text-xs"><Instagram size={10} className="mr-1 inline" />Instagram</span>
-                      )}
-                      <span className="badge bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs">
-                        {FREQ_LABELS[selectedPost.frequency] || selectedPost.frequency}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setSelectedPost(null)}
-                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors flex-shrink-0"
-                >
-                  <X size={20} />
-                </button>
-              </div>
+        <Dialog
+          size="md"
+          onClose={() => setSelectedPost(null)}
+          title={selectedPost.campaign?.name || t.crm.social.deletedCampaign}
+          icon={
+            <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-primary">
+              <Sparkles size={18} className="text-[color:var(--on-primary)]" aria-hidden="true" />
             </div>
-
+          }
+          description={
+            <div className="flex flex-wrap gap-1.5">
+              {selectedPost.platforms.map((p: string) => p === "FACEBOOK" ?
+                <span key={p} className="badge bg-blue-50 text-blue-600 dark:bg-blue-900/30 text-xs"><Facebook size={10} className="mr-1 inline" />Facebook</span> :
+                <span key={p} className="badge bg-pink-50 text-pink-600 dark:bg-pink-900/30 text-xs"><Instagram size={10} className="mr-1 inline" />Instagram</span>
+              )}
+              <span className="badge bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs">
+                {FREQ_LABELS[selectedPost.frequency] || selectedPost.frequency}
+              </span>
+            </div>
+          }
+        >
             {/* Body */}
-            <div className="p-6 space-y-4 overflow-y-auto flex-1">
+            <div className="mt-5 pt-5 border-t border-gray-100 dark:border-gray-800 space-y-4">
 
               {/* AI Content */}
               <div className="flex gap-3 text-sm items-start">
@@ -1037,36 +947,18 @@ export default function SocialCampaignPage() {
             </div>
 
             {/* Footer */}
-            <div className="px-6 pb-6">
+            <div className="mt-6">
               <button
+                type="button"
                 onClick={() => setSelectedPost(null)}
-                className="flex items-center justify-center gap-2 w-full rounded-xl py-2.5 text-sm font-medium text-white transition"
-                style={{ backgroundColor: "var(--color-primary)" }}
+                className="flex items-center justify-center gap-2 w-full rounded-xl py-2.5 text-sm font-medium bg-primary text-[color:var(--on-primary)] transition"
               >
                 {t.crm.social.closeModal}
               </button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
 
-      {/* Notification toast */}
-      {notif && (
-        <div className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-lg text-sm font-medium animate-in duration-300 ${notif.ok ? "bg-green-50 text-green-800 border border-green-200" : "bg-red-50 text-red-700 border border-red-200"}`}>
-          {notif.ok ? <Check size={16} /> : <X size={16} />}
-          {notif.msg}
-          <button onClick={() => setNotif(null)} className="ml-2 opacity-70 hover:opacity-100"><X size={14} /></button>
-        </div>
-      )}
-
-      {/* Credits Drawer */}
-      {creditsDrawerOpen && creditStatus && (
-        <CreditsDrawer
-          status={creditStatus}
-          onClose={() => setCreditsDrawerOpen(false)}
-          onRefresh={loadAll}
-        />
-      )}
     </div>
   );
 }

@@ -430,8 +430,6 @@ export interface Translations {
       resumeNeed: string;
       resumeConfirm: string;
       resumeBtn: string;
-      saved: string;
-      saveError: string;
       loading: string;
       loadError: string;
     };
@@ -523,7 +521,7 @@ export interface Translations {
         cancel: string;
         updateBtn: string;
         createBtn: string;
-        deleteConfirm: string;
+        deleteConsequence: string,
         cropTitle: string;
         uploadError: string;
       };
@@ -543,7 +541,7 @@ export interface Translations {
       title: string;
       subtitle: string;
       newBanner: string;
-      deleteConfirm: string;
+      deleteConsequence: string,
       addTitle: string;
       fileLabel: string;
       replace: string;
@@ -577,7 +575,6 @@ export interface Translations {
       typography: string;
       typographyHint: string;
       applyBtn: string;
-      savedBtn: string;
       colorScheme: string;
       schemeHint: string;
       modes: {
@@ -598,7 +595,7 @@ export interface Translations {
       title: string;
       subtitle: string;
       newQuestionBtn: string;
-      deleteConfirm: string;
+      deleteConsequence: string,
       addTitle: string;
       questionLabel: string;
       questionPlaceholder: string;
@@ -658,7 +655,6 @@ export interface Translations {
       infoHint: string;
       saveBtn: string;
       savingBtn: string;
-      savedSuccess: string;
       saveError: string;
       hoursSection: string;
       hoursSectionDesc: string;
@@ -714,7 +710,6 @@ export interface Translations {
       fixRemoveFragment: string;
       fixKeepOnePeriod: string;
       saveRemindersBtn: string;
-      savedReminders: string;
       reminderLoadError: string;
       hoursAddBlock: string;
       hoursRemoveBlock: string;
@@ -791,7 +786,6 @@ export interface Translations {
         welcomeTitle: string;
         welcomeDesc: string;
         suggestions: string[];
-        error: string;
         loading: string;
         placeholder: string;
         footerText: string;
@@ -920,7 +914,6 @@ export interface Translations {
         settingsPrecision: string;
         settingsNoAssistants: string;
         settingsSave: string;
-        settingsSaved: string;
         settingsError: string;
         minutesUnit: string;
       };
@@ -944,11 +937,12 @@ export interface Translations {
       saveBtn: string;
       savingBtn: string;
       modalDeleteTitle: string;
-      modalDeleteDesc1: string;
       modalDeleteDesc2: string;
       cancel: string;
       delete: string;
       deleting: string;
+      /** The delete question's action button: verb + thing. */
+      deleteChatAction: string;
     };
     social: {
       title: string;
@@ -1005,9 +999,7 @@ export interface Translations {
       formCreateBtn: string;
       formSavingBtn: string;
       formExamples: string[];
-      modalDeleteTitle: string;
-      modalDeleteDesc1: string;
-      modalDeleteDesc2: string;
+      deleteConsequence: string,
       cancel: string;
       deleting: string;
       pausedByCredits: string;
@@ -1030,8 +1022,6 @@ export interface Translations {
       campaignCreated: string;
       campaignDeleted: string;
       toggleError: string;
-      deleteError: string;
-      unexpectedError: string;
       deletedCampaign: string;
       contentNotAvailable: string;
       viewOnFacebook: string;
@@ -1056,33 +1046,6 @@ export interface Translations {
         WEEKLY: { label: string; desc: string };
         BIWEEKLY: { label: string; desc: string };
         MONTHLY: { label: string; desc: string };
-      };
-    };
-    calendar: {
-      title: string;
-      subtitle: string;
-      connectCalendar: string;
-      emptyTitle: string;
-      emptyDesc: string;
-      goToApps: string;
-      readOnlyBadge: string;
-      stats: {
-        totalAppointments: string;
-        attended: string;
-        cancelled: string;
-        attendance: string;
-      };
-      filters: {
-        all: string;
-        attended: string;
-        pending: string;
-        cancelled: string;
-      };
-      errorGoogle: string;
-      status: {
-        attended: string;
-        cancelled: string;
-        pending: string;
       };
     };
     charts: {
@@ -1158,6 +1121,7 @@ export interface Translations {
       remaining: string;
       recharge: string;
       exhaustedToast: string;
+      statusLoadError: string;
       warningToast: string;
       campaignPausedByCredits: string;
       resumeOnRecharge: string;
@@ -1448,6 +1412,8 @@ export interface Translations {
     addShort: string;
     soldOut: string;
     addedToCart: string;
+    /** The product page's add button. */
+    addToCartButton: string;
     reviewsCount: string;
     reviewsTitle: string;
     reviewsEmpty: string;
@@ -1472,11 +1438,52 @@ export interface Translations {
   };
   confirmUi: {
     deleteTitle: string;
+    /** The question names the thing: {name}. */
+    deleteNamedTitle: string;
     deleteAction: string;
     cancelOrderTitle: string;
     cancelOrderAction: string;
     cancelVisitTitle: string;
     cancelVisitAction: string;
+    /** Delete buttons say verb + thing; a product of type SERVICE is a service. */
+    deleteServiceAction: string;
+    deleteProductAction: string;
+    deleteImageAction: string;
+    /** A carousel image without a description. */
+    deleteImageTitle: string;
+    deleteFaqAction: string;
+    deleteCampaignAction: string;
+    /** Notices after a delete: {name} is the thing; hidden when the server kept it for its history. */
+    deletedNamed: string;
+    hiddenNamed: string;
+    deletedImage: string;
+  };
+  /** Shared texts of the confirm and feedback pieces (src/components/ui/feedback). */
+  feedback: {
+    success: string;
+    saved: string;
+    saving: string;
+    error: string;
+    warning: string;
+    info: string;
+    working: string;
+    cancel: string;
+    back: string;
+    close: string;
+    closeNotice: string;
+    undo: string;
+    notificationsLabel: string;
+    genericError: string;
+    networkError: string;
+    tryAgain: string;
+    /** D8: store cart. {name} = the product. */
+    cartItemRemoved: string;
+    removeFromCartLabel: string;
+    decreaseQuantityLabel: string;
+    increaseQuantityLabel: string;
+    clearCartTitle: string;
+    clearCartMessage: string;
+    clearCartAction: string;
   };
   agenda: {
     title: string;
@@ -1553,8 +1560,6 @@ export interface Translations {
     cancelling: string;
     working: string;
     toastNoShow: string;
-    toastUpdateError: string;
-    toastUpdateErrorNet: string;
     toastNotesSaved: string;
     toastNotesError: string;
     statusPending: string;
@@ -1582,6 +1587,20 @@ export interface Translations {
     toastDeleted: string;
     toastRestored: string;
     toastCalendarNotUpdated: string;
+    /** D6: question before "Confirm" (it sends a WhatsApp). {time} = the visit's time. */
+    confirmVisitTitle: string;
+    confirmVisitMessage: string;
+    confirmVisitAction: string;
+    /** D7: question before saving a new time (it sends a WhatsApp). {time}; {date} when the day changes too. */
+    moveVisitTitle: string;
+    moveVisitTitleDate: string;
+    moveVisitMessage: string;
+    moveVisitAction: string;
+    /** D11: question before "Cancel" (it sends a WhatsApp). {time}; {date} when the visit is not today. */
+    cancelVisitTitle: string;
+    cancelVisitTitleDate: string;
+    cancelVisitMessage: string;
+    cancelVisitAction: string;
     alternativesTitle: string;
     alternativesHint: string;
     alternativesNone: string;
@@ -1784,9 +1803,9 @@ export interface Translations {
     metaNoPages: string;
     metaNoEmail: string;
     metaUserNotFound: string;
-    errorTitle: string;
-    disconnectTitle: string;
-    disconnectMsg: string;
+    /** The disconnect question names the app: {provider} is its commercial name. */
+    disconnectNamedTitle: string;
+    disconnectConsequence: string;
     disconnectFailed: string;
     disconnectStepClosing: string;
     disconnectStepWaiting: string;
@@ -1798,8 +1817,6 @@ export interface Translations {
     igMissing: string;
     outlookReconnect: string;
     cancel: string;
-    confirmDisconnect: string;
-    understood: string;
   };
   productsAdmin: {
     handling: string;
@@ -1902,7 +1919,6 @@ export interface Translations {
   };
   assistantUi: {
     creditsLimitMsg: string;
-    processError: string;
     creditsPlaceholder: string;
     pendingLabel: string;
     availableLabel: string;
@@ -1915,23 +1931,8 @@ export interface Translations {
     promptAppointmentsHealth: string;
     promptAppointments: string;
   };
-  calendarUi: {
-    noDescription: string;
-    openInGoogle: string;
-    statusLabel: string;
-    confirmedWa: string;
-    confirmed: string;
-    confirmError: string;
-    confirmNotify: string;
-  };
   whatsappUi: {
     deletedTitle: string;
-    errorTitle: string;
-    deleteError: string;
-    savedTitle: string;
-    savedMsg: string;
-    saveErrorTitle: string;
-    saveErrorMsg: string;
     loading: string;
     client: string;
   };
@@ -1939,7 +1940,6 @@ export interface Translations {
     loadError: string;
     fileTooLarge: string;
     logoUploadError: string;
-    imageUploadError: string;
     loading: string;
     noLogo: string;
     logoPreviewAlt: string;
@@ -1964,9 +1964,6 @@ export interface Translations {
     cardMethod: string;
     oxxoMethod: string;
     cancelConfirm: string;
-    updateError: string;
-    updateErrorFallback: string;
-    updated: string;
     updatedMsg: string;
   };
   adminUi: {
@@ -2039,7 +2036,6 @@ export interface Translations {
     whatsappPlaceholder: string;
     whatsappHint: string;
     whatsappSave: string;
-    whatsappSaved: string;
     whatsappEmpty: string;
     phone: string;
     phoneHint: string;

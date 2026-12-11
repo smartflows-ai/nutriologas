@@ -1,10 +1,10 @@
 "use client";
 // src/components/shop/ReviewForm.tsx
 import { useState } from "react";
-import { Star } from "lucide-react";
-import { toast } from "@/hooks/useToast";
+import { CircleAlert, Star } from "lucide-react";
 import { useTranslation } from "@/i18n";
-import { translateApiError } from "@/i18n/validation";
+import { notify } from "@/components/ui/feedback/notify";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
 import { fill } from "@/lib/utils";
 
 interface Props {
@@ -18,15 +18,18 @@ export default function ReviewForm({ productId, onSuccess }: Props) {
   const [hovered, setHovered] = useState(0);
   const [comment, setComment] = useState("");
   const [loading, setLoading] = useState(false);
+  // Shown beside the stars (not as a floating notice), so the customer sees what to fix where they are.
+  const [error, setError] = useState<string | null>(null);
 
   const ratingLabels = ["", t.productUi.rating1, t.productUi.rating2, t.productUi.rating3, t.productUi.rating4, t.productUi.rating5];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (rating === 0) {
-      toast(t.productUi.selectRating);
+      setError(t.productUi.selectRating);
       return;
     }
+    setError(null);
     setLoading(true);
     try {
       const res = await fetch("/api/reviews", {
@@ -34,17 +37,19 @@ export default function ReviewForm({ productId, onSuccess }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productId, rating, comment: comment.trim() || undefined }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast(translateApiError(t, data.error) ?? t.productUi.reviewError);
+        // A known code says what happened (for example, already reviewed); anything else the review text.
+        const text = feedbackErrorText(t, data);
+        setError(text === t.feedback.genericError ? t.productUi.reviewError : text);
         return;
       }
-      toast(t.productUi.reviewSent);
+      notify.success(t.productUi.reviewSent);
       setRating(0);
       setComment("");
       onSuccess();
-    } catch {
-      toast(t.productUi.reviewError);
+    } catch (err) {
+      setError(err instanceof TypeError ? feedbackErrorText(t, err) : t.productUi.reviewError);
     } finally {
       setLoading(false);
     }
@@ -60,11 +65,15 @@ export default function ReviewForm({ productId, onSuccess }: Props) {
           <button
             key={s}
             type="button"
-            onClick={() => setRating(s)}
+            onClick={() => {
+              setRating(s);
+              setError(null);
+            }}
             onMouseEnter={() => setHovered(s)}
             onMouseLeave={() => setHovered(0)}
             className="focus:outline-none transition-transform "
             aria-label={fill(s > 1 ? t.productUi.starsCount : t.productUi.starCount, { count: s })}
+            aria-describedby={error ? "review-rating-error" : undefined}
           >
             <Star
               size={28}
@@ -80,6 +89,12 @@ export default function ReviewForm({ productId, onSuccess }: Props) {
           <span className="ml-2 text-sm text-gray-500">{ratingLabels[rating]}</span>
         )}
       </div>
+      {error && (
+        <p id="review-rating-error" role="alert" className="-mt-2 mb-4 flex items-start gap-1.5 text-sm text-[color:var(--feedback-danger)]">
+          <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </p>
+      )}
 
       {/* Comment */}
       <textarea

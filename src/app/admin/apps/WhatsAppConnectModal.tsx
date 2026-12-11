@@ -2,9 +2,10 @@
 // src/app/admin/apps/WhatsAppConnectModal.tsx
 // Connects the business WhatsApp line: a QR the owner scans with the phone. Text comes from i18n (t.crm.apps.whatsappModal).
 import { useEffect, useRef, useState } from "react";
-import { X, Loader2, CheckCircle2, Smartphone, Link2, ScanLine } from "lucide-react";
+import { CircleAlert, Loader2, CheckCircle2, Smartphone, Link2, ScanLine } from "lucide-react";
 import { useTranslation } from "@/i18n";
-import { toast } from "@/hooks/useToast";
+import Dialog from "@/components/ui/feedback/Dialog";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
 
 export default function WhatsAppConnectModal({
   onClose,
@@ -18,15 +19,9 @@ export default function WhatsAppConnectModal({
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
   const pollRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Escape closes the dialog, like the close button.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Why the last try failed, shown inside the window. The connect answer carries fixed server text, not a code,
+  // so the window shows its own translated text instead (white label: no provider name reaches the screen).
+  const [error, setError] = useState<string | null>(null);
 
   const LOADING_MESSAGES = [
     t.integrationsUi.waLoading1,
@@ -62,22 +57,29 @@ export default function WhatsAppConnectModal({
   };
 
   const startConnect = async () => {
+    setError(null);
     setStep("loading");
     setLoadingMsgIdx(0);
-    const res = await fetch("/api/apps/connect/whatsapp", { method: "POST" });
-
-    let data;
+    let res: Response;
     try {
-      data = await res.json();
+      res = await fetch("/api/apps/connect/whatsapp", { method: "POST" });
     } catch (err) {
-      toast(t.integrationsUi.waErrorNotJson);
+      setError(feedbackErrorText(t, err));
       setStep("idle");
       return;
     }
 
-    // Si la respuesta es error JSON
+    let data;
+    try {
+      data = await res.json();
+    } catch {
+      setError(t.integrationsUi.waErrorNotJson);
+      setStep("idle");
+      return;
+    }
+
     if (!res.ok) {
-      toast(data.error || t.integrationsUi.waErrorServer);
+      setError(t.integrationsUi.waErrorServer);
       setStep("idle");
       return;
     }
@@ -110,7 +112,7 @@ export default function WhatsAppConnectModal({
         }
       }, 2000);
     } else {
-      toast(data.error || t.integrationsUi.waFailed);
+      setError(t.integrationsUi.waFailed);
       setStep("idle");
     }
   };
@@ -132,19 +134,15 @@ export default function WhatsAppConnectModal({
   }, []);
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="wa-connect-title" className="bg-white dark:bg-gray-900 rounded-xl shadow-lg w-full max-w-sm p-6 relative">
-        <div className="flex items-center justify-between mb-4">
-          <h2 id="wa-connect-title" className="font-semibold text-gray-900 dark:text-white">{t.crm.apps.whatsappModal.title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.common.close}
-            className="text-gray-400 hover:text-gray-600 dark:text-gray-400"
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
-        </div>
+    // While the QR shows, a stray click outside or Escape must not close it: the person is holding the phone.
+    <Dialog title={t.crm.apps.whatsappModal.title} onClose={onClose} dismissible={step !== "qr"}>
+      <div className="mt-4">
+        {error && (
+          <p role="alert" className="mb-4 flex items-start gap-2 text-sm text-[color:var(--feedback-danger)]">
+            <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        )}
 
         {step === "idle" && (
           <div className="text-center">
@@ -210,7 +208,13 @@ export default function WhatsAppConnectModal({
             {phone && <p className="text-sm text-gray-500 mt-1">{phone}</p>}
           </div>
         )}
+
+        <div className="mt-6 flex justify-end">
+          <button type="button" onClick={onClose} className="btn-ghost px-4 py-2 text-sm font-semibold text-gray-600 dark:text-gray-300">
+            {t.common.close}
+          </button>
+        </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

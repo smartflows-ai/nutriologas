@@ -216,19 +216,23 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
         }),
       });
 
-      const data = await res.json();
+      // A body that is not JSON (an outage page) stays an error, shown with the generic text below.
+      const data = await res.json().catch(() => null);
+      if (!data) throw new Error("unreadable_response");
       if (!res.ok) {
         // The slot was taken by someone else: refresh the list so it is no longer offered.
         if (data.error === "slot_unavailable") {
           setReloadKey((k) => k + 1);
           slotsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
         }
-        throw new Error(translateApiError(t, data.error) || t.booking.errorSchedule);
+        setError(translateApiError(t, data.error) ?? t.booking.errorSchedule);
+        return;
       }
 
       setConfirmedAppointment(data);
-    } catch (e: any) {
-      setError(e.message || t.booking.errorConfirm);
+    } catch (err) {
+      // Only a coded text reaches the customer: a failed request says "no connection", anything else the generic one.
+      setError(err instanceof TypeError ? t.feedback.networkError : t.booking.errorConfirm);
     } finally {
       setSubmitting(false);
     }

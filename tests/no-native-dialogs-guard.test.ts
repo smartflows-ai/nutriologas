@@ -1,6 +1,6 @@
 // tests/no-native-dialogs-guard.test.ts
 // Ticket #138: the browser's own confirm(), alert() and prompt() boxes ignore the business colors, dark mode and
-// language. Every confirmation uses the shared ConfirmModal, and every message uses the page's own UI.
+// language. Every confirmation uses the shared ConfirmDialog (or useConfirm), and every message uses the page's own UI.
 // This test reads src/ and fails when a file calls one of the native dialogs.
 // Run with: npx tsx --test tests/no-native-dialogs-guard.test.ts
 import test from "node:test";
@@ -56,5 +56,5 @@ test("no source file calls a native confirm(), alert() or prompt()", () => {
   const found = FILES.flatMap((f) =>
     Array.from(withoutComments(f.text).matchAll(NATIVE_DIALOG)).map((m) => `${f.rel}:${lineOf(f.text, m.index ?? 0)} ${m[0]}`)
   );
-  assert.deepEqual(found, [], `use ConfirmModal (confirmations) or an inline message instead of:\n${found.join("\n")}`);
+  assert.deepEqual(found, [], `use ConfirmDialog or useConfirm (confirmations) or an inline message instead of:\n${found.join("\n")}`);
 });

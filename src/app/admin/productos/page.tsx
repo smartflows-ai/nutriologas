@@ -13,7 +13,8 @@ import StatusBadge from "@/components/ui/StatusBadge";
 import { needsStaff, type BotHandling } from "@/lib/item-handoff";
 import ImageCropperModal from "@/components/admin/ImageCropperModal";
 import FormPanel from "@/components/admin/FormPanel";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { notify } from "@/components/ui/feedback/notify";
 import Pagination from "@/components/admin/Pagination";
 import { useTenantMeta } from "@/components/admin/TenantMeta";
 import { useTranslation } from "@/i18n";
@@ -73,8 +74,8 @@ export default function ProductosPage() {
   const [longestBlock, setLongestBlock] = useState<number | null>(null);
   const [durationMissing, setDurationMissing] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
 
   const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<ProductInput>({
     resolver: zodResolver(productSchema),
@@ -282,16 +283,24 @@ export default function ProductosPage() {
     }
   };
 
-  const confirmDeleteProduct = async () => {
-    if (!deletingId || isDeleting) return;
-    setIsDeleting(true);
-    try {
-      await fetch(`/api/products/${deletingId}`, { method: "DELETE" });
-      await fetchProducts(page);
-    } finally {
-      setIsDeleting(false);
-      setDeletingId(null);
-    }
+  // Deleting asks first (danger) and names the item. The server deletes it, or hides it when appointments, orders
+  // or reviews point to it (api/products/[id] DELETE answers deleted: "hard" | "soft"); its photos go either way.
+  const requestDeleteProduct = async (p: Product) => {
+    const result: { deleted?: string } = {};
+    const confirmed = await askFirst({
+      title: fill(t.confirmUi.deleteNamedTitle, { name: p.name }),
+      description: t.crm.products.modal.deleteConsequence,
+      confirmLabel: p.itemType === "SERVICE" ? t.confirmUi.deleteServiceAction : t.confirmUi.deleteProductAction,
+      tone: "danger",
+      action: async () => {
+        const res = await fetch(`/api/products/${p.id}`, { method: "DELETE" });
+        if (!res.ok) throw await res.json().catch(() => ({}));
+        result.deleted = (await res.json().catch(() => ({}))).deleted;
+      },
+    });
+    if (!confirmed) return;
+    notify.success(fill(result.deleted === "soft" ? t.confirmUi.hiddenNamed : t.confirmUi.deletedNamed, { name: p.name }));
+    await fetchProducts(page);
   };
 
   return (
@@ -360,7 +369,7 @@ export default function ProductosPage() {
                         <button
                           type="button"
                           onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
-                          className="w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center transition-all "
+                          className="w-8 h-8 bg-[color:var(--feedback-danger)] text-[color:var(--on-danger)] rounded-full flex items-center justify-center transition-all "
                           aria-label={t.crm.products.modal.removePhoto}
                         >
                           <Trash2 size={14} />
@@ -404,9 +413,9 @@ export default function ProductosPage() {
                 </div>
 
                 {uploadError && (
-                  <div className="p-3 bg-red-50 dark:bg-red-900/20 rounded-xl border border-red-100 dark:border-red-900/30 flex items-center gap-2">
-                     <X size={14} className="text-red-500" />
-                     <p className="text-red-600 dark:text-red-400 text-xs font-medium">{uploadError}</p>
+                  <div className="p-3 bg-[color:var(--feedback-danger-soft)] rounded-xl border border-[color:var(--feedback-danger-soft)] flex items-center gap-2">
+                     <X size={14} className="text-[color:var(--feedback-danger)]" />
+                     <p className="text-[color:var(--feedback-danger)] text-xs font-medium">{uploadError}</p>
                   </div>
                 )}
 
@@ -420,7 +429,7 @@ export default function ProductosPage() {
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1.5">{selectedItemType === "SERVICE" ? t.productsAdmin.serviceName : t.crm.products.modal.name}</label>
                   <input {...register("name")} className="input bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 focus:bg-white transition-all" placeholder={selectedItemType === "SERVICE" ? t.productsAdmin.servicePlaceholder : t.productsAdmin.productPlaceholder} />
-                  {errors.name && <p className="text-red-500 text-xs mt-1 font-medium">{translateValidation(t, errors.name.message)}</p>}
+                  {errors.name && <p className="text-[color:var(--feedback-danger)] text-xs mt-1 font-medium">{translateValidation(t, errors.name.message)}</p>}
                 </div>
 
                 <div>
@@ -465,7 +474,7 @@ export default function ProductosPage() {
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
                       <input {...register("price", { setValueAs: toNumberOrUndefined })} type="number" step="0.01" className="input bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 pl-7" placeholder="0.00" />
                     </div>
-                    {errors.price && <p className="text-red-500 text-xs mt-1 font-medium">{translateValidation(t, errors.price.message)}</p>}
+                    {errors.price && <p className="text-[color:var(--feedback-danger)] text-xs mt-1 font-medium">{translateValidation(t, errors.price.message)}</p>}
                     {priceModeValue === "FIXED" && selectedItemType !== "PHYSICAL" && <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.freePriceHint}</p>}
                     {handlingValue === "STAFF_ONLY" && <p className="text-xs text-gray-500 mt-1">{t.productsAdmin.handlingPriceHidden}</p>}
                   </div>
@@ -591,7 +600,7 @@ export default function ProductosPage() {
               </div>
             </div>
 
-            {saveError && <p className="text-sm text-red-600 dark:text-red-400 mb-3">{saveError}</p>}
+            {saveError && <p className="text-sm text-[color:var(--feedback-danger)] mb-3">{saveError}</p>}
             <div className="flex gap-4 pt-6 border-t border-gray-100 dark:border-gray-800">
               <button type="button" onClick={() => setOpen(false)} className="btn-ghost flex-1 py-3 font-semibold text-gray-600">{t.crm.products.modal.cancel}</button>
               <button type="submit" disabled={loading} className="btn-primary flex-[2] py-3 flex items-center justify-center gap-2 font-semibold ">
@@ -647,7 +656,7 @@ export default function ProductosPage() {
                 </div>
                 <div className="flex flex-col gap-1 flex-shrink-0">
                   <button onClick={() => openEdit(p)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-primary transition-colors"><Pencil size={16} /></button>
-                  <button onClick={() => setDeletingId(p.id)} aria-label={t.confirmUi.deleteAction} className="p-2 rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>
+                  <button onClick={() => void requestDeleteProduct(p)} aria-label={t.confirmUi.deleteAction} className="p-2 rounded-lg hover:bg-[color:var(--feedback-danger-soft)] text-gray-500 hover:text-[color:var(--feedback-danger)] transition-colors"><Trash2 size={16} /></button>
                 </div>
               </div>
             ))}
@@ -700,7 +709,7 @@ export default function ProductosPage() {
                     <td className="px-4 py-3">
                       <div className="flex gap-2 justify-end">
                         <button onClick={() => openEdit(p)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 hover:text-primary transition-colors"><Pencil size={16} /></button>
-                        <button onClick={() => setDeletingId(p.id)} aria-label={t.confirmUi.deleteAction} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-gray-500 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>
+                        <button onClick={() => void requestDeleteProduct(p)} aria-label={t.confirmUi.deleteAction} className="p-1.5 rounded-lg hover:bg-[color:var(--feedback-danger-soft)] text-gray-500 hover:text-[color:var(--feedback-danger)] transition-colors"><Trash2 size={16} /></button>
                       </div>
                     </td>
                   </tr>
@@ -730,17 +739,7 @@ export default function ProductosPage() {
           }}
         />
       )}
-      {deletingId && (
-        <ConfirmModal
-          title={t.confirmUi.deleteTitle}
-          message={t.crm.products.modal.deleteConfirm}
-          confirmLabel={t.confirmUi.deleteAction}
-          variant="danger"
-          isBusy={isDeleting}
-          onConfirm={() => void confirmDeleteProduct()}
-          onCancel={() => setDeletingId(null)}
-        />
-      )}
+      {confirmDialog}
     </div>
   );
 }

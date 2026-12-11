@@ -5,14 +5,15 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { themeSchema, type ThemeInput } from "@/lib/validations";
 import { translateValidation } from "@/i18n/validation";
-import { Check, Palette, Moon, Sun, Monitor } from "lucide-react";
+import { Palette, Moon, Sun, Monitor } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useTranslation } from "@/i18n";
 import { themeColorVars } from "@/lib/theme-vars";
+import { useAction } from "@/components/ui/feedback/useAction";
+import InlineStatus from "@/components/ui/feedback/InlineStatus";
 
 export default function AparienciaPage() {
   const { t } = useTranslation();
-  const [saved, setSaved] = useState(false);
   const { theme, setTheme, systemTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [preview, setPreview] = useState({ primaryColor: "#16a34a", secondaryColor: "#15803d", accentColor: "#4ade80", fontFamily: "Inter, sans-serif" });
@@ -48,11 +49,13 @@ export default function AparienciaPage() {
     if (values.fontFamily) document.documentElement.style.setProperty("--font-family-base", values.fontFamily);
   }, [values]);
 
-  const onSubmit = async (data: ThemeInput) => {
-    await fetch("/api/theme", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
-  };
+  // "Saved" only after the server said yes; one save at a time (useAction + InlineStatus).
+  const save = useAction(async (data: ThemeInput) => {
+    const res = await fetch("/api/theme", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    // The API's error code ({ error }) is thrown as is; useAction translates it.
+    if (!res.ok) throw await res.json().catch(() => ({}));
+  });
+  const onSubmit = (data: ThemeInput) => void save.run(data);
 
   return (
     <div>
@@ -112,7 +115,7 @@ export default function AparienciaPage() {
                   value={values[field.name] || ""}
                 />
               </div>
-              {errors[field.name] && <p className="text-red-500 text-xs mt-2 font-medium bg-red-50 dark:bg-red-900/10 px-2 py-1 rounded inline-block">{translateValidation(t, errors[field.name]?.message)}</p>}
+              {errors[field.name] && <p className="text-[color:var(--feedback-danger)] text-xs mt-2 font-medium bg-[color:var(--feedback-danger-soft)] px-2 py-1 rounded inline-block">{translateValidation(t, errors[field.name]?.message)}</p>}
             </div>
           ))}
 
@@ -133,9 +136,13 @@ export default function AparienciaPage() {
             </select>
           </div>
 
-          <button type="submit" className="btn-primary w-full flex items-center justify-center gap-2 py-4 mt-4 font-semibold rounded-xl transition-all ">
-            {saved ? <><Check size={20} /> {t.crm.appearance.savedBtn}</> : t.crm.appearance.applyBtn}
+          <button type="submit" disabled={save.busy} className="btn-primary w-full flex items-center justify-center gap-2 py-4 mt-4 font-semibold rounded-xl transition-all disabled:opacity-50">
+            {t.crm.appearance.applyBtn}
           </button>
+          {/* The button takes the card's width, so the status goes right under it, on its right side. */}
+          <div className="flex justify-end min-h-5">
+            <InlineStatus state={save.inline} message={save.error} />
+          </div>
         </form>
 
         {/* Global toggles and Preview */}

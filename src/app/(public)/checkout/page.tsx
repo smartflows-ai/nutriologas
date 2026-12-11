@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useTranslation } from "@/i18n";
-import { translateApiError } from "@/i18n/validation";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
 import { PayPalButtons, PayPalScriptProvider } from "@paypal/react-paypal-js";
 import {
   CreditCard,
@@ -144,8 +144,9 @@ export default function CheckoutPage() {
           paymentMethod: method === "oxxo" ? "OXXO_CONEKTA" : "CARD_CONEKTA",
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(translateApiError(t, data.error) ?? t.storefrontUi.startPaymentError);
+      // An unreadable body stays an error, as before; only its text changes.
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw data ?? {};
 
       // Store in localStorage to persist across page reloads
       const checkoutData = {
@@ -157,8 +158,10 @@ export default function CheckoutPage() {
       setCheckoutRequestId(data.checkoutRequestId);
       setPendingOrderId(data.orderId);
       setStage("iframe");
-    } catch (e: any) {
-      setError(e.message);
+    } catch (err) {
+      // White label: a coded refusal gets its own text, anything else the payment one; the gateway's wording never shows.
+      const text = feedbackErrorText(t, err);
+      setError(text === t.feedback.genericError ? t.storefrontUi.startPaymentError : text);
       // Clear storage on error
       localStorage.removeItem(STORAGE_KEY);
     } finally {
@@ -266,7 +269,7 @@ export default function CheckoutPage() {
             ))}
           </div>
 
-          {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
+          {error && <p role="alert" className="text-[color:var(--feedback-danger)] text-sm mb-4">{error}</p>}
 
           {method !== "paypal" ? (
             <button

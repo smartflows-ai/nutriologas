@@ -6,6 +6,8 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, PauseCircle, ShieldAlert } from "lucide-react";
 import { useTranslation } from "@/i18n";
+import { useAction } from "@/components/ui/feedback/useAction";
+import InlineStatus from "@/components/ui/feedback/InlineStatus";
 
 type RiskPayload = {
   riskState: string;
@@ -28,9 +30,6 @@ export default function WhatsAppRiskCard() {
   const w = t.crm.waRisk;
   const [data, setData] = useState<RiskPayload | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [sendsMessage, setSendsMessage] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
 
   const load = async () => {
@@ -68,50 +67,36 @@ export default function WhatsAppRiskCard() {
     return null;
   };
 
-  const toggleBusiness = async () => {
+  // A switch the same click turns back on: no question, only "Saved" or the error beside it.
+  const businessSends = useAction(async () => {
     if (!data) return;
-    setSaving(true);
-    setSendsMessage(null);
-    try {
-      const res = await fetch("/api/apps/whatsapp/risk", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ businessKillSwitch: !data.businessKillSwitch }),
-      });
-      if (!res.ok) throw new Error("save");
-      setSendsMessage(w.saved);
-      await load();
-    } catch {
-      setSendsMessage(w.saveError);
-    } finally {
-      setSaving(false);
-    }
-  };
+    const res = await fetch("/api/apps/whatsapp/risk", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ businessKillSwitch: !data.businessKillSwitch }),
+    });
+    if (!res.ok) throw await res.json().catch(() => ({}));
+    await load();
+  });
+  const toggleBusiness = () => void businessSends.run();
 
-  const resume = async () => {
-    setSaving(true);
-    setMessage(null);
-    try {
-      const res = await fetch("/api/apps/whatsapp/risk/resume", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirmReviewed: confirmed }),
-      });
-      if (!res.ok) throw new Error("save");
-      setConfirmed(false);
-      setMessage(w.saved);
-      await load();
-    } catch {
-      setMessage(w.saveError);
-    } finally {
-      setSaving(false);
-    }
-  };
+  // Resuming already has its own brake (the reviewed box): no second question.
+  const resume = useAction(async () => {
+    const res = await fetch("/api/apps/whatsapp/risk/resume", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmReviewed: confirmed }),
+    });
+    if (!res.ok) throw await res.json().catch(() => ({}));
+    setConfirmed(false);
+    await load();
+  });
+  const saving = businessSends.busy || resume.busy;
 
   if (loadError) {
     return (
       <section className="p-6 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800">
-        <p className="text-sm text-red-700 dark:text-red-300">{w.loadError}</p>
+        <p role="alert" className="text-sm text-[color:var(--feedback-danger)]">{w.loadError}</p>
       </section>
     );
   }
@@ -149,7 +134,7 @@ export default function WhatsAppRiskCard() {
           <span className="block text-xs text-gray-500 dark:text-gray-400">{w.businessPauseDesc}</span>
         </label>
         <div className="flex items-center gap-3 shrink-0">
-          {sendsMessage && <span className="text-sm text-gray-600 dark:text-gray-300">{sendsMessage}</span>}
+          <InlineStatus state={businessSends.inline} message={businessSends.error} />
           <input
             id="wa-business-sends"
             type="checkbox"
@@ -165,24 +150,26 @@ export default function WhatsAppRiskCard() {
         <div className="border-t border-gray-200 dark:border-gray-800 pt-4 space-y-3">
           <p className="text-sm font-medium text-gray-900 dark:text-white">{w.resumeTitle}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">{w.resumeNeed}</p>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
               <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               {w.resumeConfirm}
             </label>
-            <button
-              type="button"
-              onClick={resume}
-              disabled={saving || !confirmed}
-              className="btn-primary"
-            >
-              {w.resumeBtn}
-            </button>
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <InlineStatus state={resume.inline} message={resume.error} />
+              <button
+                type="button"
+                onClick={() => void resume.run()}
+                disabled={saving || !confirmed}
+                className="btn-primary"
+              >
+                {w.resumeBtn}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {message && <p className="text-sm text-gray-600 dark:text-gray-300 text-right">{message}</p>}
     </section>
   );
 }

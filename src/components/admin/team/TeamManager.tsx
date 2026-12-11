@@ -4,10 +4,10 @@
 // Everything it shows comes from /api/admin/users, which only answers the owner of the business.
 import { useState } from "react";
 import { UserPlus, Users } from "lucide-react";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import ConfirmDialog from "@/components/ui/feedback/ConfirmDialog";
+import { notify } from "@/components/ui/feedback/notify";
 import FormPanel from "@/components/admin/FormPanel";
 import { useTenantMeta } from "@/components/admin/TenantMeta";
-import { toast } from "@/hooks/useToast";
 import { useTranslation } from "@/i18n";
 import type { StaffUser } from "@/lib/staff-users";
 import { getVerticalProfile } from "@/lib/vertical-profile";
@@ -41,14 +41,28 @@ export default function TeamManager() {
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
+  // Why the asked action failed: shown inside its question, which stays open to retry or go back.
+  const [pendingError, setPendingError] = useState<string | null>(null);
   const [credential, setCredential] = useState<TempCredential | null>(null);
 
+  const ask = (action: PendingAction["action"], user: StaffUser) => {
+    setPendingError(null);
+    setPending({ action, user });
+  };
+
   const act = async (user: StaffUser, action: TeamAction) => {
+    setPendingError(null);
     const outcome = await run(user, action);
-    setPending(null);
+    if (outcome.error) {
+      // Activate has no question: its failure is a notice. The others say it inside their question.
+      if (action === "activate") notify.error(outcome.error);
+      else setPendingError(outcome.error);
+      return;
+    }
     if (!outcome.isDone) return;
+    setPending(null);
     if (outcome.tempPassword) setCredential({ name: displayName(user), password: outcome.tempPassword });
-    else toast(action === "activate" ? tx.activated : tx.deactivated);
+    else notify.success(action === "activate" ? tx.activated : tx.deactivated);
   };
 
   const onCreated = (name: string, password: string) => {
@@ -104,7 +118,7 @@ export default function TeamManager() {
 
       {hasLoadError && (
         <div className="card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">{tx.loadError}</p>
+          <p role="alert" className="text-sm text-[color:var(--feedback-danger)]">{tx.loadError}</p>
           <button type="button" onClick={() => void load()} className="btn-secondary min-h-11 sm:min-h-0">{tx.retry}</button>
         </div>
       )}
@@ -125,8 +139,8 @@ export default function TeamManager() {
               roleLabel={roleLabel}
               isBusy={isBusy}
               hasFreeSeat={hasFreeSeat}
-              onReset={() => setPending({ action: "reset_password", user })}
-              onDeactivate={() => setPending({ action: "deactivate", user })}
+              onReset={() => ask("reset_password", user)}
+              onDeactivate={() => ask("deactivate", user)}
               onActivate={() => void act(user, "activate")}
               onWhatsappSaved={() => void load()}
             />
@@ -141,12 +155,13 @@ export default function TeamManager() {
       )}
 
       {pending && (
-        <ConfirmModal
+        <ConfirmDialog
           title={withName(isResetPending ? tx.confirmResetTitle : tx.confirmDeactivateTitle, displayName(pending.user))}
-          message={withName(isResetPending ? tx.confirmResetBody : tx.confirmDeactivateBody, displayName(pending.user))}
+          description={withName(isResetPending ? tx.confirmResetBody : tx.confirmDeactivateBody, displayName(pending.user))}
           confirmLabel={isResetPending ? tx.resetPassword : tx.deactivate}
-          variant={isResetPending ? "primary" : "danger"}
-          isBusy={isBusy}
+          tone={isResetPending ? "neutral" : "danger"}
+          busy={isBusy}
+          error={pendingError}
           onConfirm={() => void act(pending.user, pending.action)}
           onCancel={() => setPending(null)}
         />

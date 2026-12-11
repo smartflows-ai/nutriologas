@@ -2,23 +2,27 @@
 
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { MessageSquare, Settings, Send, User, Bot, BotOff, Bell, BellOff, RefreshCw, ChevronLeft, X, Check, PanelLeftClose, PanelLeftOpen, Trash2, Lightbulb, UserCheck, MessageCircle, CalendarPlus } from "lucide-react";
+import { MessageSquare, Settings, Send, User, Bot, BotOff, Bell, BellOff, RefreshCw, ChevronLeft, Check, PanelLeftClose, PanelLeftOpen, Trash2, Lightbulb, UserCheck, MessageCircle, CalendarPlus } from "lucide-react";
 import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFormPanel";
 import { visitPrefillFromChat, type VisitPrefill } from "@/lib/chat-appointment";
-import { localeFor } from "@/lib/utils";
+import { fill, localeFor } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "@/i18n";
 import { MediaBubble } from "@/components/admin/whatsapp/media/MediaBubble";
 import { bubbleTextOf } from "@/components/admin/whatsapp/media/media-view";
-import { translateApiError } from "@/i18n/validation";
 import PendingConfirmations from "@/components/admin/PendingConfirmations";
 import ReminderMessagesCard from "@/components/admin/ReminderMessagesCard";
 import ReminderSettingsCard from "@/components/admin/ReminderSettingsCard";
 import WhatsAppRiskCard from "@/components/admin/WhatsAppRiskCard";
 import { useCan, useCanOpen, useTenantMeta } from "@/components/admin/TenantMeta";
-import { toast } from "@/hooks/useToast";
-import { toast as agendaToast } from "sonner";
+import { notify } from "@/components/ui/feedback/notify";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { useAction } from "@/components/ui/feedback/useAction";
+import InlineStatus from "@/components/ui/feedback/InlineStatus";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
+import { savedNotice } from "@/components/admin/appointments/visit-feedback";
+import { maskPhone } from "@/lib/patient-intake";
 import FilterChip from "@/components/ui/FilterChip";
 import HelpRowBadge from "@/components/admin/whatsapp/HelpRowBadge";
 import HelpBanner, { type HelpAssistant } from "@/components/admin/whatsapp/HelpBanner";
@@ -68,11 +72,9 @@ function WhatsAppPageContent() {
   const [messages, setMessages] = useState<any[]>([]);
   const [config, setConfig] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [chatListCollapsed, setChatListCollapsed] = useState(false);
-  const [notificationState, setNotificationState] = useState<{ title: string; message: string; type: "error" | "success" } | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<{ chat: any } | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
   const [sending, setSending] = useState(false);
   const [botBusy, setBotBusy] = useState(false);
   const [draft, setDraft] = useState("");
@@ -166,15 +168,6 @@ function WhatsAppPageContent() {
     prevMessagesLengthRef.current = messages.length;
   }, [messages]);
 
-  useEffect(() => {
-    if (!confirmDelete) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !deleting) setConfirmDelete(null);
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [confirmDelete, deleting]);
-
   const handleMessagesScroll = () => {
     const el = messagesContainerRef.current;
     if (!el) return;
@@ -224,13 +217,8 @@ function WhatsAppPageContent() {
     setSelectedChat((prev: any) => (prev?.id === update.id ? { ...prev, ...update } : prev));
   };
 
-  const showError = (code: string | undefined) => {
-    setNotificationState({
-      title: t.whatsappUi.errorTitle,
-      message: translateApiError(t, code) || t.whatsappUi.errorTitle,
-      type: "error",
-    });
-  };
+  // An API error code becomes its translation; anything else the generic text (never the raw answer).
+  const showError = (code: string | undefined) => notify.error(feedbackErrorText(t, code));
 
   const toggleBot = async () => {
     if (!selectedChat) return;
@@ -264,10 +252,10 @@ function WhatsAppPageContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       mergeChatState(data.chat);
-      if (data.warning === "assignee_no_whatsapp") toast(t.crm.whatsapp.help.assignWarning);
+      if (data.warning === "assignee_no_whatsapp") notify.warning(t.crm.whatsapp.help.assignWarning);
       if (action === "reactivate") {
         setReactivateChecked(false);
-        toast(t.crm.whatsapp.help.reactivated);
+        notify.success(t.crm.whatsapp.help.reactivated);
       }
       const fresh = await fetch("/api/apps/whatsapp/chats");
       if (fresh.ok) {
@@ -278,7 +266,7 @@ function WhatsAppPageContent() {
         setSelectedChat((prev: any) => (prev ? (list.chats || []).find((c: any) => c.id === prev.id) ?? prev : prev));
       }
     } catch (error: any) {
-      setNotificationState({ title: t.whatsappUi.errorTitle, message: t.crm.whatsapp.help.actionError, type: "error" });
+      notify.error(t.crm.whatsapp.help.actionError);
     } finally {
       setHelpBusy(false);
     }
@@ -306,69 +294,45 @@ function WhatsAppPageContent() {
     }
   };
 
-  const requestDeleteChat = (chat: any) => {
-    setConfirmDelete({ chat });
-  };
-
-  const confirmDeleteChat = async () => {
-    if (!confirmDelete) return;
-    const chat = confirmDelete.chat;
-    setDeleting(true);
-    try {
-      const res = await fetch(`/api/apps/whatsapp/chats/${chat.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete");
-
-      setChats(prev => prev.filter(c => c.id !== chat.id));
-      if (selectedChat?.id === chat.id) {
-        setSelectedChat(null);
-        setMessages([]);
-      }
-      setConfirmDelete(null);
-      setNotificationState({
-        title: t.whatsappUi.deletedTitle,
-        message: t.crm.whatsapp.modalDeleteDesc2,
-        type: "success",
-      });
-    } catch (error) {
-      setConfirmDelete(null);
-      setNotificationState({
-        title: t.whatsappUi.errorTitle,
-        message: t.whatsappUi.deleteError,
-        type: "error",
-      });
-    } finally {
-      setDeleting(false);
+  // Deleting a chat asks first (danger) and names it: the contact's name, or only the last 4 digits of the number.
+  const requestDeleteChat = async (chat: any) => {
+    const name = (chat.pushName ?? "").trim() || maskPhone(chat.remoteJid?.split("@")[0]);
+    const deleted = await askFirst({
+      title: name ? fill(t.confirmUi.deleteNamedTitle, { name }) : t.crm.whatsapp.modalDeleteTitle,
+      description: t.crm.whatsapp.modalDeleteDesc2,
+      confirmLabel: t.crm.whatsapp.deleteChatAction,
+      busyLabel: t.crm.whatsapp.deleting,
+      tone: "danger",
+      action: async () => {
+        const res = await fetch(`/api/apps/whatsapp/chats/${chat.id}`, { method: "DELETE" });
+        // The API's error code ({ error }) is thrown as is; the dialog shows it translated.
+        if (!res.ok) throw await res.json().catch(() => ({}));
+      },
+    });
+    if (!deleted) return;
+    setChats(prev => prev.filter(c => c.id !== chat.id));
+    if (selectedChat?.id === chat.id) {
+      setSelectedChat(null);
+      setMessages([]);
     }
+    notify.success(t.whatsappUi.deletedTitle);
   };
 
-  const handleSaveConfig = async (e: React.FormEvent) => {
+  // The bot settings: "Saved" or the translated error beside the button (useAction + InlineStatus).
+  const saveConfig = useAction(async () => {
+    const res = await fetch("/api/apps/whatsapp/config", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        waTemperature: config.waTemperature,
+        waContext: config.waContext
+      }),
+    });
+    if (!res.ok) throw await res.json().catch(() => ({}));
+  });
+  const handleSaveConfig = (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await fetch("/api/apps/whatsapp/config", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          waTemperature: config.waTemperature,
-          waContext: config.waContext
-        }),
-      });
-      if (res.ok) {
-        setNotificationState({
-          title: t.whatsappUi.savedTitle,
-          message: t.whatsappUi.savedMsg,
-          type: "success"
-        });
-      }
-    } catch (error) {
-      setNotificationState({
-        title: t.whatsappUi.saveErrorTitle,
-        message: t.whatsappUi.saveErrorMsg,
-        type: "error"
-      });
-    } finally {
-      setSaving(false);
-    }
+    void saveConfig.run();
   };
 
   if (loading) return <div className="p-8 text-center text-gray-500">{t.whatsappUi.loading}</div>;
@@ -803,12 +767,12 @@ function WhatsAppPageContent() {
               </div>
             </div>
 
-            <div className="pt-10 border-t border-gray-100 dark:border-gray-800 flex justify-end">
+            <div className="pt-10 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-end gap-3">
               <button
-                type="submit" disabled={saving}
+                type="submit" disabled={saveConfig.busy}
                 className="w-full md:w-auto md:px-12 bg-primary text-[color:var(--on-primary)] py-4 rounded-xl font-semibold hover:bg-secondary transition-all flex items-center justify-center gap-3 disabled:opacity-50"
               >
-                {saving ? (
+                {saveConfig.busy ? (
                   <RefreshCw className="w-5 h-5 animate-spin" />
                 ) : (
                   <>
@@ -817,6 +781,7 @@ function WhatsAppPageContent() {
                   </>
                 )}
               </button>
+              <InlineStatus state={saveConfig.inline} message={saveConfig.error} />
             </div>
           </form>
 
@@ -829,7 +794,6 @@ function WhatsAppPageContent() {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
       {/* New visit for the open chat: the same panel and rules as Citas. */}
       {visitPrefill && (
         <AppointmentFormPanel
@@ -839,87 +803,13 @@ function WhatsAppPageContent() {
           onClose={() => setVisitPrefill(null)}
           onSaved={(_kind, calendarSynced) => {
             setVisitPrefill(null);
-            agendaToast.success(t.agenda.toastCreated);
-            if (!calendarSynced) agendaToast.warning(t.agenda.toastCalendarNotUpdated);
+            const notice = savedNotice(t, t.agenda.toastCreated, calendarSynced);
+            notify[notice.kind](notice.message);
           }}
         />
       )}
 
-      {confirmDelete && (
-        <div
-          className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200"
-          onClick={() => { if (!deleting) setConfirmDelete(null); }}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-chat-title"
-        >
-          <div
-            className="bg-white dark:bg-gray-900 rounded-xl shadow-lg w-full max-w-sm p-8 text-center border border-gray-100 dark:border-gray-800 animate-in duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-6 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 ring-2 ring-red-50 dark:ring-red-900/10">
-              <Trash2 size={28} />
-            </div>
-            <h3 id="delete-chat-title" className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-              {t.crm.whatsapp.modalDeleteTitle}
-            </h3>
-            <p className="text-gray-500 dark:text-gray-400 text-sm mb-2 leading-relaxed">
-              {t.crm.whatsapp.modalDeleteDesc1}{" "}
-              <span className="font-semibold text-gray-900 dark:text-white">
-                {confirmDelete.chat.pushName || confirmDelete.chat.remoteJid?.split('@')[0]}
-              </span>
-            </p>
-            <p className="text-gray-400 dark:text-gray-500 text-xs mb-8 leading-relaxed">
-              {t.crm.whatsapp.modalDeleteDesc2}
-            </p>
-            <div className="flex flex-col-reverse sm:flex-row gap-3">
-              <button
-                disabled={deleting}
-                onClick={() => setConfirmDelete(null)}
-                className="flex-1 px-6 py-3 text-sm font-semibold text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {t.crm.whatsapp.cancel}
-              </button>
-              <button
-                disabled={deleting}
-                onClick={confirmDeleteChat}
-                className="flex-1 flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-red-600 rounded-xl hover:bg-red-700 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {deleting ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>{t.crm.whatsapp.deleting}</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-4 h-4" />
-                    <span>{t.crm.whatsapp.delete}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Custom Notification Modal */}
-       {notificationState && (
-        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg w-full max-w-sm p-8 text-center border border-gray-100 dark:border-gray-800">
-            <div className={`mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-6 ${notificationState.type === 'error' ? 'bg-red-100 text-red-600' : 'bg-primary text-[color:var(--on-primary)]'}`}>
-              {notificationState.type === 'error' ? <X size={32} /> : <Check size={32} />}
-            </div>
-            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">{notificationState.title}</h3>
-            <p className="text-gray-500 text-sm mb-8 leading-relaxed">{notificationState.message}</p>
-            <button
-              className="px-6 py-3 w-full text-sm font-semibold text-white bg-gray-900 dark:bg-gray-800 rounded-xl hover:bg-gray-800 dark:hover:bg-gray-700 transition-all "
-              onClick={() => setNotificationState(null)}
-            >
-              {t.integrationsUi.understood}
-            </button>
-          </div>
-        </div>
-      )}
+      {confirmDialog}
     </div>
   );
 }

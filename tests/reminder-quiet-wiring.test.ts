@@ -27,5 +27,5 @@ test("the card runs the same rule, shows the error and disables Save", () => {
   assert.match(card, /reminderQuietConflict\(/);
   assert.match(card, /tx\.reminderQuietConflict/);
   assert.match(card, /quietConflict === null/);
-  assert.match(card, /disabled=\{saving \|\| !settingsValid\}/);
+  assert.match(card, /disabled=\{save\.busy \|\| !settingsValid\}/);
 });

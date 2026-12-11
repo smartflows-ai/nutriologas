@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T06:22:47Z",
+  "title": "Design System: NewAigent tenant UI",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Business Color",
+        "canonical": "var(--color-primary)",
+        "note": "Each business sets its own; #16a34a is only the platform default."
+      },
+      "on-primary": {
+        "role": "primary",
+        "displayName": "On Business Color",
+        "canonical": "var(--on-primary)",
+        "note": "Near-black on a light business color, white on a dark one (readableTextOn)."
+      },
+      "alert-red": {
+        "role": "tertiary",
+        "displayName": "Alert Red (rojo alerta)",
+        "canonical": "var(--feedback-danger)",
+        "tonalRamp": [
+          "#450a0a",
+          "#7f1d1d",
+          "#991b1b",
+          "#b91c1c",
+          "#dc2626",
+          "#f87171",
+          "#fca5a5",
+          "#fee2e2"
+        ]
+      },
+      "notice-amber": {
+        "role": "tertiary",
+        "displayName": "Notice Amber (ámbar aviso)",
+        "canonical": "var(--feedback-warning)",
+        "tonalRamp": [
+          "#451a03",
+          "#78350f",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#fbbf24",
+          "#fcd34d",
+          "#fef3c7"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "#030712",
+          "#111827",
+          "#1f2937",
+          "#374151",
+          "#4b5563",
+          "#6b7280",
+          "#9ca3af",
+          "#e5e7eb"
+        ]
+      },
+      "night": {
+        "role": "neutral",
+        "displayName": "Night"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page title (h1)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section titles (h2)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card, panel and dialog titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Forms, lists and dialog text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Chips, badges and small labels; never uppercase."
+      }
+    },
+    "shadows": [
+      {
+        "name": "rest",
+        "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        "purpose": "At most this on a card at rest (shadow-sm)."
+      },
+      {
+        "name": "float",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "Dialogs, side panels, drawers and notices (shadow-lg)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": "150ms ease",
+        "purpose": "Opacity and color changes on hover and focus; nothing scales or bounces."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action of a view or card, in the business color.",
+      "html": "<button class=\"ds-btn-primary\">Guardar cambios</button>",
+      "css": ".ds-btn-primary { font-family: var(--font-family-base), Inter, system-ui, sans-serif; background: var(--color-primary, #16a34a); color: var(--on-primary, #fff); padding: 8px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity .15s; } .ds-btn-primary:hover { opacity: .9; } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(var(--color-primary-rgb, 22 163 74) / .3); }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "The action of a dangerous question (delete, cancel, disconnect). Only inside ConfirmDialog.",
+      "html": "<button class=\"ds-btn-danger\">Eliminar servicio</button>",
+      "css": ".ds-btn-danger { font-family: var(--font-family-base), Inter, system-ui, sans-serif; background: var(--feedback-danger, #b91c1c); color: var(--on-danger, #fff); padding: 10px 20px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity .15s; } .ds-btn-danger:hover { opacity: .9; } .ds-btn-danger:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(185 28 28 / .3); }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "The safe or secondary choice, for example Cancelar in a dialog.",
+      "html": "<button class=\"ds-btn-ghost\">Cancelar</button>",
+      "css": ".ds-btn-ghost { font-family: var(--font-family-base), Inter, system-ui, sans-serif; background: transparent; color: #4b5563; padding: 8px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; transition: background .15s; } .ds-btn-ghost:hover { background: #f3f4f6; } .ds-btn-ghost:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(var(--color-primary-rgb, 22 163 74) / .3); }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "The global input class used by every form.",
+      "html": "<input class=\"ds-input\" placeholder=\"Nombre del servicio\" />",
+      "css": ".ds-input { font-family: var(--font-family-base), Inter, system-ui, sans-serif; width: 100%; background: #fff; color: #111827; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 12px; font-size: 14px; transition: border-color .15s, box-shadow .15s; } .ds-input::placeholder { color: #9ca3af; } .ds-input:focus { outline: none; border-color: var(--color-primary, #16a34a); box-shadow: 0 0 0 3px rgb(var(--color-primary-rgb, 22 163 74) / .3); }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip-filter",
+      "description": "Filter pills above a list; the selected one takes the business color.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-chip-on\">Todas</button><button class=\"ds-chip\">Necesitan ayuda (2)</button></div>",
+      "css": ".ds-chips { display: flex; gap: 8px; } .ds-chip { font-family: var(--font-family-base), Inter, system-ui, sans-serif; background: #fff; color: #6b7280; border: 1px solid #f3f4f6; border-radius: 12px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; } .ds-chip:hover { color: #1f2937; } .ds-chip-on { background: var(--color-primary, #16a34a); color: var(--on-primary, #fff); border-color: transparent; }"
+    },
+    {
+      "name": "Confirm Dialog",
+      "kind": "custom",
+      "refersTo": "dialog",
+      "description": "The question before a dangerous action: names the thing, says the consequence, starts on the safe button.",
+      "html": "<div class=\"ds-dialog\" role=\"dialog\" aria-labelledby=\"ds-dt\"><div class=\"ds-dialog-head\"><span class=\"ds-dialog-icon\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/></svg></span><div><h2 id=\"ds-dt\" class=\"ds-dialog-title\">¿Eliminar «Consulta general»?</h2><p class=\"ds-dialog-text\">Se quitará de la tienda. Las citas ya agendadas se quedan.</p></div></div><div class=\"ds-dialog-actions\"><button class=\"ds-dialog-ghost\">Cancelar</button><button class=\"ds-dialog-danger\">Eliminar servicio</button></div></div>",
+      "css": ".ds-dialog { font-family: var(--font-family-base), Inter, system-ui, sans-serif; max-width: 448px; background: #fff; color: #111827; border: 1px solid #e5e7eb; border-radius: 12px; padding: 24px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / .1), 0 4px 6px -4px rgb(0 0 0 / .1); } .ds-dialog-head { display: flex; gap: 16px; align-items: flex-start; } .ds-dialog-icon { width: 40px; height: 40px; flex-shrink: 0; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background: rgb(185 28 28 / .1); color: var(--feedback-danger, #b91c1c); } .ds-dialog-title { margin: 0; font-size: 18px; font-weight: 600; } .ds-dialog-text { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: #4b5563; } .ds-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; } .ds-dialog-ghost { background: transparent; color: #4b5563; border: none; border-radius: 8px; padding: 10px 20px; font-size: 14px; font-weight: 600; cursor: pointer; } .ds-dialog-ghost:hover { background: #f3f4f6; } .ds-dialog-danger { background: var(--feedback-danger, #b91c1c); color: var(--on-danger, #fff); border: none; border-radius: 8px; padding: 10px 20px; font-size: 14px; font-weight: 600; cursor: pointer; } .ds-dialog-danger:hover { opacity: .9; }"
+    },
+    {
+      "name": "Notice",
+      "kind": "custom",
+      "refersTo": "toast",
+      "description": "A floating notice at the bottom right: icon + word + message, optional Undo, close button.",
+      "html": "<div class=\"ds-toast\" role=\"status\"><span class=\"ds-toast-icon\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/></svg></span><div class=\"ds-toast-body\"><p class=\"ds-toast-word\">Listo</p><p class=\"ds-toast-msg\">Se quitó «Crema hidratante» del carrito.</p><button class=\"ds-toast-action\">Deshacer</button></div><button class=\"ds-toast-close\" aria-label=\"Cerrar aviso\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></svg></button></div>",
+      "css": ".ds-toast { font-family: var(--font-family-base), Inter, system-ui, sans-serif; display: flex; gap: 12px; align-items: flex-start; width: 356px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; font-size: 14px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / .1), 0 4px 6px -4px rgb(0 0 0 / .1); } .ds-toast-icon { color: var(--color-primary, #16a34a); flex-shrink: 0; margin-top: 2px; } .ds-toast-body { flex: 1; min-width: 0; } .ds-toast-word { margin: 0; font-weight: 600; color: #111827; } .ds-toast-msg { margin: 2px 0 0; color: #4b5563; } .ds-toast-action { margin-top: 8px; background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: #111827; text-decoration: underline; text-decoration-color: var(--color-primary, #16a34a); text-underline-offset: 2px; cursor: pointer; } .ds-toast-close { background: none; border: none; color: #9ca3af; padding: 6px; margin: -4px; border-radius: 6px; cursor: pointer; } .ds-toast-close:hover { color: #374151; background: #f3f4f6; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Calm Front Desk (La recepción tranquila)",
+    "overview": "Every screen behaves like a good front desk: orderly, quiet and in the background, so the business and its customers can get on with their day. The surface is neutral paper (white by day, near-black at night), and the business's own color appears only where a person has to act: the main button, a selected filter, a checked box, a success mark. Nothing glows, nothing slides in for show, and nothing interrupts unless it matters.",
+    "keyCharacteristics": [
+      "Neutral paper surfaces; the business color marks action and selection only.",
+      "Flat cards with a hairline border; shadow only on what floats above the page.",
+      "Status always carries an icon and a word; color is never the only signal.",
+      "One way to ask before an action and one way to report its result (src/components/ui/feedback/).",
+      "Every text comes from the dictionaries; no emoji, icons from lucide-react."
+    ],
+    "rules": [
+      {
+        "name": "The Borrowed Voice Rule",
+        "body": "The business color is the only accent and it marks action, never decoration: no tinted panels, no colored headings, no gradient.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fixed Alarm Rule",
+        "body": "Red and amber are status, not brand. They come from the --feedback-* tokens only, never from a palette class or a hex in a component.",
+        "section": "colors"
+      },
+      {
+        "name": "The Portal Font Rule",
+        "body": "Anything rendered into document.body declares fontFamily var(--font-family-base), or it loses the business's font.",
+        "section": "typography"
+      },
+      {
+        "name": "The Float Earns Shadow Rule",
+        "body": "A shadow means \"this is above the page\". A card at rest never has more than shadow-sm; no colored shadows, no glow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use bg-primary, text-primary and text-[color:var(--on-primary)] for the business color, and the --feedback-* tokens for red and amber.",
+      "Do give every status an icon and a word, and every icon-only button an aria-label.",
+      "Do ask before an action only through ConfirmDialog or useConfirm, and report its result only through notify or InlineStatus.",
+      "Do check every screen in light and dark mode, with a very light and a very dark business color, with a long name, an empty value and another vertical."
+    ],
+    "donts": [
+      "Don't put a hex value or a palette color (green-600, red-500) in a tenant component, or text-white on a business-color fill.",
+      "Don't use gradients, blur, colored shadows, hover scaling or uppercase labels.",
+      "Don't open a blocking window just to say \"done\", or show two notices for one action.",
+      "Don't show a raw server or provider message; every error goes through feedbackErrorText.",
+      "Don't use emoji as icons."
+    ]
+  }
+}

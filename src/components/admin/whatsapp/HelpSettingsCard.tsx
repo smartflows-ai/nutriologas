@@ -3,9 +3,10 @@
 // How long an assistant has to take a chat that needs help before the owner is told. Saves on its own through
 // /api/tenants/help, sending only this field. The check runs every 15 minutes, so the choices go in steps of 15.
 import { useEffect, useState } from "react";
-import { AlertCircle, Check, LifeBuoy, Loader2 } from "lucide-react";
+import { CircleAlert, LifeBuoy, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
-import { translateApiError } from "@/i18n/validation";
+import { useAction } from "@/components/ui/feedback/useAction";
+import InlineStatus from "@/components/ui/feedback/InlineStatus";
 import { ESCALATION_MAX_MINUTES, ESCALATION_MIN_MINUTES, ESCALATION_STEP_MINUTES } from "@/lib/help-routing";
 import NumberField from "@/components/ui/NumberField";
 
@@ -19,9 +20,7 @@ export default function HelpSettingsCard() {
   const tx = t.crm.whatsapp.help;
   const [settings, setSettings] = useState<HelpSettings | null>(null);
   const [minutes, setMinutes] = useState<number>(ESCALATION_MIN_MINUTES);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     fetch("/api/tenants/help")
@@ -30,37 +29,26 @@ export default function HelpSettingsCard() {
         setSettings(data);
         setMinutes(data.helpEscalationMinutes);
       })
-      .catch(() => setError(tx.settingsError));
-  }, [tx.settingsError]);
+      .catch(() => setLoadError(true));
+  }, []);
 
-  const save = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/tenants/help", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ helpEscalationMinutes: minutes }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(translateApiError(t, data.error) || tx.settingsError);
-      }
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : tx.settingsError);
-    } finally {
-      setSaving(false);
-    }
-  };
+  // "Saved" or the translated error beside the button; the API's error code is thrown as is.
+  const save = useAction(async () => {
+    const res = await fetch("/api/tenants/help", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ helpEscalationMinutes: minutes }),
+    });
+    if (!res.ok) throw await res.json().catch(() => ({}));
+    setSettings((prev) => (prev ? { ...prev, helpEscalationMinutes: minutes } : prev));
+  });
 
   if (!settings) {
-    return error ? (
-      <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-center gap-3 text-red-700 dark:text-red-300 text-sm">
-        <AlertCircle size={18} className="shrink-0" />
-        <span>{error}</span>
-      </div>
+    return loadError ? (
+      <p role="alert" className="p-4 rounded-xl bg-[color:var(--feedback-danger-soft)] flex items-center gap-3 text-[color:var(--feedback-danger)] text-sm">
+        <CircleAlert size={18} className="shrink-0" aria-hidden="true" />
+        <span>{tx.settingsError}</span>
+      </p>
     ) : null;
   }
 
@@ -84,10 +72,7 @@ export default function HelpSettingsCard() {
           min={ESCALATION_MIN_MINUTES}
           max={ESCALATION_MAX_MINUTES}
           step={ESCALATION_STEP_MINUTES}
-          onCommit={(value) => {
-            setSaved(false);
-            setMinutes(value);
-          }}
+          onCommit={setMinutes}
           className="sm:w-40"
         />
         <p className="text-xs text-gray-500 dark:text-gray-400">{tx.settingsPrecision}</p>
@@ -96,28 +81,17 @@ export default function HelpSettingsCard() {
         )}
       </div>
 
-      {error && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-          {error}
-        </p>
-      )}
-
-      <div className="flex items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"
-          onClick={() => void save()}
-          disabled={saving || minutes === settings.helpEscalationMinutes}
+          onClick={() => void save.run()}
+          disabled={save.busy || minutes === settings.helpEscalationMinutes}
           className="btn-primary inline-flex items-center justify-center gap-2 min-h-11 sm:min-h-0 disabled:opacity-50"
         >
-          {saving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+          {save.busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
           {tx.settingsSave}
         </button>
-        {saved && (
-          <span className="inline-flex items-center gap-1 text-sm text-gray-600 dark:text-gray-300">
-            <Check size={16} aria-hidden="true" />
-            {tx.settingsSaved}
-          </span>
-        )}
+        <InlineStatus state={save.inline} message={save.error} />
       </div>
     </section>
   );

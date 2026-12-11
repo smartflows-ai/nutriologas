@@ -5,7 +5,9 @@ import { Trash2, Plus, GripVertical, ImageIcon, UploadCloud, X, Check } from "lu
 import Image from "next/image";
 import ImageCropperModal from "@/components/admin/ImageCropperModal";
 import FormPanel from "@/components/admin/FormPanel";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { notify } from "@/components/ui/feedback/notify";
+import { fill } from "@/lib/utils";
 import { useTranslation } from "@/i18n";
 
 interface CarouselImage { id: string; url: string; alt: string | null; sortOrder: number; }
@@ -21,8 +23,8 @@ export default function CarruselPage() {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
 
   const fetchImages = async () => {
     const res = await fetch(`/api/carousel?t=${Date.now()}`);
@@ -72,16 +74,22 @@ export default function CarruselPage() {
     }
   };
 
-  const confirmDeleteImage = async () => {
-    if (!deletingId || isDeleting) return;
-    setIsDeleting(true);
-    try {
-      await fetch(`/api/carousel/${deletingId}`, { method: "DELETE" });
-      await fetchImages();
-    } finally {
-      setIsDeleting(false);
-      setDeletingId(null);
-    }
+  // Deleting asks first (danger): api/carousel/[id] DELETE erases the row and the stored file.
+  const requestDeleteImage = async (img: CarouselImage) => {
+    const name = img.alt?.trim();
+    const confirmed = await askFirst({
+      title: name ? fill(t.confirmUi.deleteNamedTitle, { name }) : t.confirmUi.deleteImageTitle,
+      description: t.crm.carousel.deleteConsequence,
+      confirmLabel: t.confirmUi.deleteImageAction,
+      tone: "danger",
+      action: async () => {
+        const res = await fetch(`/api/carousel/${img.id}`, { method: "DELETE" });
+        if (!res.ok) throw await res.json().catch(() => ({}));
+      },
+    });
+    if (!confirmed) return;
+    notify.success(t.confirmUi.deletedImage);
+    await fetchImages();
   };
 
   // Drag & drop reorder
@@ -178,9 +186,9 @@ export default function CarruselPage() {
                 </label>
                 
                 {uploadError && (
-                  <div className="p-3 bg-red-50 dark:bg-red-900/10 rounded-xl border border-red-100 flex items-center gap-2">
-                    <X size={14} className="text-red-500" />
-                    <span className="text-xs text-red-600 font-medium">{uploadError}</span>
+                  <div className="p-3 bg-[color:var(--feedback-danger-soft)] rounded-xl border border-[color:var(--feedback-danger-soft)] flex items-center gap-2">
+                    <X size={14} className="text-[color:var(--feedback-danger)]" />
+                    <span className="text-xs text-[color:var(--feedback-danger)] font-medium">{uploadError}</span>
                   </div>
                 )}
              </div>
@@ -273,8 +281,9 @@ export default function CarruselPage() {
                   <p className="text-xs text-gray-400 truncate font-mono mt-0.5">{img.url}</p>
                 </div>
                 <button
-                  onClick={() => setDeletingId(img.id)}
-                  className="p-2 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"
+                  onClick={() => void requestDeleteImage(img)}
+                  aria-label={t.confirmUi.deleteImageAction}
+                  className="p-2 rounded-lg hover:bg-[color:var(--feedback-danger-soft)] text-gray-400 hover:text-[color:var(--feedback-danger)] transition-colors flex-shrink-0"
                 >
                   <Trash2 size={16} />
                 </button>
@@ -296,17 +305,7 @@ export default function CarruselPage() {
           }}
         />
       )}
-      {deletingId && (
-        <ConfirmModal
-          title={t.confirmUi.deleteTitle}
-          message={t.crm.carousel.deleteConfirm}
-          confirmLabel={t.confirmUi.deleteAction}
-          variant="danger"
-          isBusy={isDeleting}
-          onConfirm={() => void confirmDeleteImage()}
-          onCancel={() => setDeletingId(null)}
-        />
-      )}
+      {confirmDialog}
     </>
   );
 }

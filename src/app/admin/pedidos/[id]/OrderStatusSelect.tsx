@@ -2,12 +2,15 @@
 // src/app/admin/pedidos/[id]/OrderStatusSelect.tsx
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, X, RefreshCw, AlertCircle } from "lucide-react";
+import { RefreshCw, AlertCircle } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { fill } from "@/lib/utils";
-import ConfirmModal from "@/components/shared/ConfirmModal";
+import { notify } from "@/components/ui/feedback/notify";
+import { useConfirm } from "@/components/ui/feedback/useConfirm";
+import { feedbackErrorText } from "@/components/ui/feedback/feedback-error";
 
-
+// Changing the status sends no message to anyone (api/orders/[id] PATCH only updates the order, and puts the stock
+// back when a pending order is cancelled). Only cancelling asks first; every result is a notice, never a window.
 export default function OrderStatusSelect({
   orderId,
   currentStatus,
@@ -25,48 +28,43 @@ export default function OrderStatusSelect({
   ];
   const [status, setStatus] = useState(currentStatus);
   const [saving, setSaving] = useState(false);
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const [notificationState, setNotificationState] = useState<{ title: string; message: string; type: "error" | "success" } | null>(null);
+  // Named askFirst: a bare confirm( reads as the browser box (tests/no-native-dialogs-guard.test.ts).
+  const { confirm: askFirst, confirmDialog } = useConfirm();
   const router = useRouter();
 
-  const handleSelect = (newStatus: string) => {
-    if (newStatus === status) return;
-    if (newStatus === "CANCELLED") {
-      setConfirmingCancel(true);
-      return;
-    }
-    void handleChange(newStatus);
+  // Saves the new status; throws the API's answer when refused, so the caller shows it translated.
+  const saveStatus = async (newStatus: string) => {
+    const res = await fetch(`/api/orders/${orderId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: newStatus }),
+    });
+    if (!res.ok) throw await res.json().catch(() => ({}));
+    setStatus(newStatus);
+    notify.success(fill(t.orderDetail.updatedMsg, { status: STATUSES.find((s) => s.value === newStatus)?.label ?? newStatus }));
+    router.refresh();
   };
 
-  const handleChange = async (newStatus: string) => {
+  const handleSelect = async (newStatus: string) => {
     if (newStatus === status || saving) return;
-
+    if (newStatus === "CANCELLED") {
+      await askFirst({
+        title: t.confirmUi.cancelOrderTitle,
+        description: t.orderDetail.cancelConfirm,
+        confirmLabel: t.confirmUi.cancelOrderAction,
+        cancelLabel: t.feedback.back,
+        tone: "danger",
+        action: () => saveStatus("CANCELLED"),
+      });
+      return;
+    }
     setSaving(true);
     try {
-      const res = await fetch(`/api/orders/${orderId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        setNotificationState({
-          title: t.orderDetail.updateError,
-          message: data.error ?? t.orderDetail.updateErrorFallback,
-          type: "error"
-        });
-        return;
-      }
-      setStatus(newStatus);
-      setNotificationState({
-        title: t.orderDetail.updated,
-        message: fill(t.orderDetail.updatedMsg, { status: STATUSES.find(s => s.value === newStatus)?.label ?? newStatus }),
-        type: "success"
-      });
-      router.refresh();
+      await saveStatus(newStatus);
+    } catch (err) {
+      notify.error(feedbackErrorText(t, err));
     } finally {
       setSaving(false);
-      setConfirmingCancel(false);
     }
   };
 
@@ -77,7 +75,7 @@ export default function OrderStatusSelect({
         <div className="relative flex-1">
           <select
             value={status}
-            onChange={(e) => handleSelect(e.target.value)}
+            onChange={(e) => void handleSelect(e.target.value)}
             disabled={saving}
             className="w-full bg-white dark:bg-gray-900 border-none rounded-xl py-2 px-3 text-sm font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/20 appearance-none pr-8 cursor-pointer shadow-sm"
           >
@@ -91,36 +89,7 @@ export default function OrderStatusSelect({
         </div>
       </div>
 
-      {confirmingCancel && (
-        <ConfirmModal
-          title={t.confirmUi.cancelOrderTitle}
-          message={t.orderDetail.cancelConfirm}
-          confirmLabel={t.confirmUi.cancelOrderAction}
-          variant="danger"
-          isBusy={saving}
-          onConfirm={() => void handleChange("CANCELLED")}
-          onCancel={() => setConfirmingCancel(false)}
-        />
-      )}
-
-       {/* Custom Notification Modal (Inline style simple) */}
-       {notificationState && (
-        <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg w-full max-w-sm p-8 text-center border border-gray-100 dark:border-gray-800">
-            <div className={`mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-6 ${notificationState.type === 'error' ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
-              {notificationState.type === 'error' ? <X size={32} /> : <Check size={32} />}
-            </div>
-            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">{notificationState.title}</h3>
-            <p className="text-gray-500 text-sm mb-8 leading-relaxed">{notificationState.message}</p>
-            <button
-              className="px-6 py-3 w-full text-sm font-semibold text-white bg-gray-900 dark:bg-gray-800 rounded-xl hover:bg-gray-800 dark:hover:bg-gray-700 transition-all "
-              onClick={() => setNotificationState(null)}
-            >
-              {t.integrationsUi.understood}
-            </button>
-          </div>
-        </div>
-      )}
+      {confirmDialog}
     </div>
   );
 }

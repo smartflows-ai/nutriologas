@@ -98,7 +98,6 @@ src/
     chat/               ← CRM chatbot (ChatAssistant, AssistantThinkingIndicator)
     crm/                ← Dashboard visualization components:
       SalesChart, AppointmentsChart, CampaignMetrics, ProductsChart, RatingsChart
-      CalendarView      ← Interactive calendar view
       DashboardFilters  ← Dashboard filters
     order/              ← DownloadTicketButton, PrintButton (order view)
     marketing/          ← NewAigent landing page components
