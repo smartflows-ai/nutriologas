@@ -1,11 +1,14 @@
 "use client";
 // src/components/admin/PendingConfirmations.tsx
-// Visits waiting for the customer's SI after a reminder, with confirm and release-now actions.
+// Visits waiting for the customer's confirmation, with confirm and release-now actions. An imported visit (#219)
+// never cancels by itself: its row says so instead of the deadline, and it can be released here only when its
+// patient was asked to confirm (`canRelease`, decided by the server).
 import { useCallback, useEffect, useState } from "react";
 import { Check, Loader2, Lock, Phone, XCircle } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { localeFor } from "@/lib/utils";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
+import type { QueueNote } from "@/lib/confirmation-queue";
 
 interface PendingVisit {
   id: string;
@@ -14,7 +17,10 @@ interface PendingVisit {
   service: string;
   appointmentDate: string;
   durationMinutes: number;
-  releaseAt: string;
+  /** Null for an imported visit: the app never releases it. */
+  releaseAt: string | null;
+  note: QueueNote;
+  canRelease: boolean;
 }
 
 export default function PendingConfirmations() {
@@ -130,9 +136,19 @@ export default function PendingConfirmations() {
                 <p className="text-xs text-gray-600 dark:text-gray-400 truncate">
                   {visit.service} · {formatWhen(visit.appointmentDate)} · {visit.durationMinutes} min
                 </p>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {tx.confirmationsDeadline}: {formatWhen(visit.releaseAt)}
-                </p>
+                {visit.releaseAt ? (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {tx.confirmationsDeadline}: {formatWhen(visit.releaseAt)}
+                  </p>
+                ) : (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{tx.confirmationsImported}</p>
+                )}
+                {visit.note === "imported_plain" && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{tx.confirmationsPlainReminder}</p>
+                )}
+                {visit.note === "imported_no_message" && (
+                  <p className="text-xs font-medium text-gray-700 dark:text-gray-300">{tx.confirmationsNoMessage}</p>
+                )}
                 {visit.customerPhone && (
                   <p className="text-xs text-gray-500 dark:text-gray-400 inline-flex items-center gap-1">
                     <Phone size={12} /> {visit.customerPhone}
@@ -150,16 +166,18 @@ export default function PendingConfirmations() {
                   {busyId === visit.id ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                   {tx.confirmationsConfirm}
                 </button>
-                <button
-                  type="button"
-                  title={tx.confirmationsReleaseHint}
-                  onClick={() => act(visit.id, "release")}
-                  disabled={busyId === visit.id}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
-                >
-                  <XCircle size={14} />
-                  {tx.confirmationsRelease}
-                </button>
+                {visit.canRelease && (
+                  <button
+                    type="button"
+                    title={tx.confirmationsReleaseHint}
+                    onClick={() => act(visit.id, "release")}
+                    disabled={busyId === visit.id}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
+                  >
+                    <XCircle size={14} />
+                    {tx.confirmationsRelease}
+                  </button>
+                )}
               </div>
             </li>
           ))}

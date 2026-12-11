@@ -108,7 +108,7 @@ function originalText(event: any): string | null {
 }
 
 function createInput(ctx: ImportCoreContext, event: any, times: EventTimes, row: CleanRow, userId: string): CreateAppointmentInput {
-  const future = row.status === "CONFIRMED";
+  const future = row.status === "PENDING";
   return {
     tenantId: ctx.tenantId,
     userId,
@@ -125,12 +125,15 @@ function createInput(ctx: ImportCoreContext, event: any, times: EventTimes, row:
     // Never used: an imported visit gets no calendar event (createAppointment stops before the calendar step).
     calendar: { summary: "", description: "" },
     checkConflicts: false,
-    customerConfirmedAt: future ? ctx.now : null,
+    // #219 (D1): nobody confirmed it yet; the patient (its reminder asks) or the team does.
+    customerConfirmedAt: null,
     whatsappConsentAt: ctx.now,
     whatsappConsentSource: BUSINESS_IMPORT_CONSENT,
     bookingChannel: IMPORT_CHANNEL,
     linkedEvent: { externalProvider: "GOOGLE", externalEventId: event.id },
-    reminderSentAt: importReminderSentAt(times.start, ctx.now, ctx.reminderLeadMinutes),
+    // reminderSentAt means a message went out (#219). A visit to come never has it at import: the reminder job sends
+    // its reminder, or nothing when it was imported after its reminder moment. A past one keeps today's mark.
+    reminderSentAt: future ? null : importReminderSentAt(times.start, ctx.now, ctx.reminderLeadMinutes),
   };
 }
 

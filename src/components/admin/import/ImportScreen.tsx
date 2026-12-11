@@ -115,7 +115,12 @@ export default function ImportScreen() {
 
   const pages = Math.max(1, Math.ceil(visible.length / pageSize));
   const current = Math.min(page, pages - 1);
-  const pageRows = visible.slice(current * pageSize, (current + 1) * pageSize);
+  const pageRows = useMemo(() => visible.slice(current * pageSize, (current + 1) * pageSize), [visible, current, pageSize]);
+  // Only the rows of the open page tick themselves (#219, D10): a row of another page has not been seen.
+  const { showPage } = table;
+  useEffect(() => {
+    showPage(new Set(pageRows.map((r) => r.row.eventId)));
+  }, [pageRows, showPage]);
   const busy = table.phase !== "idle";
   const tickedCount = table.selected.size;
 
@@ -260,6 +265,9 @@ export default function ImportScreen() {
     ({ row }) => (row.hidden === "all_day" && !filters.showAllDay) || (row.hidden === "series" && !filters.showSeries)
   ).length;
   const summary = table.preview?.counts;
+  // #219: a visit to come among the ones that enter makes the summary say they enter waiting for confirmation.
+  const readyIds = new Set(table.preview?.ready ?? []);
+  const anyUpcoming = (table.data?.rows ?? []).some((row) => readyIds.has(row.eventId) && !row.isPast);
   const summaryText = summary
     ? [
         countText(summary.visits, ti.summaryVisitsOne, ti.summaryVisitsOther),
@@ -267,6 +275,7 @@ export default function ImportScreen() {
         summary.warnings > 0 ? countText(summary.warnings, ti.summaryWarningsOne, ti.summaryWarningsOther) : null,
         summary.returned > 0 ? countText(summary.returned, ti.summaryReturnedOne, ti.summaryReturnedOther) : null,
         summary.visits > 0 ? ti.summaryCalm : null,
+        summary.visits > 0 && anyUpcoming ? ti.summaryPending : null,
         summary.visits > 0 ? ti.summaryAfter : null,
       ]
         .filter((sentence): sentence is string => sentence !== null)

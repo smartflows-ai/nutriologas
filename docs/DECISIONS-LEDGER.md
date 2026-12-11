@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-08 — Claude — #219: imported visits enter waiting for confirmation, and complete rows tick themselves
+
+Decisions of the owner (2026-12-08, recorded in ticket #219): D1 a visit to come that is imported enters waiting for confirmation, its reminder asks to confirm, and the app never cancels it by itself; D2 one imported after its reminder moment gets no message and waits until the team confirms it; D3 a complete row ticks itself, an untick by hand holds until that row is edited; D4 visits already imported stay as they are; D5 the "ready" circle becomes a check; D6 the imported visit's request is soft (no deadline, no warning, never the business's confirmation text); D7 "waiting for confirmation" applies to every business, also the ones that do not ask to confirm; D8 the automatic tick is for visits to come only; D9 new texts do not write the confirming word in capitals; D10 only the rows of the page the person has open tick themselves: rows ticked on earlier pages stay ticked, and a row of a page nobody opened never enters (name and phone come from the event title and can be read wrong, so a wrong phone would get a real reminder).
+
+Decisions of arch (2026-12-08): `reminderSentAt` means "a message went out", so a visit to come is never marked at import, and the reminder job sends nothing to one imported after its reminder moment. "Liberar ahora" for an imported visit only when it got a message and the business asks to confirm today; the server refuses it otherwise. A moved imported visit follows the same rules as a moved bot visit. "Late" is measured with today's lead time (known limit, accepted: raising it later turns an imported visit into "no message sent", which the team sees in Confirmations).
+
+Implementation choices (fullstack): the late rule (`isImportedLate`) and the Confirmations rows (`queueEntry`, `src/lib/confirmation-queue.ts`) are pure functions; the automatic tick is `src/lib/import-auto-tick.ts`. The bot's confirm route is not touched: it already requires `reminderSentAt`, so a loose "sí" does not confirm an imported visit that got no message. The summary line is written to be true whether or not the business asks to confirm (D7).
+
+Consequences: no database change and no bot change; undone by reverting the PR. Known difference: the copilot's confirmation count (`get_confirmation_status`) does not include imported visits with no message.
+
+---
+
 ## 2026-12-07 — Claude — #177: minors when booking, one rule for every door
 
 Decisions of the owner (24-nov, 6-dic and 7-dic, recorded in ticket #177): three values, "Sí" by default; 18 fixed for every business; a registered patient without age is asked it under a policy; the companion is asked with first name and surname on every visit, never the WhatsApp profile name; "No" in the bot hands the chat to a person, on the web shows a message; the panel and the import warn and never block a minor, but a companion they would keep must be a name, with no exception for family words (8-dic); a visit without age is labelled and, under "Sí, acompañados", the reminder carries a general line.

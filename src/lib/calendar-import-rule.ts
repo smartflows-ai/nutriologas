@@ -122,11 +122,24 @@ export function driftedImportEvents(provider: AppProvider, events: readonly any[
 }
 
 /**
- * No burst: when the reminder moment of an imported visit already passed at import time (or the visit is in the
- * past), the visit enters with its reminder marked as sent, so nothing goes out. Otherwise null: normal reminder.
+ * The reminder mark of an imported PAST visit: its reminder moment already passed, so it enters marked as sent.
+ * A visit to come is never marked at import (#219): the reminder job sends nothing to one imported after its
+ * reminder moment (`isImportedLate`), so `reminderSentAt` keeps meaning "a message went out".
  */
 export function importReminderSentAt(start: Date, now: Date, leadMinutes: number): Date | null {
   return reminderSendAt(start, leadMinutes).getTime() <= now.getTime() ? now : null;
+}
+
+/**
+ * Imported after its reminder moment (#219, D2): it gets no message and is never marked as sent. Measured with the
+ * business's lead time of today, not the one at import (known limit: raising the lead later turns an imported visit
+ * into a late one, which then shows in Confirmations as "no message sent").
+ */
+export function isImportedLate(
+  visit: { readonly bookingChannel?: string | null; readonly createdAt: Date; readonly appointmentDate: Date },
+  leadMinutes: number
+): boolean {
+  return isImported(visit) && visit.createdAt.getTime() > reminderSendAt(visit.appointmentDate, leadMinutes).getTime();
 }
 
 export type CalendarState = "synced" | "not_synced" | "imported";

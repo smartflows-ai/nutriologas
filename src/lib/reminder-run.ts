@@ -3,6 +3,7 @@
 // is testable without a database or WhatsApp. One bad visit never stops the others, and every failure is reported.
 import type { AppProvider } from "@prisma/client";
 import { planReminder, releaseAt } from "@/lib/reminders";
+import { isImported, isImportedLate } from "@/lib/calendar-import-rule";
 import { hasLocationTag, hasVisitDetailTags } from "@/lib/reminder-template-rules";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { clinicTimeOf } from "@/lib/clinic-time";
@@ -119,7 +120,13 @@ function failure(visit: ReminderVisit, kind: ReminderFailureKind, reason: string
   return { appointmentId: visit.id, tenantId: visit.tenantId, kind, reason };
 }
 
-function reminderText(visit: ReminderVisit, requestConfirmation: boolean, releaseInstant: Date | null): string {
+/**
+ * What the reminder asks at the end: the confirmation text with its deadline, the soft request of an imported visit
+ * (#219, D6: no deadline, no warning, never the business's confirmation text), or nothing.
+ */
+type ConfirmRequest = "deadline" | "soft" | "none";
+
+function reminderText(visit: ReminderVisit, request: ConfirmRequest, releaseInstant: Date | null): string {
   const t = visit.tenant;
   const texts = customerTexts(t.messageLanguage);
   const values = {
@@ -134,7 +141,7 @@ function reminderText(visit: ReminderVisit, requestConfirmation: boolean, releas
   };
   const warn = (kind: string) => (problem: string) =>
     console.warn(`[reminders] stored ${kind} text ignored (${problem}) for tenant ${visit.tenantId}; default used`);
-  const confirmationSource = requestConfirmation
+  const confirmationSource = request === "deadline"
     ? usableTemplate(t.confirmationTemplate, "confirmation", texts.confirmationTemplate, warn("confirmation"))
     : null;
   // A confirmation text that already names the visit (service, date or time) is the whole message: sending the
@@ -150,11 +157,13 @@ function reminderText(visit: ReminderVisit, requestConfirmation: boolean, releas
   // The business's own reminder text is sent as written: the default footer is only added under the default text.
   const reminderIsCustom = Boolean(t.reminderTemplate?.trim()) && reminderSource !== texts.reminderTemplate;
   const tail =
-    confirmationSource !== null
-      ? renderTemplate(confirmationSource, { ...values, hora_limite: clinicTime(releaseInstant as Date, t.messageLanguage, t.timeZone) })
-      : reminderIsCustom
-        ? null
-        : texts.plainFooter;
+    request === "soft"
+      ? texts.importConfirmRequest
+      : confirmationSource !== null
+        ? renderTemplate(confirmationSource, { ...values, hora_limite: clinicTime(releaseInstant as Date, t.messageLanguage, t.timeZone) })
+        : reminderIsCustom
+          ? null
+          : texts.plainFooter;
   const head = renderTemplate(reminderSource, values);
   // A text that places the address or video link itself (location tag) is left alone; otherwise it is added right
   // after the visit details, and the request to reply stays last.
@@ -181,9 +190,11 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   const isConfirmed = visit.customerConfirmedAt !== null;
   // A confirmed visit still gets its reminder, but never the request to reply.
   const asksToConfirm = plan.requestConfirmation && !isConfirmed;
+  // An imported visit was already in the business's calendar: the job never cancels it (#219, D1). The team decides.
+  const imported = isImported(visit);
 
-  // Release: a confirmation was requested, the deadline passed, and nobody confirmed.
-  const mustRelease = visit.reminderSentAt && !visit.autoReleasedAt && asksToConfirm && now >= deadline;
+  // Release: a confirmation was requested, the deadline passed, and nobody confirmed. Never an imported visit.
+  const mustRelease = !imported && visit.reminderSentAt && !visit.autoReleasedAt && asksToConfirm && now >= deadline;
   if (mustRelease) {
     if (dryRun) return { type: "planned", action: { action: "release", appointmentId: visit.id, deadline: deadline.toISOString() } };
     const { customerNotified } = await deps.release(visit, now);
@@ -195,6 +206,8 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   // Reminder: due, not sent yet, and the visit has a reachable phone.
   const due = now >= plan.sendAt;
   if (visit.reminderSentAt || !due || !(plan.requestConfirmation || plan.sendPlain)) return { type: "none" };
+  // Imported after its reminder moment (#219, D2): no message, and reminderSentAt stays empty (it means "sent").
+  if (isImportedLate(visit, t.reminderLeadMinutes)) return { type: "none" };
   if (!visit.customerPhone) return { type: "skipped" };
 
   // Ban-prevention gate: strict consent and opt-out. A blocked visit sends nothing and (since reminderSentAt
@@ -216,7 +229,8 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
     shouldHoldForQuietHours({
       localMin,
       minutesUntilAppt,
-      minutesUntilDeadline: asksToConfirm ? Math.round((deadline.getTime() - now.getTime()) / 60000) : null,
+      // The soft request of an imported visit has no deadline: only the visit's own time limits the hold.
+      minutesUntilDeadline: asksToConfirm && !imported ? Math.round((deadline.getTime() - now.getTime()) / 60000) : null,
       quietStartMin: t.quietHoursStartMin ?? DEFAULT_QUIET_START_MIN,
       quietEndMin: t.quietHoursEndMin ?? DEFAULT_QUIET_END_MIN,
     })
@@ -231,7 +245,8 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   // Per-instance cap: spread sends across runs so the number never sends a burst.
   if (!canSend) return { type: "deferred" };
 
-  const sent = await deps.send(visit, reminderText(visit, asksToConfirm, asksToConfirm ? plan.releaseAt : null));
+  const request: ConfirmRequest = !asksToConfirm ? "none" : imported ? "soft" : "deadline";
+  const sent = await deps.send(visit, reminderText(visit, request, request === "deadline" ? plan.releaseAt : null));
   if (!sent.success) {
     // Nothing is marked or charged, so the next run retries.
     const reason = sent.reason ?? "Envio rechazado";
