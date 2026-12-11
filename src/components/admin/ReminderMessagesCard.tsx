@@ -3,9 +3,11 @@
 // Customer message settings: language and the reminder, confirmation and cancellation texts.
 // Saves on its own through /api/tenants/reminders, sending only these fields.
 import { useEffect, useRef, useState } from "react";
-import { Check, Loader2, AlertCircle, MessageSquare, Wrench } from "lucide-react";
+import { Check, Loader2, AlertCircle, CircleAlert, MessageSquare, Wrench } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
+import { useAction } from "@/components/ui/feedback/useAction";
+import InlineStatus from "@/components/ui/feedback/InlineStatus";
 import { es } from "@/i18n/es";
 import { en } from "@/i18n/en";
 import { saveIssues, suggestFix, unfilledFields, type TemplateIssue, type TemplateKind } from "@/lib/reminder-template-rules";
@@ -28,66 +30,45 @@ export default function ReminderMessagesCard() {
   const tx = t.crm.business;
   const [settings, setSettings] = useState<MessageSettings | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // The "saved" notice hides itself after 3 s; the timer is cleared if the card leaves the page first.
-  useEffect(() => () => {
-    if (savedTimer.current) clearTimeout(savedTimer.current);
-  }, []);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     fetch("/api/tenants/reminders")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error("load"))))
       .then((data: MessageSettings) => setSettings(data))
-      .catch(() => setError(tx.reminderLoadError))
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   }, [tx.reminderLoadError]);
 
   const update = (patch: Partial<MessageSettings>) => {
-    setSaved(false);
     setSettings((current) => (current ? { ...current, ...patch } : current));
   };
 
-  const handleSave = async () => {
+  // One save at a time; "Saved" or the translated error shows beside the button (useAction + InlineStatus).
+  const save = useAction(async () => {
     if (!settings) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/tenants/reminders", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messageLanguage: settings.messageLanguage,
-          reminderTemplate: settings.reminderTemplate?.trim() || null,
-          confirmationTemplate: settings.confirmationTemplate?.trim() || null,
-          cancellationTemplate: settings.cancellationTemplate?.trim() || null,
-        }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(translateApiError(t, data.error) || tx.reminderLoadError);
-      }
-      const data = await res.json();
-      // Merge: keep the business fields (owner name, location) the card needs to check the texts.
-      setSettings((current) => ({
-        ...current,
-        messageLanguage: data.messageLanguage,
-        reminderTemplate: data.reminderTemplate,
-        confirmationTemplate: data.confirmationTemplate,
-        cancellationTemplate: data.cancellationTemplate,
-      }));
-      setSaved(true);
-      if (savedTimer.current) clearTimeout(savedTimer.current);
-      savedTimer.current = setTimeout(() => setSaved(false), 3000);
-    } catch (err: any) {
-      setError(err.message || tx.reminderLoadError);
-    } finally {
-      setSaving(false);
-    }
-  };
+    const res = await fetch("/api/tenants/reminders", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messageLanguage: settings.messageLanguage,
+        reminderTemplate: settings.reminderTemplate?.trim() || null,
+        confirmationTemplate: settings.confirmationTemplate?.trim() || null,
+        cancellationTemplate: settings.cancellationTemplate?.trim() || null,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    // The API's error code ({ error }) is thrown as is; useAction translates it.
+    if (!res.ok) throw data;
+    // Merge: keep the business fields (owner name, location) the card needs to check the texts.
+    setSettings((current) => ({
+      ...current,
+      messageLanguage: data.messageLanguage,
+      reminderTemplate: data.reminderTemplate,
+      confirmationTemplate: data.confirmationTemplate,
+      cancellationTemplate: data.cancellationTemplate,
+    }));
+  });
 
   const invalidLabels = { reminder: tx.reminderTemplateLabel, confirmation: tx.confirmationTemplateLabel, cancellation: tx.cancellationTemplateLabel };
   const invalidNames = (settings?.invalidTemplates ?? []).map((kind) => invalidLabels[kind]);
@@ -124,11 +105,11 @@ export default function ReminderMessagesCard() {
 
   if (loading) return null;
   if (!settings) {
-    return error ? (
-      <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-center gap-3 text-red-700 dark:text-red-300 text-sm">
-        <AlertCircle size={18} className="shrink-0" />
-        <span>{error}</span>
-      </div>
+    return loadError ? (
+      <p role="alert" className="flex items-center gap-2 text-sm text-[color:var(--feedback-danger)]">
+        <CircleAlert size={18} className="shrink-0" aria-hidden="true" />
+        <span>{tx.reminderLoadError}</span>
+      </p>
     ) : null;
   }
 
@@ -206,7 +187,7 @@ export default function ReminderMessagesCard() {
       </div>
 
       {unfilledMessages.length > 0 && (
-        <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-start gap-3 text-red-700 dark:text-red-300 text-sm">
+        <div role="alert" className="p-3 rounded-xl bg-[color:var(--feedback-danger-soft)] flex items-start gap-3 text-[color:var(--feedback-danger)] text-sm">
           <AlertCircle size={16} className="shrink-0 mt-0.5" />
           <div className="space-y-1">
             {unfilledMessages.map((m, i) => (
@@ -216,38 +197,24 @@ export default function ReminderMessagesCard() {
         </div>
       )}
 
-      {error && (
-        <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-center gap-3 text-red-700 dark:text-red-300 text-sm">
-          <AlertCircle size={16} className="shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      <div className="flex items-center justify-between gap-4 pt-2">
-        <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-          {hasIssues && (
-            <span id="template-issues-hint" className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400">
-              <AlertCircle size={14} />
-              {onlyUnfilled ? tx.fillFieldsToSave : tx.fixTemplatesToSave}
-            </span>
-          )}
-          {!hasIssues && saved && (
-            <span className="inline-flex items-center gap-1.5">
-              <Check size={14} />
-              {tx.savedReminders}
-            </span>
-          )}
-        </span>
+      <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+        {hasIssues && (
+          <span id="template-issues-hint" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--feedback-danger)]">
+            <AlertCircle size={14} aria-hidden="true" />
+            {onlyUnfilled ? tx.fillFieldsToSave : tx.fixTemplatesToSave}
+          </span>
+        )}
         <button
           type="button"
-          onClick={handleSave}
-          disabled={saving || hasIssues}
+          onClick={() => void save.run()}
+          disabled={save.busy || hasIssues}
           aria-describedby={hasIssues ? "template-issues-hint" : undefined}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-[color:var(--on-primary)] bg-primary hover:bg-primary/90 transition-all disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
         >
-          {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+          {save.busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
           <span>{tx.saveMessagesBtn}</span>
         </button>
+        <InlineStatus state={save.inline} message={save.error} />
       </div>
     </section>
   );

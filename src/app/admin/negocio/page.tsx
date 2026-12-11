@@ -9,7 +9,6 @@ import {
   Upload,
   Trash2,
   Check,
-  AlertCircle,
   AlertTriangle,
   Loader2,
   Phone,
@@ -24,6 +23,8 @@ import { useRouter } from "next/navigation";
 import { useTranslation } from "@/i18n";
 import { buildFullPhone, splitFullPhone, DEFAULT_DIAL_CODE, PHONE_COUNTRIES, defaultDialCodeForZone } from "@/lib/phone";
 import { translateApiError } from "@/i18n/validation";
+import { useAction } from "@/components/ui/feedback/useAction";
+import InlineStatus from "@/components/ui/feedback/InlineStatus";
 import { ownerNameIsFilled } from "@/lib/owner-name";
 import AddressSearch from "@/components/shared/AddressSearch";
 import { DEFAULT_TIME_ZONE } from "@/lib/clinic-time";
@@ -78,9 +79,9 @@ export default function BusinessProfilePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
-  const [saved, setSaved] = useState(false);
+  // A check on this screen (a missing field, a logo that did not upload), already translated. A failed save shows
+  // its own translated error from useAction; both appear beside the Save button.
   const [error, setError] = useState<string | null>(null);
 
   // Password section: saved with the page's one Save button. null until the server says if a password exists.
@@ -226,16 +227,14 @@ export default function BusinessProfilePage() {
         body: formData,
       });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || t.businessUi.logoUploadError);
-      }
+      // The upload answer may carry a raw provider message: the screen shows its own text instead.
+      if (!res.ok) throw new Error("logo_upload_failed");
 
       const data = await res.json();
       setLogoUrl(data.url);
-    } catch (err: any) {
-      console.error("Logo upload error:", err);
-      setError(err.message || t.businessUi.imageUploadError);
+    } catch (err) {
+      console.error("Logo upload error:", err instanceof Error ? err.name : "error");
+      setError(err instanceof TypeError ? t.feedback.networkError : t.businessUi.logoUploadError);
     } finally {
       setUploadingLogo(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -314,87 +313,75 @@ export default function BusinessProfilePage() {
       }
     }
 
-    try {
-      setSaving(true);
-      setError(null);
+    setError(null);
+    void save.run(fullWhatsapp, passwordTouched);
+  };
 
-      if (passwordTouched) {
-        const passwordRes = await fetch("/api/tenants/account/password", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            currentPassword: hasPassword ? passwordValues.currentPassword : undefined,
-            newPassword: passwordValues.newPassword,
-            confirmPassword: passwordValues.confirmPassword,
-          }),
-        });
-        if (!passwordRes.ok) {
-          const data = await passwordRes.json().catch(() => ({}));
-          throw new Error(translateApiError(t, data.error) || t.crm.business.saveError);
-        }
-        // Cleared as soon as the password is stored, so a later failure in the business save cannot re-send it.
-        setPasswordValues(EMPTY_PASSWORD_VALUES);
-        setHasPassword(true);
-      }
-
-      const res = await fetch("/api/tenants/business", {
+  // One save at a time; "Saved" or the translated error shows beside the button (useAction + InlineStatus).
+  // The API's error code ({ error }) is thrown as is; useAction translates it.
+  const save = useAction(async (fullWhatsapp: string, passwordTouched: boolean) => {
+    if (passwordTouched) {
+      const passwordRes = await fetch("/api/tenants/account/password", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: name.trim(),
-          whatsappNumber: fullWhatsapp,
-          businessInfo: businessInfo.trim(),
-          logoUrl: logoUrl.trim() || null,
-          businessHours: hours,
-          ownerName: ownerName.trim(),
-          hasPhysicalLocation,
-          serviceModes,
-          minorsPolicy,
-          timeZone,
-          confirmZoneShift: zoneShiftConfirmed,
-          address: hasPhysicalLocation ? location?.address : null,
-          placeId: hasPhysicalLocation ? location?.placeId ?? null : null,
-          latitude: hasPhysicalLocation ? location?.latitude ?? null : null,
-          longitude: hasPhysicalLocation ? location?.longitude ?? null : null,
+          currentPassword: hasPassword ? passwordValues.currentPassword : undefined,
+          newPassword: passwordValues.newPassword,
+          confirmPassword: passwordValues.confirmPassword,
         }),
       });
+      if (!passwordRes.ok) throw await passwordRes.json().catch(() => ({}));
+      // Cleared as soon as the password is stored, so a later failure in the business save cannot re-send it.
+      setPasswordValues(EMPTY_PASSWORD_VALUES);
+      setHasPassword(true);
+    }
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(translateApiError(t, data.error) || t.crm.business.saveError);
-      }
-      const savedData = await res.json().catch(() => ({}));
-      if (typeof savedData.timeZone === "string") {
-        setTimeZone(savedData.timeZone);
-        setSavedTimeZone(savedData.timeZone);
-      }
-      setZoneShiftConfirmed(false);
-      setTimeZoneNotice(
-        savedData.timeZoneDetection === "detected"
-          ? fill(t.locationUi.timeZoneDetected, { zona: timeZoneLabel(savedData.timeZone, lang) })
-          : savedData.timeZoneDetection === "failed"
-            ? t.locationUi.timeZoneDetectFailed
-            : null,
-      );
-
-      setInitialData({
+    const res = await fetch("/api/tenants/business", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
         name: name.trim(),
         whatsappNumber: fullWhatsapp,
         businessInfo: businessInfo.trim(),
-        logoUrl: logoUrl.trim(),
-      });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-      // The admin layout (sidebar name and logo, and the settings other CRM pages read, such as how the business
-      // sees patients) is loaded on the server: refresh it so they show what was just saved without a page reload.
-      router.refresh();
-    } catch (err: any) {
-      console.error("Error saving business profile:", err);
-      setError(err.message || t.crm.business.saveError);
-    } finally {
-      setSaving(false);
+        logoUrl: logoUrl.trim() || null,
+        businessHours: hours,
+        ownerName: ownerName.trim(),
+        hasPhysicalLocation,
+        serviceModes,
+        minorsPolicy,
+        timeZone,
+        confirmZoneShift: zoneShiftConfirmed,
+        address: hasPhysicalLocation ? location?.address : null,
+        placeId: hasPhysicalLocation ? location?.placeId ?? null : null,
+        latitude: hasPhysicalLocation ? location?.latitude ?? null : null,
+        longitude: hasPhysicalLocation ? location?.longitude ?? null : null,
+      }),
+    });
+    if (!res.ok) throw await res.json().catch(() => ({}));
+    const savedData = await res.json().catch(() => ({}));
+    if (typeof savedData.timeZone === "string") {
+      setTimeZone(savedData.timeZone);
+      setSavedTimeZone(savedData.timeZone);
     }
-  };
+    setZoneShiftConfirmed(false);
+    setTimeZoneNotice(
+      savedData.timeZoneDetection === "detected"
+        ? fill(t.locationUi.timeZoneDetected, { zona: timeZoneLabel(savedData.timeZone, lang) })
+        : savedData.timeZoneDetection === "failed"
+          ? t.locationUi.timeZoneDetectFailed
+          : null,
+    );
+
+    setInitialData({
+      name: name.trim(),
+      whatsappNumber: fullWhatsapp,
+      businessInfo: businessInfo.trim(),
+      logoUrl: logoUrl.trim(),
+    });
+    // The admin layout (sidebar name and logo, and the settings other CRM pages read, such as how the business
+    // sees patients) is loaded on the server: refresh it so they show what was just saved without a page reload.
+    router.refresh();
+  });
 
   if (loading) {
     return (
@@ -922,31 +909,14 @@ export default function BusinessProfilePage() {
           </p>
         </div>
 
-        {/* Feedback alert (Error) */}
-        {error && (
-          <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-center gap-3 text-red-700 dark:text-red-300 text-sm">
-            <AlertCircle size={18} className="shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Action bar */}
-        <div className="flex items-center justify-between pt-4">
-          <div className="flex items-center gap-2">
-            {saved && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary bg-primary/10 px-3 py-1.5 rounded-lg border border-primary/30">
-                <Check size={14} />
-                {t.crm.business.savedSuccess}
-              </span>
-            )}
-          </div>
-
+        {/* Action bar: the result of the save sits beside the button, on its right */}
+        <div className="flex flex-wrap items-center justify-end gap-3 pt-4">
           <button
             type="submit"
-            disabled={saving || uploadingLogo || !ownerNameIsFilled(ownerName)}
+            disabled={save.busy || uploadingLogo || !ownerNameIsFilled(ownerName)}
             className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-[color:var(--on-primary)] bg-primary hover:bg-primary/90 focus:outline-hidden focus:ring-2 focus:ring-primary/30 transition-all disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
-            {saving ? (
+            {save.busy ? (
               <>
                 <Loader2 size={16} className="animate-spin" />
                 <span>{t.crm.business.savingBtn}</span>
@@ -958,6 +928,7 @@ export default function BusinessProfilePage() {
               </>
             )}
           </button>
+          <InlineStatus state={error ? "error" : save.inline} message={error ?? save.error} />
         </div>
       </form>
 
