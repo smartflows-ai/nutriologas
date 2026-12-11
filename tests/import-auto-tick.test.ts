@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { autoTickable, forgetUntick, rememberToggle, withAutoTicks, type AutoTickRow } from "../src/lib/import-auto-tick";
+import { autoTickable, forgetUntick, rememberToggle, sameIds, withAutoTicks, type AutoTickRow } from "../src/lib/import-auto-tick";
 
 const row = (eventId: string, overrides: Partial<AutoTickRow> = {}): AutoTickRow => ({
   eventId,
@@ -133,4 +133,32 @@ test("D10: the screen gives the table the rows of the open page; keepOnly keeps 
 
 test("the summary before saving says visits to come enter waiting for confirmation", () => {
   assert.match(SCREEN, /ti\.summaryPending/);
+});
+
+// Freeze after #219 (screen froze in production): the screen hands the open page's ids on every render; storing a
+// new set with the same ids rendered the screen again, forever. The table keeps the old set when the ids are equal.
+test("sameIds: the same ids in any order are equal; a missing, extra or different id is not", () => {
+  assert.equal(sameIds(new Set(["a", "b"]), new Set(["b", "a"])), true);
+  assert.equal(sameIds(NONE, new Set()), true);
+  assert.equal(sameIds(new Set(["a"]), new Set(["a", "b"])), false);
+  assert.equal(sameIds(new Set(["a", "b"]), new Set(["a"])), false);
+  assert.equal(sameIds(new Set(["a", "b"]), new Set(["a", "c"])), false);
+});
+
+test("the page shown to the table settles: a new set with the same ids keeps the stored one", () => {
+  // The screen's effect, render after render: each render builds a new set of the same page.
+  const keep = (current: ReadonlySet<string> | null, next: ReadonlySet<string>) =>
+    current && sameIds(current, next) ? current : next;
+  const first = keep(null, new Set(["a", "b"]));
+  const second = keep(first, new Set(["a", "b"]));
+  assert.equal(second, first, "same ids must keep the same object, or React renders again");
+  const nextPage = keep(second, new Set(["c"]));
+  assert.notEqual(nextPage, second);
+  assert.deepEqual(ids(nextPage), ["c"]);
+});
+
+test("the table keeps its page when the ids did not change, and the rows list does not follow the whole table", () => {
+  assert.match(HOOK, /setPageIds\(\(current\) => \(current && sameIds\(current, ids\) \? current : ids\)\)/);
+  // `table` is a new object on every render: as a dependency it rebuilt every list below it on every render.
+  assert.doesNotMatch(SCREEN, /\}, \[data, table\]\);/);
 });
