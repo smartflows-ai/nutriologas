@@ -17,10 +17,25 @@ export default function InlineStatus({ state, message }: Props) {
   const { t } = useTranslation();
   const view = inlineStatusView(state);
 
-  // The polite live region stays mounted so the next message is announced; an error is inserted as its own alert.
+  const isError = view?.kind === "error";
+
+  // One announcing region per message, side by side and never nested: the polite status stays mounted (empty
+  // during an error) so the next "Saving…" is announced; an error is inserted as its own alert.
   return (
-    <span role="status" className="inline-flex min-w-0 items-start gap-1.5 text-sm">
-      {view?.kind === "error" ? (
+    <span className="inline-flex min-w-0 items-start text-sm">
+      <span role="status" className="inline-flex min-w-0 items-start gap-1.5">
+        {view && !isError ? (
+          <>
+            {view.spinning ? (
+              <LoaderCircle size={16} className="mt-0.5 shrink-0 animate-spin text-gray-400" aria-hidden="true" />
+            ) : (
+              <CircleCheck size={16} className={`mt-0.5 shrink-0 ${FEEDBACK_KINDS.success.tone}`} aria-hidden="true" />
+            )}
+            <span className="font-medium text-gray-600 dark:text-gray-300">{t.feedback[view.word]}</span>
+          </>
+        ) : null}
+      </span>
+      {view && isError ? (
         <span role="alert" className={`inline-flex min-w-0 items-start gap-1.5 ${FEEDBACK_KINDS.error.tone}`}>
           <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span className="break-words">
@@ -28,15 +43,6 @@ export default function InlineStatus({ state, message }: Props) {
             {message ? `: ${message}` : null}
           </span>
         </span>
-      ) : view ? (
-        <>
-          {view.spinning ? (
-            <LoaderCircle size={16} className="mt-0.5 shrink-0 animate-spin text-gray-400" aria-hidden="true" />
-          ) : (
-            <CircleCheck size={16} className={`mt-0.5 shrink-0 ${FEEDBACK_KINDS.success.tone}`} aria-hidden="true" />
-          )}
-          <span className="font-medium text-gray-600 dark:text-gray-300">{t.feedback[view.word]}</span>
-        </>
       ) : null}
     </span>
   );
