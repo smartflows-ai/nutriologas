@@ -68,6 +68,9 @@ password: password-change.ts (shared by owner card and auth/password-change) -> 
 import:  admin/import/events -> google-event-pages (every page) -> import-rows / event-title-parse (name + phone from the title)
            admin/import POST -> server re-reads each event -> appointment-import (same rule as the screen) -> createAppointment channel IMPORT
            -> links the existing event, never writes to Google (calendar-import-rule.ts), no message sent
+           screen: useImportTable -> import-auto-tick (complete visits to come tick themselves, open page only, #219)
+           a visit to come enters PENDING without reminderSentAt -> reminder-run (asks to confirm when the business asks for it), never released by the app (#219)
+           Confirmaciones tab: apps/whatsapp/confirmations{,/[id]} -> confirmation-queue (awaiting confirmation + imported with no message)
 agenda:  GET /api/appointments -> visits + external-calendar events -> agenda-calendar-rows (events are IN_CALENDAR | CANCELLED_IN_CALENDAR,
            never a visit status; counters count visits only, #210)
 media:   whatsapp/sync -> wa-media-data.noteMediaFromSync -> fetchMediaAtArrival (<= 3 MiB, 6 s) | reminders/run round (wa-media-purge)
@@ -89,7 +92,7 @@ lib/whatsapp.ts 118          lib/tenant.ts 75   lib/reminders.ts 63   lib/remind
 lib/reminder-run.ts 172       lib/reminder-data.ts 91   lib/reminder-state.ts 59   lib/reminder-badge.ts 21
 lib/reminder-messages.ts 122  lib/oauth-refresh.ts 58
 Team and access: tenant-host-guard.ts (+ -data), staff-users.ts, staff-users-data.ts, team-api.ts, user-limits.ts, temp-password.ts, account-state.ts, account-state-data.ts, password-change(-data).ts, password-hash.ts, sign-in-check.ts, permission-guard.ts (requireCrmSession)
-Import (#189, #201): calendar-import-rule.ts (pure), calendar-import-data.ts, appointment-import(-data).ts, import-access.ts, import-rows.ts, import-view.ts, import-range.ts, import-row-state.ts, import-fill.ts, import-phone.ts, event-title-parse.ts, google-event-pages.ts
+Import (#189, #201, #219): calendar-import-rule.ts (pure), calendar-import-data.ts, appointment-import(-data).ts, import-access.ts, import-rows.ts, import-view.ts, import-range.ts, import-row-state.ts, import-fill.ts, import-phone.ts, import-auto-tick.ts (pure), confirmation-queue.ts (pure), event-title-parse.ts, google-event-pages.ts
 Agenda (#210): agenda-calendar-rows.ts (pure), external-calendar.ts
 WhatsApp files (#182, #154): wa-media-rules.ts (pure), wa-media-data.ts, wa-media-ingest.ts, wa-media-origin.ts, wa-media-storage.ts, wa-media-purge.ts, wa-media-access.ts, wa-media-summary.ts, wa-webhook-rev.ts, wa-message-content.ts
 Messaging: lib/messaging/ (evolution-adapter.ts is the only client of the connection; send policy, outbox, bot-send-response.ts)
