@@ -166,7 +166,6 @@ export default function ReminderMessagesCard() {
         <p className="text-xs text-gray-500 dark:text-gray-400">{tx.messageLanguageHint}</p>
       </div>
 
-
       <div className="space-y-4 pt-2">
         <div className="space-y-1.5">
           <TemplateField
