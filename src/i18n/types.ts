@@ -823,6 +823,8 @@ export interface Translations {
       confirmationsLoadError: string;
       updateList: string;
       noChats: string;
+      searchChats: string;
+      noChatsMatch: string;
       deleteChat: string;
       selectChat: string;
       autoReplyInfo: string;
@@ -929,6 +931,8 @@ export interface Translations {
       };
       composerPlaceholder: string;
       composerHint: string;
+      sendingMessage: string;
+      sendFailed: string;
       sendMessage: string;
       notConnected: string;
       notConnectedDesc: string;
