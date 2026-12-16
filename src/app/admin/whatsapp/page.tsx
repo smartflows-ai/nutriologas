@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { MessageSquare, Settings, Send, User, Bot, BotOff, Bell, BellOff, RefreshCw, ChevronLeft, X, Check, PanelLeftClose, PanelLeftOpen, Trash2, Lightbulb, UserCheck, MessageCircle, CalendarPlus } from "lucide-react";
+import { MessageSquare, Settings, Send, User, Bot, BotOff, Bell, BellOff, RefreshCw, ChevronLeft, X, Check, PanelLeftClose, PanelLeftOpen, Trash2, Lightbulb, UserCheck, MessageCircle, CalendarPlus, Search, Clock, AlertTriangle } from "lucide-react";
+import { uniqueById, visibleMessages } from "@/lib/chat-pending-messages";
+import { CHAT_PAGE_SIZE, matchesChatQuery, nextVisibleCount } from "@/lib/chat-list-view";
 import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFormPanel";
 import { visitPrefillFromChat, type VisitPrefill } from "@/lib/chat-appointment";
 import { localeFor } from "@/lib/utils";
@@ -66,6 +68,10 @@ function WhatsAppPageContent() {
   const [selectedChat, setSelectedChat] = useState<any>(null);
   const [chats, setChats] = useState<any[]>([]);
   const [messages, setMessages] = useState<any[]>([]);
+  // Sending or failed bubbles, for every chat: they stay when the owner switches chat and comes back.
+  const [unsentMessages, setUnsentMessages] = useState<any[]>([]);
+  // The chat on screen, read by late answers so they never overwrite another chat.
+  const openChatIdRef = useRef<string | undefined>(undefined);
   const [config, setConfig] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -73,9 +79,10 @@ function WhatsAppPageContent() {
   const [notificationState, setNotificationState] = useState<{ title: string; message: string; type: "error" | "success" } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ chat: any } | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [sending, setSending] = useState(false);
+
   const [botBusy, setBotBusy] = useState(false);
   const [draft, setDraft] = useState("");
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const botOn = selectedChat?.botEnabled !== false;
   // Chats that need a person (HITL): filter, the owner's list of assistants, and a clock for the waiting times.
   const [helpFilter, setHelpFilter] = useState<"all" | "needHelp" | "mine">("all");
@@ -100,6 +107,14 @@ function WhatsAppPageContent() {
   // Bringing messages back after an opt-out is the patient's new consent: a person ticks this before the button works.
   const [reactivateChecked, setReactivateChecked] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  // The list: a search over the loaded chats (name or number), and one page of rows at a time. The next page is added
+  // when the list reaches its end; a new filter or search starts again from the first page.
+  const [chatQuery, setChatQuery] = useState("");
+  const [visibleChatCount, setVisibleChatCount] = useState(CHAT_PAGE_SIZE);
+  useEffect(() => { setVisibleChatCount(CHAT_PAGE_SIZE); }, [helpFilter, chatQuery]);
+  const listedChats = chats
+    .filter((chat) => helpFilter === "all" || (helpFilter === "needHelp" ? needsHelp(chat) : !!viewerId && chat.assignedToId === viewerId))
+    .filter((chat) => matchesChatQuery(chat, chatQuery));
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(timer);
@@ -140,6 +155,7 @@ function WhatsAppPageContent() {
   // Keyed by the chat id, not the chat object: the chat list refresh (every 5 s) replaces the object with a new
   // one, and depending on the object reset the scroll state and jumped the reader back to the bottom.
   const selectedChatId: string | undefined = selectedChat?.id;
+  openChatIdRef.current = selectedChatId;
   useEffect(() => {
     if (selectedChatId) {
       // Reset scroll state only when switching to another chat
@@ -151,9 +167,11 @@ function WhatsAppPageContent() {
     }
   }, [selectedChatId]);
 
+  const shownMessages = visibleMessages(messages, unsentMessages, selectedChatId ?? "");
+
   useEffect(() => {
-    const isFirstLoad = prevMessagesLengthRef.current === 0 && messages.length > 0;
-    const hasNewMessages = messages.length > prevMessagesLengthRef.current;
+    const isFirstLoad = prevMessagesLengthRef.current === 0 && shownMessages.length > 0;
+    const hasNewMessages = shownMessages.length > prevMessagesLengthRef.current;
 
     if (isFirstLoad) {
       // First load: jump instantly to bottom without animation
@@ -163,8 +181,8 @@ function WhatsAppPageContent() {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
 
-    prevMessagesLengthRef.current = messages.length;
-  }, [messages]);
+    prevMessagesLengthRef.current = shownMessages.length;
+  }, [shownMessages]);
 
   useEffect(() => {
     if (!confirmDelete) return;
@@ -211,7 +229,7 @@ function WhatsAppPageContent() {
       const res = await fetch(`/api/apps/whatsapp/messages?chatId=${chatId}`);
       if (res.ok) {
         const data = await res.json();
-        setMessages(data.messages || []);
+        if (openChatIdRef.current === chatId) setMessages(data.messages || []);
       }
     } catch (error) {
       console.error("Error fetching messages:", error);
@@ -284,26 +302,38 @@ function WhatsAppPageContent() {
     }
   };
 
-  const sendMessage = async () => {
-    const text = draft.trim();
-    if (!selectedChat || !text || sending) return;
-    setSending(true);
+  // Sends one message. The bubble appears at once with a "sending" state (as in WhatsApp Web).
+  // On success it is replaced by the saved message; on failure it stays as "failed" with a retry, and no
+  // dialog opens: the bubble is the error, next to the message that failed.
+  const deliverMessage = async (chatId: string, text: string, tempId: string) => {
+    setUnsentMessages(prev => prev.map(m => (m.id === tempId ? { ...m, sendState: "sending" } : m)));
     try {
-      const res = await fetch(`/api/apps/whatsapp/chats/${selectedChat.id}/send`, {
+      const res = await fetch(`/api/apps/whatsapp/chats/${chatId}/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      setMessages(prev => [...prev, data.message]);
-      setDraft("");
+      setUnsentMessages(prev => prev.filter(m => m.id !== tempId));
+      // Another chat gets its saved message when it is opened.
+      if (openChatIdRef.current === chatId) setMessages(prev => uniqueById([...prev, data.message]));
       mergeChatState({ ...data.chat, lastMessage: text });
     } catch (error: any) {
-      showError(error?.message);
-    } finally {
-      setSending(false);
+      // The same wording the dialogs use, kept on the bubble as a tooltip of the retry.
+      const failReason = translateApiError(t, error?.message) || undefined;
+      setUnsentMessages(prev => prev.map(m => (m.id === tempId ? { ...m, sendState: "failed", failReason } : m)));
     }
+  };
+
+  const sendMessage = () => {
+    const text = draft.trim();
+    if (!selectedChat || !text) return;
+    const tempId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setUnsentMessages(prev => [...prev, { id: tempId, chatId: selectedChat.id, fromMe: true, content: text, timestamp: new Date().toISOString(), sendState: "sending" }]);
+    setDraft("");
+    composerRef.current?.focus();
+    void deliverMessage(selectedChat.id, text, tempId);
   };
 
   const requestDeleteChat = (chat: any) => {
@@ -457,11 +487,34 @@ function WhatsAppPageContent() {
                 {t.crm.whatsapp.help.filterMine} ({chats.filter((c) => viewerId && c.assignedToId === viewerId).length})
               </FilterChip>
             </div>
-            <div className="flex-1 overflow-y-auto">
+            <div className="px-4 py-2 border-b border-gray-100">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={chatQuery}
+                  onChange={(e) => setChatQuery(e.target.value)}
+                  placeholder={t.crm.whatsapp.searchChats}
+                  aria-label={t.crm.whatsapp.searchChats}
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 pl-8 pr-3 py-1.5 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+            </div>
+            <div
+              className="flex-1 overflow-y-auto"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                if (el.scrollTop + el.clientHeight >= el.scrollHeight - 80) {
+                  setVisibleChatCount((n) => nextVisibleCount(n, listedChats.length));
+                }
+              }}
+            >
               {chats.length === 0 ? (
                 <div className="p-8 text-center text-gray-400 text-sm">{t.crm.whatsapp.noChats}</div>
+              ) : listedChats.length === 0 ? (
+                <div className="p-8 text-center text-gray-400 text-sm">{t.crm.whatsapp.noChatsMatch}</div>
               ) : (
-                chats.filter(chat => helpFilter === "all" || (helpFilter === "needHelp" ? needsHelp(chat) : !!viewerId && chat.assignedToId === viewerId)).map(chat => (
+                listedChats.slice(0, visibleChatCount).map(chat => (
                   <div key={chat.id} className="relative group border-b border-gray-50">
                     {needsHelp(chat) && (
                       <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${HELP_BAR_CLASS[helpTone(chat.helpPriority)]}`} />
@@ -631,7 +684,7 @@ function WhatsAppPageContent() {
                   onScroll={handleMessagesScroll}
                   className="flex-1 overflow-y-auto p-6 space-y-4 bg-gray-50 dark:bg-gray-950"
                 >
-                  {messages.map((msg, i) => (
+                  {shownMessages.map((msg, i) => (
                     <div key={msg.id || i} className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'}`}>
                       <div className={`max-w-[85%] md:max-w-[75%] px-4 py-2 rounded-xl text-sm shadow-sm ${msg.fromMe ? 'bg-primary text-[color:var(--on-primary)] rounded-tr-none' : 'bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100 rounded-tl-none border border-gray-100'}`}>
                         {msg.media && <MediaBubble media={msg.media} onChanged={() => selectedChat && void fetchMessages(selectedChat.id)} />}
@@ -658,8 +711,21 @@ function WhatsAppPageContent() {
                           </ReactMarkdown>
                         </div>
                         )}
-                        <p className={`text-xs mt-1 text-right ${msg.fromMe ? 'text-[color:var(--on-primary)] opacity-80' : 'text-gray-400'}`}>
+                        <p role={msg.sendState === "failed" ? "alert" : undefined} className={`text-xs mt-1 text-right ${msg.fromMe ? 'text-[color:var(--on-primary)] opacity-80' : 'text-gray-400'}`}>
                           {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {msg.sendState === "sending" && (
+                            <span className="inline-flex items-center gap-1 ml-2"><Clock size={12} aria-hidden="true" />{t.crm.whatsapp.sendingMessage}</span>
+                          )}
+                          {msg.sendState === "failed" && (
+                            <button
+                              type="button"
+                              onClick={() => selectedChat && void deliverMessage(selectedChat.id, msg.content, msg.id)}
+                              title={msg.failReason}
+                              className="inline-flex items-center gap-1 ml-2 underline font-medium"
+                            >
+                              <AlertTriangle size={12} aria-hidden="true" />{t.crm.whatsapp.sendFailed}
+                            </button>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -708,14 +774,14 @@ function WhatsAppPageContent() {
                       }}
                       rows={1}
                       maxLength={4096}
-                      disabled={sending}
+                      ref={composerRef}
                       placeholder={t.crm.whatsapp.composerPlaceholder}
                       aria-label={t.crm.whatsapp.composerPlaceholder}
                       className="flex-1 resize-none rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
                     />
                     <button
                       type="submit"
-                      disabled={sending || !draft.trim()}
+                      disabled={!draft.trim()}
                       aria-label={t.crm.whatsapp.sendMessage}
                       title={t.crm.whatsapp.sendMessage}
                       className="p-2.5 rounded-lg bg-primary text-[color:var(--on-primary)] disabled:opacity-50"
