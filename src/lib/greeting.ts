@@ -47,27 +47,16 @@ export function introRequired(lastOutgoingAt: Date | null, now: Date = new Date(
   return now.getTime() - lastOutgoingAt.getTime() >= INTRO_WINDOW_MS;
 }
 
-/**
- * The assistant's greeting, ready to send (plan saludo-responsable): the business's own text from "Mensajes al
- * cliente" (Tenant.greetingTemplate) when it can be sent, otherwise the default of the business language. Tags:
- * [Nombre del negocio], [Nombre del médico] (Tenant.ownerName, as written) and [Enlace de privacidad]. A stored text
- * that names the person in charge while that name is empty falls back to the default, so it never has a gap.
- * It is both the fixed reply to "hola" and the agent's introduction (bot/context sends it as introText).
- */
-export function greetingText(input: {
+export interface GreetingInput {
   stored: string | null | undefined;
   language: string;
   businessName: string;
   ownerName: string | null | undefined;
   privacyUrl: string;
   onFallback?: (problem: string) => void;
-}): string {
-  const fallback = customerTexts(input.language).greetingTemplate;
-  let template = usableTemplate(input.stored, "greeting", fallback, input.onFallback);
-  if (template !== fallback && unfilledFields(template, { ownerName: input.ownerName, hasLocation: false }).length > 0) {
-    input.onFallback?.("template_needs_owner_name");
-    template = fallback;
-  }
+}
+
+function renderGreeting(template: string, input: GreetingInput): string {
   return renderTemplate(template, {
     servicio: "",
     fecha: "",
@@ -78,7 +67,33 @@ export function greetingText(input: {
   });
 }
 
-/** Reply for a plain greeting: the business's greeting (greetingText), or null when the message is not a greeting. */
+/**
+ * The greeting the business wrote in "Mensajes al cliente" (Tenant.greetingTemplate), rendered, or null when it wrote
+ * none or its text cannot be sent (an invalid tag, too long, or [Nombre del médico] while that name is empty).
+ * Tags: [Nombre del negocio], [Nombre del médico] (Tenant.ownerName, as written) and [Enlace de privacidad].
+ * bot/context sends it to the agent as introText; null keeps n8n's own sentence (fix/greeting-intro-own-only).
+ */
+export function ownGreetingText(input: GreetingInput): string | null {
+  if (!input.stored || input.stored.trim() === "") return null;
+  const NONE = "";
+  const template = usableTemplate(input.stored, "greeting", NONE, input.onFallback);
+  if (template === NONE) return null;
+  if (unfilledFields(template, { ownerName: input.ownerName, hasLocation: false }).length > 0) {
+    input.onFallback?.("template_needs_owner_name");
+    return null;
+  }
+  return renderGreeting(template, input);
+}
+
+/**
+ * The fixed reply to "hola" (plan saludo-responsable): the business's own greeting (ownGreetingText) or, when it has
+ * none, today's default of the business language, so the text never has a gap.
+ */
+export function greetingText(input: GreetingInput): string {
+  return ownGreetingText(input) ?? renderGreeting(customerTexts(input.language).greetingTemplate, input);
+}
+
+/** Reply for a plain greeting: the greeting from greetingText, or null when the message is not a greeting. */
 export function buildGreetingReply(input: { text: string; greeting: string }): string | null {
   return isPureGreeting(input.text) ? input.greeting : null;
 }

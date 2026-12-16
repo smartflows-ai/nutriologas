@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
-import { greetingText } from "../src/lib/greeting";
+import { buildGreetingReply, greetingText, ownGreetingText } from "../src/lib/greeting";
 import { saveIssues, templateIssues, unfilledFields } from "../src/lib/reminder-template-rules";
 
 const URL = "https://consultorio-sol.example/privacidad";
@@ -92,9 +92,10 @@ test("save rules: [Nombre del médico] in the greeting needs the name filled in 
 
 test("wiring: one text for both introductions, saved in 'Mensajes al cliente'", () => {
   const bot = readFileSync("src/lib/bot.ts", "utf8");
-  assert.match(bot, /introText: greetingText\(/);
+  assert.match(bot, /greeting: greetingText\(greetingInput\)/);
+  assert.match(bot, /introText: ownGreetingText\(greetingInput\)/);
   const route = readFileSync("src/app/api/internal/bot/context/route.ts", "utf8");
-  assert.match(route, /buildGreetingReply\(\{[^}]*greeting: bot\.introText/);
+  assert.match(route, /buildGreetingReply\(\{[^}]*greeting: bot\.greeting/);
   assert.match(route, /introText: bot\.introText,/);
   assert.match(route, /tenantName: bot\.tenantName,/);
   const settings = readFileSync("src/app/api/tenants/reminders/route.ts", "utf8");
@@ -122,7 +123,36 @@ test("length: the greeting has the same 600-character limit as the other texts (
   assert.match(settings, /for \(const text of allTexts\) \{\n\s+if \(text\) \{\n\s+const tooLong = validateTemplateLength\(text\)/);
 });
 
-test("the fixed reply to 'hola' is the very same text the agent gets as introText (only that reply is exact)", () => {
+test("the fixed reply to 'hola' is the business's greeting, or today's when it wrote none", () => {
   const route = readFileSync("src/app/api/internal/bot/context/route.ts", "utf8");
-  assert.match(route, /buildGreetingReply\(\{ text, greeting: bot\.introText \}\)/);
+  assert.match(route, /buildGreetingReply\(\{ text, greeting: bot\.greeting \}\)/);
+});
+
+// fix/greeting-intro-own-only (owner, 16-dic, "Ajustar antes de publicar"): the agent gets introText only when the
+// business wrote its own greeting and it can be sent. Without one, n8n keeps today's sentence (tenantName and
+// privacyUrl), so a live business never starts introducing itself with "¿En qué te puedo ayudar?".
+test("introText: no own greeting (empty, blank, invalid or owner name missing) means none, and 'hola' is today's", () => {
+  const today = "Hola, soy el asistente de WhatsApp de *Consultorio Sol*. ¿En qué te puedo ayudar?\n\nAviso de privacidad: " + URL;
+  const cases = [
+    { stored: null },
+    { stored: "   " },
+    { stored: "Hola, tu cita es el [Fecha]." },
+    { stored: "Hola, soy el asistente de *[Nombre del médico]*.", ownerName: "" },
+  ];
+  for (const c of cases) {
+    const input = { ...base, ...c };
+    assert.equal(ownGreetingText(input), null, JSON.stringify(c));
+    assert.equal(buildGreetingReply({ text: "hola", greeting: greetingText(input) }), today, JSON.stringify(c));
+  }
+});
+
+test("introText: an own greeting is the rendered text, and 'hola' answers with that same text", () => {
+  const input = { ...base, stored: "Hola, soy el asistente de *[Nombre del médico]*.\nPrivacidad: [Enlace de privacidad]" };
+  const own = "Hola, soy el asistente de *Dra. Luz Pérez*.\nPrivacidad: " + URL;
+  assert.equal(ownGreetingText(input), own);
+  assert.equal(greetingText(input), own);
+  assert.equal(buildGreetingReply({ text: "hola", greeting: greetingText(input) }), own);
+  // A business that wrote exactly today's text still counts as its own greeting.
+  const copy = { ...base, stored: "Hola, soy el asistente de WhatsApp de *[Nombre del negocio]*. ¿En qué te puedo ayudar?" };
+  assert.equal(ownGreetingText(copy), "Hola, soy el asistente de WhatsApp de *Consultorio Sol*. ¿En qué te puedo ayudar?");
 });
