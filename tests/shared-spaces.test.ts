@@ -156,3 +156,17 @@ test("every text of the spaces screen exists in both languages", () => {
     assert.match(en, new RegExp(`${key}:`), `en ${key}`);
   }
 });
+
+test("slotCheckers: one read gives the free check and the same-space check of the service (plan bot-libres-primero)", async () => {
+  const { slotCheckers } = await import("../src/lib/slot-check");
+  const db = {
+    productResource: { findMany: async () => [{ resourceId: "room-a", units: 1 }] },
+    resource: { findMany: async () => [{ id: "room-a", places: 2 }] },
+  } as unknown as Parameters<typeof slotCheckers>[0];
+  const { isFree, sharesSpace } = await slotCheckers(db, "t1", "p1");
+  const visit = { start: Date.UTC(2026, 11, 19, 10), end: Date.UTC(2026, 11, 19, 11), appointmentId: "a1", pools: [{ resourceId: "room-a", units: 1 }] };
+  const start = new Date(Date.UTC(2026, 11, 19, 10, 30));
+  const end = new Date(Date.UTC(2026, 11, 19, 11));
+  assert.equal(isFree([visit], start, end), true);
+  assert.equal(sharesSpace([visit], start, end), true);
+});

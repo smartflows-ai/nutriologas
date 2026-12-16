@@ -16,6 +16,11 @@ export interface SlotQueryInput {
   readonly grid: readonly string[];
   /** The subset of grid that is free right now, "HH:mm". */
   readonly free: readonly string[];
+  /**
+   * The free times that cross no other visit ("clear"). They are offered before the shared ones (plan
+   * bot-libres-primero). Missing = every free time is clear, as before.
+   */
+  readonly clear?: readonly string[];
   /** An exact time the customer asked for, "HH:mm". */
   readonly time?: string | null;
   /** The status of `time`, decided by the route (see classifyRequestedTime). Without it the grid decides. */
@@ -49,35 +54,52 @@ export function weekdayNameEs(date: string): string | null {
   return WEEKDAYS_ES[at.getUTCDay()];
 }
 
-/** The `limit` free times closest to the wanted time (the wanted time itself left out), returned in time order. */
-function nearestTo(free: readonly string[], wanted: string, limit: number): string[] {
+function byTime(a: string, b: string): number {
+  return minutesOf(a) - minutesOf(b);
+}
+
+/**
+ * Up to `limit` times from `ranked` (already in the order of preference), clear ones first: shared times only fill
+ * what the clear ones leave. Returned in time order.
+ */
+function clearFirst(ranked: readonly string[], isClear: (time: string) => boolean, limit: number): string[] {
+  return [...ranked.filter(isClear), ...ranked.filter((time) => !isClear(time))].slice(0, limit).sort(byTime);
+}
+
+/** The `limit` free times closest to the wanted time (the wanted time itself left out), clear ones first, in time order. */
+function nearestTo(free: readonly string[], wanted: string, limit: number, isClear: (time: string) => boolean): string[] {
   const target = minutesOf(wanted);
-  return free
+  const ranked = free
     .filter((time) => time !== wanted)
-    .sort((a, b) => Math.abs(minutesOf(a) - target) - Math.abs(minutesOf(b) - target) || minutesOf(a) - minutesOf(b))
-    .slice(0, limit)
-    .sort((a, b) => minutesOf(a) - minutesOf(b));
+    .sort((a, b) => Math.abs(minutesOf(a) - target) - Math.abs(minutesOf(b) - target) || byTime(a, b));
+  return clearFirst(ranked, isClear, limit);
 }
 
 export function slotQuery(input: SlotQueryInput): SlotQueryResult {
   const limit = Math.max(1, input.limit ?? SLOTS_OFFERED_PER_REPLY);
   const freeSet = new Set(input.free);
-  const free = input.grid.filter((time) => freeSet.has(time)).sort((a, b) => minutesOf(a) - minutesOf(b));
+  const free = input.grid.filter((time) => freeSet.has(time)).sort(byTime);
+  const clearSet = input.clear ? new Set(input.clear) : null;
+  const isClear = (time: string): boolean => clearSet === null || clearSet.has(time);
 
   if (input.time) {
     const time = input.time;
     const status: RequestedStatus = input.status ?? (!input.grid.includes(time) ? "closed" : freeSet.has(time) ? "free" : "taken");
-    return { requested: { time, status }, availableSlots: nearestTo(free, time, limit), hasMore: false, edgeTime: null };
+    return { requested: { time, status }, availableSlots: nearestTo(free, time, limit, isClear), hasMore: false, edgeTime: null };
   }
 
   if (input.edge) {
-    const edgeTime = input.edge === "first" ? (free[0] ?? null) : (free[free.length - 1] ?? null);
+    const clearFree = free.filter(isClear);
+    const pool = clearFree.length > 0 ? clearFree : free;
+    const edgeTime = input.edge === "first" ? (pool[0] ?? null) : (pool[pool.length - 1] ?? null);
     return { requested: null, availableSlots: edgeTime ? [edgeTime] : [], hasMore: false, edgeTime };
   }
 
   const later = input.after ? free.filter((time) => minutesOf(time) > minutesOf(input.after as string)) : free;
-  const offered = later.slice(0, limit);
-  return { requested: null, availableSlots: offered, hasMore: later.length > offered.length, edgeTime: null };
+  const offered = clearFirst(later, isClear, limit);
+  // The agent asks the next page with after = the last time offered: "more" only when that page has something.
+  const lastOffered = offered.length > 0 ? minutesOf(offered[offered.length - 1]) : -1;
+  return { requested: null, availableSlots: offered, hasMore: later.some((time) => minutesOf(time) > lastOffered), edgeTime: null };
 }
 
 /** The facts about one requested time, found by the route. */
