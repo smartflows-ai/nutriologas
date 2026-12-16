@@ -1,8 +1,8 @@
 // src/lib/greeting.ts
 // The bot's greeting: a plain greeting gets a fixed reply (no model call), and the bot introduces itself
 // again when nobody (bot or owner) wrote to the contact in the last hours. Pure functions, no I/O.
-import { customerTexts } from "@/lib/reminder-messages";
-import { fill } from "@/lib/utils";
+import { customerTexts, renderTemplate, usableTemplate } from "@/lib/reminder-messages";
+import { unfilledFields } from "@/lib/reminder-template-rules";
 
 /** Silence after which the bot introduces itself again. */
 export const INTRO_WINDOW_HOURS = 12;
@@ -48,19 +48,37 @@ export function introRequired(lastOutgoingAt: Date | null, now: Date = new Date(
 }
 
 /**
- * Reply for a plain greeting, or null when the message is not a greeting.
- * Every greeting gets the introduction (business name and, when given, the privacy notice), in any chat.
+ * The assistant's greeting, ready to send (plan saludo-responsable): the business's own text from "Mensajes al
+ * cliente" (Tenant.greetingTemplate) when it can be sent, otherwise the default of the business language. Tags:
+ * [Nombre del negocio], [Nombre del médico] (Tenant.ownerName, as written) and [Enlace de privacidad]. A stored text
+ * that names the person in charge while that name is empty falls back to the default, so it never has a gap.
+ * It is both the fixed reply to "hola" and the agent's introduction (bot/context sends it as introText).
  */
-export function buildGreetingReply(input: {
-  text: string;
-  businessName: string;
+export function greetingText(input: {
+  stored: string | null | undefined;
   language: string;
-  /** Public address of the business's privacy notice; added to the introduction when given. */
-  privacyUrl?: string;
-}): string | null {
-  if (!isPureGreeting(input.text)) return null;
-  const texts = customerTexts(input.language);
-  const intro = fill(texts.greetingIntro, { negocio: input.businessName });
-  if (!input.privacyUrl) return intro;
-  return intro + "\n\n" + fill(texts.greetingPrivacy, { url: input.privacyUrl });
+  businessName: string;
+  ownerName: string | null | undefined;
+  privacyUrl: string;
+  onFallback?: (problem: string) => void;
+}): string {
+  const fallback = customerTexts(input.language).greetingTemplate;
+  let template = usableTemplate(input.stored, "greeting", fallback, input.onFallback);
+  if (template !== fallback && unfilledFields(template, { ownerName: input.ownerName, hasLocation: false }).length > 0) {
+    input.onFallback?.("template_needs_owner_name");
+    template = fallback;
+  }
+  return renderTemplate(template, {
+    servicio: "",
+    fecha: "",
+    hora: "",
+    negocio: input.businessName,
+    responsable: input.ownerName,
+    privacidad: input.privacyUrl,
+  });
+}
+
+/** Reply for a plain greeting: the business's greeting (greetingText), or null when the message is not a greeting. */
+export function buildGreetingReply(input: { text: string; greeting: string }): string | null {
+  return isPureGreeting(input.text) ? input.greeting : null;
 }

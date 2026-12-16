@@ -9,7 +9,7 @@ import { unfilledFields, validatePunctuation } from "@/lib/reminder-template-rul
 import { parseBusinessHours } from "@/lib/business-hours";
 import { reminderQuietConflict } from "@/lib/reminder-quiet-hours";
 import { DEFAULT_QUIET_END_MIN, DEFAULT_QUIET_START_MIN } from "@/lib/wa-pacing";
-import { templateProblem, validateConfirmationTemplate, validateReminderNoConfirmation, validateKnownTags, validateNoDeadlineTag, validateNoLocationTag, validateTemplateLength } from "@/lib/reminder-messages";
+import { templateProblem, validateConfirmationTemplate, validateReminderNoConfirmation, validateKindTags, validateKnownTags, validateNoDeadlineTag, validateNoLocationTag, validateTemplateLength } from "@/lib/reminder-messages";
 
 const SELECT = {
   remindersEnabled: true,
@@ -20,6 +20,8 @@ const SELECT = {
   confirmationTemplate: true,
   cancellationTemplate: true,
   messageLanguage: true,
+  // The WhatsApp assistant's greeting (plan saludo-responsable), edited with the other customer texts.
+  greetingTemplate: true,
   // Ban prevention: consent-gate mode and quiet hours (feat/whatsapp-ban-prevention).
   messagingPolicyMode: true,
   messagingEnforcedAt: true,
@@ -48,6 +50,7 @@ const reminderSettingsSchema = z.object({
   reminderTemplate: templateField,
   confirmationTemplate: templateField,
   cancellationTemplate: templateField,
+  greetingTemplate: templateField,
   // SHADOW only measures; ENFORCE blocks reminders without consent (src/lib/wa-consent.ts).
   messagingPolicyMode: z.enum(["SHADOW", "ENFORCE"]).optional(),
   // Quiet-hours window, minutes from local midnight. start === end disables it. null = the default (21:00/08:00).
@@ -74,6 +77,7 @@ export async function GET() {
       ["reminder", tenant.reminderTemplate],
       ["confirmation", tenant.confirmationTemplate],
       ["cancellation", tenant.cancellationTemplate],
+      ["greeting", tenant.greetingTemplate],
     ] as const
   )
     .filter(([kind, text]) => text && templateProblem(text, kind))
@@ -100,17 +104,30 @@ export async function PATCH(req: Request) {
     reminderTemplate: normalizeTemplate(parsed.data.reminderTemplate),
     confirmationTemplate: normalizeTemplate(parsed.data.confirmationTemplate),
     cancellationTemplate: normalizeTemplate(parsed.data.cancellationTemplate),
+    greetingTemplate: normalizeTemplate(parsed.data.greetingTemplate),
   };
+  const allTexts = [data.reminderTemplate, data.confirmationTemplate, data.cancellationTemplate, data.greetingTemplate];
 
-  for (const text of [data.reminderTemplate, data.confirmationTemplate, data.cancellationTemplate]) {
+  for (const text of allTexts) {
     if (text) {
       const tooLong = validateTemplateLength(text);
       if (tooLong) return apiError(tooLong as "template_too_long", 400);
     }
   }
-  for (const text of [data.reminderTemplate, data.confirmationTemplate, data.cancellationTemplate]) {
+  for (const text of allTexts) {
     const unknown = text ? validateKnownTags(text) : null;
     if (unknown) return apiError(unknown as "template_unknown_tag", 400);
+  }
+  // The privacy link only in the greeting, and only business data in the greeting (plan saludo-responsable).
+  const byKind = [
+    ["reminder", data.reminderTemplate],
+    ["confirmation", data.confirmationTemplate],
+    ["cancellation", data.cancellationTemplate],
+    ["greeting", data.greetingTemplate],
+  ] as const;
+  for (const [kind, text] of byKind) {
+    const misplaced = text ? validateKindTags(text, kind) : null;
+    if (misplaced) return apiError(misplaced as "template_tag_not_in_greeting", 400);
   }
   for (const text of [data.reminderTemplate, data.cancellationTemplate]) {
     const problem = text ? validateNoDeadlineTag(text) : null;
@@ -121,7 +138,7 @@ export async function PATCH(req: Request) {
   const repeats = data.reminderTemplate ? validateReminderNoConfirmation(data.reminderTemplate) : null;
   if (repeats) return apiError(repeats as "template_repeats_confirmation", 400);
   // Ticket #74: two periods after a tag read "a.m.." to the customer; checked on save only (not at send time).
-  for (const text of [data.reminderTemplate, data.confirmationTemplate, data.cancellationTemplate]) {
+  for (const text of allTexts) {
     const punctuation = text ? validatePunctuation(text) : null;
     if (punctuation) return apiError(punctuation as "template_double_period", 400);
   }
@@ -130,7 +147,7 @@ export async function PATCH(req: Request) {
     if (problem) return apiError(problem as "confirmation_missing_si", 400);
   }
   // A text that uses the owner's name or the location cannot be saved until the business fills that field in.
-  const texts = [data.reminderTemplate, data.confirmationTemplate, data.cancellationTemplate].filter((t): t is string => Boolean(t));
+  const texts = allTexts.filter((t): t is string => Boolean(t));
   if (texts.length) {
     const business = await prisma.tenant.findUnique({ where: { id: access.tenantId }, select: { ownerName: true, hasPhysicalLocation: true, address: true } });
     if (!business) return apiError("tenant_not_found", 404);

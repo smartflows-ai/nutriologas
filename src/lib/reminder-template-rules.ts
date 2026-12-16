@@ -16,6 +16,8 @@ export const TOKEN_FIELDS = [
   { key: "responsable", labelKey: "tokenOwner" },
   // The business time zone as the customer reads it ("hora de Cancún"), valid in all three texts (ticket #111).
   { key: "zona", labelKey: "tokenTimeZone" },
+  // The business's privacy notice link: only in the WhatsApp assistant's greeting (plan saludo-responsable).
+  { key: "privacidad", labelKey: "tokenPrivacyLink" },
 ] as const;
 
 export type TokenKey = (typeof TOKEN_FIELDS)[number]["key"];
@@ -34,7 +36,22 @@ const LOCATION_LABELS = DICTIONARIES.map((dict) => dict.crm.business.tokenLocati
 
 export const MAX_TEMPLATE_LENGTH = 600;
 
-export type TemplateKind = "reminder" | "confirmation" | "cancellation";
+/** "greeting": the WhatsApp assistant's introduction (src/lib/greeting.ts), written in "Mensajes al cliente". */
+export type TemplateKind = "reminder" | "confirmation" | "cancellation" | "greeting";
+
+/** The only tags the greeting can use: it is sent before any visit exists, so only business data is known. */
+const GREETING_KEYS: ReadonlySet<TokenKey> = new Set<TokenKey>(["negocio", "responsable", "privacidad"]);
+
+/** Known tags that are not valid for this kind (privacy link outside the greeting, visit data inside it). */
+function misplacedTags(template: string, kind: TemplateKind): string[] {
+  return allTags(template)
+    .filter((tag) => {
+      const key = LABEL_TO_KEY.get(tag.label);
+      if (key === undefined) return false;
+      return kind === "greeting" ? !GREETING_KEYS.has(key) : key === "privacidad";
+    })
+    .map((tag) => tag.text);
+}
 
 /** A problem in a text, with the exact fragments of the text to highlight (empty when it concerns the whole text). */
 export interface TemplateIssue {
@@ -125,6 +142,13 @@ export function templateIssues(template: string, kind: TemplateKind): TemplateIs
   const unknown = allTags(template).filter((tag) => !LABEL_TO_KEY.has(tag.label));
   if (unknown.length > 0) issues.push({ code: "template_unknown_tag", fragments: unknown.map((tag) => tag.text) });
 
+  const misplaced = misplacedTags(template, kind);
+  if (kind === "greeting") {
+    if (misplaced.length > 0) issues.push({ code: "template_tag_not_in_greeting", fragments: misplaced });
+    return issues;
+  }
+  if (misplaced.length > 0) issues.push({ code: "template_privacy_link_greeting_only", fragments: misplaced });
+
   const deadline = deadlineTags(template);
   if (kind === "confirmation") {
     if (deadline.length === 0) issues.push({ code: "confirmation_missing_deadline", fragments: [] });
@@ -180,6 +204,12 @@ export function validateTemplateLength(template: string): string | null {
 /** Every bracketed word must be one of the tags: anything else would reach the customer exactly as typed. */
 export function validateKnownTags(template: string): string | null {
   return allTags(template).some((tag) => !LABEL_TO_KEY.has(tag.label)) ? "template_unknown_tag" : null;
+}
+
+/** Save-time check for the API: a tag that exists but not in this kind of text, or null. */
+export function validateKindTags(template: string, kind: TemplateKind): string | null {
+  if (misplacedTags(template, kind).length === 0) return null;
+  return kind === "greeting" ? "template_tag_not_in_greeting" : "template_privacy_link_greeting_only";
 }
 
 /** The deadline time only exists in the confirmation text. */

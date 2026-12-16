@@ -1,6 +1,7 @@
 "use client";
 // src/components/admin/ReminderMessagesCard.tsx
-// Customer message settings: language and the reminder, confirmation and cancellation texts.
+// Customer message settings: language, the WhatsApp assistant's greeting (src/lib/greeting.ts) and the reminder,
+// confirmation and cancellation texts.
 // Saves on its own through /api/tenants/reminders, sending only these fields.
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, AlertCircle, MessageSquare, Wrench } from "lucide-react";
@@ -15,7 +16,8 @@ interface MessageSettings {
   reminderTemplate: string | null;
   confirmationTemplate: string | null;
   cancellationTemplate: string | null;
-  invalidTemplates?: ("reminder" | "confirmation" | "cancellation")[];
+  greetingTemplate: string | null;
+  invalidTemplates?: TemplateKind[];
   ownerName?: string | null;
   locationReady?: boolean;
 }
@@ -61,6 +63,7 @@ export default function ReminderMessagesCard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messageLanguage: settings.messageLanguage,
+          greetingTemplate: settings.greetingTemplate?.trim() || null,
           reminderTemplate: settings.reminderTemplate?.trim() || null,
           confirmationTemplate: settings.confirmationTemplate?.trim() || null,
           cancellationTemplate: settings.cancellationTemplate?.trim() || null,
@@ -72,9 +75,10 @@ export default function ReminderMessagesCard() {
       }
       const data = await res.json();
       // Merge: keep the business fields (owner name, location) the card needs to check the texts.
-      setSettings((current) => ({
+      setSettings((current) => current && ({
         ...current,
         messageLanguage: data.messageLanguage,
+        greetingTemplate: data.greetingTemplate,
         reminderTemplate: data.reminderTemplate,
         confirmationTemplate: data.confirmationTemplate,
         cancellationTemplate: data.cancellationTemplate,
@@ -89,11 +93,12 @@ export default function ReminderMessagesCard() {
     }
   };
 
-  const invalidLabels = { reminder: tx.reminderTemplateLabel, confirmation: tx.confirmationTemplateLabel, cancellation: tx.cancellationTemplateLabel };
+  const invalidLabels = { greeting: tx.greetingTemplateLabel, reminder: tx.reminderTemplateLabel, confirmation: tx.confirmationTemplateLabel, cancellation: tx.cancellationTemplateLabel };
   const invalidNames = (settings?.invalidTemplates ?? []).map((kind) => invalidLabels[kind]);
 
   // The same checks the server runs, while the owner types: a text with a problem cannot be saved.
   const issuesByKind: Record<TemplateKind, TemplateIssue[]> = {
+    greeting: settings?.greetingTemplate?.trim() ? saveIssues(settings.greetingTemplate.trim(), "greeting") : [],
     reminder: settings?.reminderTemplate?.trim() ? saveIssues(settings.reminderTemplate.trim(), "reminder") : [],
     confirmation: settings?.confirmationTemplate?.trim() ? saveIssues(settings.confirmationTemplate.trim(), "confirmation") : [],
     cancellation: settings?.cancellationTemplate?.trim() ? saveIssues(settings.cancellationTemplate.trim(), "cancellation") : [],
@@ -101,6 +106,7 @@ export default function ReminderMessagesCard() {
   // Fields a text uses that the business has not filled in: the save is refused and the error names the field.
   const fieldsData = { ownerName: settings?.ownerName, hasLocation: Boolean(settings?.locationReady) };
   const unfilledByKind: Record<TemplateKind, string[]> = {
+    greeting: settings?.greetingTemplate?.trim() ? unfilledFields(settings.greetingTemplate.trim(), fieldsData) : [],
     reminder: settings?.reminderTemplate?.trim() ? unfilledFields(settings.reminderTemplate.trim(), fieldsData) : [],
     confirmation: settings?.confirmationTemplate?.trim() ? unfilledFields(settings.confirmationTemplate.trim(), fieldsData) : [],
     cancellation: settings?.cancellationTemplate?.trim() ? unfilledFields(settings.cancellationTemplate.trim(), fieldsData) : [],
@@ -120,6 +126,8 @@ export default function ReminderMessagesCard() {
   // The time zone goes in all three: each one names a time (ticket #111).
   const cancellationDetails = [tx.tokenService, tx.tokenDate, tx.tokenTime, tx.tokenTimeZone, tx.tokenBusiness, tx.tokenOwner, tx.tokenName];
   const reminderDetails = [...cancellationDetails, tx.tokenLocation];
+  // The greeting goes out before any visit exists: only business data (plan saludo-responsable).
+  const greetingDetails = [tx.tokenBusiness, tx.tokenOwner, tx.tokenPrivacyLink];
   const confirmationDetails = [tx.tokenService, tx.tokenDate, tx.tokenTime, tx.tokenTimeZone, tx.tokenDeadline, tx.tokenBusiness, tx.tokenOwner, tx.tokenName, tx.tokenLocation];
 
   if (loading) return null;
@@ -150,7 +158,7 @@ export default function ReminderMessagesCard() {
           id="message-language"
           value={settings.messageLanguage}
           onChange={(e) => update({ messageLanguage: e.target.value as "es" | "en" })}
-          className={`${inputClass} sm:w-60`}
+          className={`select-themed ${inputClass} pr-9 sm:w-60`}
         >
           <option value="es">{es.customerMessages.confirmationLanguageName}</option>
           <option value="en">{en.customerMessages.confirmationLanguageName}</option>
@@ -158,7 +166,22 @@ export default function ReminderMessagesCard() {
         <p className="text-xs text-gray-500 dark:text-gray-400">{tx.messageLanguageHint}</p>
       </div>
 
+
       <div className="space-y-4 pt-2">
+        <div className="space-y-1.5">
+          <TemplateField
+            id="greeting-template"
+            issues={issuesByKind.greeting}
+            kind="greeting"
+            defaultText={defaults.greetingTemplate}
+            label={tx.greetingTemplateLabel}
+            value={settings.greetingTemplate}
+            onChange={(value) => update({ greetingTemplate: value })}
+            detailNames={greetingDetails}
+            insertLabel={tx.templateInsertLabel}
+          />
+          <p className="text-xs text-gray-500 dark:text-gray-400">{tx.greetingTemplateHint}</p>
+        </div>
         <TemplateField
           id="reminder-template"
           issues={issuesByKind.reminder}

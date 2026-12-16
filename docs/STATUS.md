@@ -2,6 +2,13 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: the assistant's greeting, written by each business (2026-12-15, branch `feat/saludo-responsable`, not committed)
+- Plan `.claude/plans/saludo-responsable.plan.md` (v3, owner's change on 2026-12-15: an editable text in "Mensajes al cliente" instead of choosing between two names). New column `tenants.greetingTemplate` (nullable text, null = today's greeting) in `prisma/sql/41-greeting-template/`: tested on the local mirror (up, down and up again; every business null), **not applied to production**. 40 belongs to the "confirmación sin cancelar" branch; renumber if this one ships first.
+- Database first: the bot context reads the column, so `up.sql` runs in production (verified backup, approval) before the code is deployed.
+- n8n, pasted by the owner (never by an agent): the agent introduces itself with `$json.introText` (the whole greeting, privacy line included when the business wrote it), falling back to the old sentence with `tenantName`. The prompt must not add the privacy link again on top of it. Owner decision: paste it before testing a written greeting on newy.
+- The privacy notice is now a tag the business controls (owner's decision): a business can send a greeting without it.
+- Manual round (plan section 8): locally on "newy local (26e436a1)" in the local mirror, started with `EVOLUTION_API_URL` and `EVOLUTION_API_KEY` empty (owner, 2026-12-15); in production on the new test business, "newy production (0a3de40c)", created by the owner through signup on 2026-12-16 with its own WhatsApp line (the old newy was deleted from production that day; the newy in the local mirror is the old one, 26e436a1). doctorgcenter is not touched.
+
 ### Pending: shared spaces for simultaneous visits (2026-12-10, branch `feat/concurrent-appointments`, PR #227, commits `ebdbbf9` and `08ef49c`, not merged)
 
 - `prisma/sql/39-shared-spaces` **applied to production on 2026-12-10** (PostgreSQL 17.6) after a verified `pg_dump` backup kept outside the repo (`prod-before-39-shared-spaces-20261210-223608.dump`, 624 KB, listed with `pg_restore --list`). Applied in one transaction: `resources` and `product_resources` created, indexes, foreign keys, the two CHECK constraints and row level security on. Before and after: 3 businesses, 21 products and 62 visits unchanged. The code of PR #227 can merge now (database first); it still needs the open items below.
