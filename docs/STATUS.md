@@ -2,7 +2,7 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending: the bot offers free times before shared ones (2026-12-16, branch `fix/bot-free-slots-first`, not committed)
+### Pending: the bot offers free times before shared ones (2026-12-16, branch `fix/bot-free-slots-first`, draft PR #237, deploy tonight after other pending changes)
 - Plan `.claude/plans/bot-libres-primero.plan.md` (approved 2026-12-16). Found at doctorgcenter: on Saturday 19-dic the bot booked a Check Up at 10:30 over a Colposcopía (10:00-11:00) while 09:00 was empty. Two causes: its space "consultorio" had 2 places and held services of the same doctor, and the bot offered shared times like empty ones.
 - The business fixed its configuration on 2026-12-16 (checked read-only): "consultorio" with 1 place and every service of the doctor; the vaccine in its own space "vacunas". Two visits that already overlapped stay as they are (19-dic 10:30, handled by the assistant; 16-ene 10:00, two imported consultations); the owner watches new overlaps these days.
 - Code: `overlapsSameSpace` (`src/lib/slot-capacity.ts`, only visits of the same space) through `slotCheckers` (`src/lib/slot-check.ts`), `clear` in `slotQuery` (`src/lib/slot-query.ts`, `hasMore` only when the next page with `after` has something), passed by `bot/availability`. No schema or n8n change. Tests: `tests/slot-query.test.ts`. Manual round on "newy production (0a3de40c)" only.
