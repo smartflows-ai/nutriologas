@@ -4,6 +4,8 @@
 // visit counters (status tabs and KPI cards). Importing it makes it a visit with its real status. These two statuses
 // live only in the agenda response: they are never stored. Pure and browser-safe.
 
+import { shownStatusOf } from "@/lib/confirmation-state";
+
 export const IN_CALENDAR = "IN_CALENDAR";
 export const CANCELLED_IN_CALENDAR = "CANCELLED_IN_CALENDAR";
 export type CalendarEventStatus = typeof IN_CALENDAR | typeof CANCELLED_IN_CALENDAR;
@@ -25,6 +27,8 @@ export function isCalendarEvent(row: { readonly source?: string }): boolean {
 export interface AgendaRow {
   readonly source?: string;
   readonly status: string;
+  /** The tabs "Por confirmar" and "Confirmadas" follow this fact, not `status`. */
+  readonly customerConfirmedAt?: Date | string | null;
 }
 
 /** ALL: every row. VISITS: visits only (the TOTAL card). IN_CALENDAR: events only. The rest: visits by status. */
@@ -37,7 +41,7 @@ function isVisitStatus(status: string): status is VisitStatusKey {
 export function agendaCounts(rows: readonly AgendaRow[]): AgendaCounts {
   const events = rows.filter(isCalendarEvent);
   const visits = rows.filter((row) => !isCalendarEvent(row));
-  const byStatus = (status: VisitStatusKey) => visits.filter((row) => row.status === status).length;
+  const byStatus = (status: VisitStatusKey) => visits.filter((row) => shownStatusOf(row) === status).length;
   return {
     ALL: rows.length,
     VISITS: visits.length,
@@ -59,5 +63,5 @@ export function matchesAgendaFilter(row: AgendaRow, filter: string): boolean {
   if (filter === IN_CALENDAR) return isCalendarEvent(row);
   if (isCalendarEvent(row) || !isVisitStatus(filter)) return false;
   if (filter === "CANCELLED") return row.status === "CANCELLED" || row.status === "NO_SHOW";
-  return row.status === filter;
+  return shownStatusOf(row) === filter;
 }

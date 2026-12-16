@@ -4,6 +4,7 @@
 import type { AppProvider } from "@prisma/client";
 import { planReminder, releaseAt } from "@/lib/reminders";
 import { isImported, isImportedLate } from "@/lib/calendar-import-rule";
+import { answerDeadline } from "@/lib/confirmation-state";
 import { hasLocationTag, hasVisitDetailTags } from "@/lib/reminder-template-rules";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { clinicTimeOf } from "@/lib/clinic-time";
@@ -52,6 +53,10 @@ export interface ReminderVisit {
   reminderAttempts: number;
   customerConfirmedAt: Date | null;
   autoReleasedAt: Date | null;
+  /** Confirmation facts (src/lib/confirmation-state.ts): what was asked, until when, and when the time was set. */
+  confirmationRequestedAt: Date | null;
+  confirmationDeadlineAt: Date | null;
+  timeSetAt: Date | null;
   externalProvider: AppProvider | null;
   externalEventId: string | null;
   /** Where the visit came from (#189). Read by the release, which never touches an imported visit's event. */
@@ -74,12 +79,16 @@ export interface ReminderVisit {
 
 export interface ReminderDeps {
   send: (visit: ReminderVisit, text: string) => Promise<{ success: boolean; reason?: string }>;
-  markSent: (id: string, now: Date) => Promise<void>;
+  /** `asked` is set when the message asked to confirm, with the deadline it stated (null: it stated none). */
+  markSent: (visit: ReminderVisit, now: Date, asked?: { deadline: Date | null }) => Promise<void>;
   /** Stores the failed attempt on the visit. A failure here is ignored: it must not hide the send failure. */
   recordFailure: (visit: ReminderVisit, reason: string, now: Date) => Promise<void>;
   charge: (tenantId: string) => Promise<void>;
-  /** `customerNotified` is false when the cancellation text could not be delivered. */
-  release: (visit: ReminderVisit, now: Date) => Promise<{ customerNotified: boolean }>;
+  /**
+   * `released` is false when the visit changed meanwhile (confirmed, moved, cancelled): nothing was done.
+   * `customerNotified` is false when the cancellation text could not be delivered.
+   */
+  release: (visit: ReminderVisit, now: Date) => Promise<{ released?: boolean; customerNotified: boolean }>;
 }
 
 export type ReminderFailureKind = "send_failed" | "exception" | "cancellation_not_sent";
@@ -177,9 +186,12 @@ function reminderText(visit: ReminderVisit, request: ConfirmRequest, releaseInst
 
 async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps, dryRun: boolean, canSend: boolean): Promise<Outcome> {
   const t = visit.tenant;
+  // An imported visit was already in the business's calendar: the job never cancels it (#219, D1). The team decides.
+  const imported = isImported(visit);
   const plan = planReminder({
     apptStart: visit.appointmentDate,
-    createdAt: visit.createdAt,
+    // "Booked late" looks at when the visit got this time, not at when it was first booked (a moved visit).
+    createdAt: imported ? visit.createdAt : visit.timeSetAt ?? visit.createdAt,
     leadMinutes: t.reminderLeadMinutes,
     deadlineMinutes: t.confirmationDeadlineMinutes,
     confirmationRequired: t.confirmationRequired,
@@ -190,14 +202,16 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   const isConfirmed = visit.customerConfirmedAt !== null;
   // A confirmed visit still gets its reminder, but never the request to reply.
   const asksToConfirm = plan.requestConfirmation && !isConfirmed;
-  // An imported visit was already in the business's calendar: the job never cancels it (#219, D1). The team decides.
-  const imported = isImported(visit);
 
-  // Release: a confirmation was requested, the deadline passed, and nobody confirmed. Never an imported visit.
-  const mustRelease = !imported && visit.reminderSentAt && !visit.autoReleasedAt && asksToConfirm && now >= deadline;
+  // Release: only past the deadline this customer was told, and only while the business asks to confirm. Changing
+  // the settings never moves a stated deadline, and a visit with none is never released.
+  const told = visit.confirmationDeadlineAt;
+  const mustRelease =
+    !imported && t.confirmationRequired && !isConfirmed && !visit.autoReleasedAt && visit.confirmationRequestedAt && told && now >= told;
   if (mustRelease) {
-    if (dryRun) return { type: "planned", action: { action: "release", appointmentId: visit.id, deadline: deadline.toISOString() } };
-    const { customerNotified } = await deps.release(visit, now);
+    if (dryRun) return { type: "planned", action: { action: "release", appointmentId: visit.id, deadline: told.toISOString() } };
+    const { released, customerNotified } = await deps.release(visit, now);
+    if (released === false) return { type: "none" };
     return customerNotified
       ? { type: "released" }
       : { type: "released", failure: failure(visit, "cancellation_not_sent", "La cita se libero pero el aviso de cancelacion no se entrego") };
@@ -245,15 +259,27 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   // Per-instance cap: spread sends across runs so the number never sends a burst.
   if (!canSend) return { type: "deferred" };
 
-  const request: ConfirmRequest = !asksToConfirm ? "none" : imported ? "soft" : "deadline";
-  const sent = await deps.send(visit, reminderText(visit, request, request === "deadline" ? plan.releaseAt : null));
+  // A deadline is stated only if the customer can still answer in time; otherwise the plain reminder goes out and the
+  // visit is never released (a late send used to ask for a "yes" before an hour already gone).
+  const stated =
+    asksToConfirm && !imported
+      ? answerDeadline({
+          now,
+          releaseAt: deadline,
+          timeZone: t.timeZone,
+          quietStartMin: t.quietHoursStartMin ?? DEFAULT_QUIET_START_MIN,
+          quietEndMin: t.quietHoursEndMin ?? DEFAULT_QUIET_END_MIN,
+        })
+      : null;
+  const request: ConfirmRequest = !asksToConfirm ? "none" : imported ? "soft" : stated ? "deadline" : "none";
+  const sent = await deps.send(visit, reminderText(visit, request, stated));
   if (!sent.success) {
     // Nothing is marked or charged, so the next run retries.
     const reason = sent.reason ?? "Envio rechazado";
     await deps.recordFailure(visit, reason, now).catch(() => undefined);
     return { type: "failed", failure: failure(visit, "send_failed", reason) };
   }
-  await deps.markSent(visit.id, now);
+  await deps.markSent(visit, now, request === "none" ? undefined : { deadline: stated });
   await deps.charge(visit.tenantId);
   return { type: "sent", shadowWouldBlock: consent.shadow };
 }

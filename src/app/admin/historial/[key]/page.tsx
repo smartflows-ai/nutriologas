@@ -17,6 +17,7 @@ interface Visit {
   date: string;
   durationMinutes: number;
   status: string;
+  confirmation?: string;
   service: string | null;
   petId: string | null;
   petName: string | null;
@@ -94,9 +95,10 @@ export default function PatientHistoryPage() {
   const formatDateTime = (iso: string) =>
     new Date(iso).toLocaleString(locale, { timeZone: zone, dateStyle: "medium", timeStyle: "short" });
 
-  const statusLabel = (status: string) =>
+  const statusLabel = (status: string, confirmation?: string) =>
     ({
-      PENDING: t.agenda.statusPending,
+      // Not confirmed yet: the same words as the agenda.
+      PENDING: confirmation === "waiting" ? t.agenda.statusWaiting : t.agenda.statusScheduled,
       CONFIRMED: t.agenda.statusConfirmed,
       COMPLETED: t.agenda.statusCompleted,
       CANCELLED: t.agenda.statusCancelled,
@@ -198,7 +200,7 @@ export default function PatientHistoryPage() {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <p className="text-sm font-medium text-gray-900 dark:text-white">{formatDateTime(v.date)}</p>
                 <span className="text-xs text-gray-500 dark:text-gray-400">{v.durationMinutes} min</span>
-                <span className="text-xs text-gray-500 dark:text-gray-400">{statusLabel(v.status)}</span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">{statusLabel(v.status, v.confirmation)}</span>
                 {v.service && <span className="text-xs text-gray-700 dark:text-gray-300">{v.service}</span>}
                 {v.modality && (
                   <span className="text-xs text-gray-500 dark:text-gray-400">

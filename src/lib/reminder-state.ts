@@ -36,9 +36,21 @@ export interface FailureFields {
 
 const NO_FAILURE: FailureFields = { reminderAttempts: 0, reminderLastError: null, reminderLastAttemptAt: null };
 
-/** A successful send marks the reminder and clears any earlier failure. */
-export function sentState(now: Date): { reminderSentAt: Date } & FailureFields {
-  return { reminderSentAt: now, ...NO_FAILURE };
+export interface AskedFields {
+  confirmationRequestedAt: Date;
+  confirmationDeadlineAt: Date | null;
+}
+
+/**
+ * A successful send marks the reminder and clears any earlier failure. `asked` is passed only when the message asked
+ * to confirm; a plain reminder never writes those fields, so it does not undo an earlier request.
+ */
+export function sentState(
+  now: Date,
+  asked?: { deadline: Date | null },
+): { reminderSentAt: Date } & FailureFields & Partial<AskedFields> {
+  const request = asked ? { confirmationRequestedAt: now, confirmationDeadlineAt: asked.deadline } : {};
+  return { reminderSentAt: now, ...request, ...NO_FAILURE };
 }
 
 /** A failed send adds one attempt and keeps a short reason. It never marks the reminder as sent. */
@@ -51,10 +63,21 @@ export function failedSendState(previousAttempts: number, reason: string, now: D
 }
 
 /** A new time gets its own reminder and confirmation, and a clean failure history. */
-export function rescheduleResetState(): {
+export function rescheduleResetState(now: Date = new Date()): {
   reminderSentAt: null;
   customerConfirmedAt: null;
   autoReleasedAt: null;
+  confirmationRequestedAt: null;
+  confirmationDeadlineAt: null;
+  timeSetAt: Date;
 } & FailureFields {
-  return { reminderSentAt: null, customerConfirmedAt: null, autoReleasedAt: null, ...NO_FAILURE };
+  return {
+    reminderSentAt: null,
+    customerConfirmedAt: null,
+    autoReleasedAt: null,
+    confirmationRequestedAt: null,
+    confirmationDeadlineAt: null,
+    timeSetAt: now,
+    ...NO_FAILURE,
+  };
 }

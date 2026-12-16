@@ -80,6 +80,10 @@ export interface Translations {
     importConfirmRequest: string;
     confirmedReply: string;
     ownerConfirmedText: string;
+    movedText: string;
+    confirmedManyIntro: string;
+    confirmedManyFooter: string;
+    calendarConfirmedLabel: string;
     confirmationLanguageName: string;
     /** The assistant's greeting when the business left its own empty (tags in brackets, like the reminder texts). */
     greetingTemplate: string;
@@ -814,6 +818,7 @@ export interface Translations {
       confirmationsDeadline: string;
       /** #219: imported visits. They never cancel by themselves; two may also carry a second note. */
       confirmationsImported: string;
+      confirmationsNoDeadline: string;
       confirmationsPlainReminder: string;
       confirmationsNoMessage: string;
       confirmationsConfirm: string;
@@ -1566,6 +1571,10 @@ export interface Translations {
     toastNotesError: string;
     statusPending: string;
     statusConfirmed: string;
+    statusWaiting: string;
+    statusScheduled: string;
+    requestConfirmation: string;
+    toastRequested: string;
     statusCompleted: string;
     statusCancelled: string;
     statusNoShow: string;
@@ -2156,6 +2165,8 @@ export interface Translations {
     date_invalid: string;
     status_invalid: string;
     visit_limit_reached: string;
+    confirmation_not_requestable: string;
+    confirmation_send_failed: string;
     slot_unavailable: string;
     slot_calendar_busy: string;
     slot_same_patient: string;

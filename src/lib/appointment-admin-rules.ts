@@ -362,3 +362,17 @@ export function canOfferReopen(fromStatus: string, appointmentDate: Date, now: D
   const plan = reopenPlanFor(fromStatus, "CONFIRMED", appointmentDate, now);
   return plan === "check_slot" || plan === "allow";
 }
+
+/**
+ * "Confirmar" on a visit with no real confirmation. A past one offers it only when pending, as before: it is that
+ * visit's one way to "Atendida".
+ */
+export function canOfferConfirm(status: string, confirmed: boolean, appointmentDate: Date, now: Date): boolean {
+  if (confirmed || (status !== "PENDING" && status !== "CONFIRMED")) return false;
+  return status === "PENDING" || appointmentDate.getTime() > now.getTime();
+}
+
+/** The patient is told "your visit is confirmed" only for a visit still to come. */
+export function shouldSendConfirmation(appointmentDate: Date, now: Date): boolean {
+  return appointmentDate.getTime() > now.getTime();
+}

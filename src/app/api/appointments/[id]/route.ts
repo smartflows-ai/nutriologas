@@ -5,8 +5,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { apiError } from "@/lib/api-errors";
-import { removeMirrorEvent, softDeleteAppointment } from "@/lib/appointments-service";
-import { findNonEditableField, parseNotesField, trailRoleOf } from "@/lib/appointment-admin-rules";
+import { removeMirrorEvent, softDeleteAppointment, syncVisitColor } from "@/lib/appointments-service";
+import { findNonEditableField, parseNotesField, shouldSendConfirmation, trailRoleOf } from "@/lib/appointment-admin-rules";
 import { editFromPanel, isPanelEdit, reopenFromPanel } from "@/lib/panel-appointments";
 import { TENANT_PLACE_SELECT, notifyCancelledFromPanel, notifyMovedFromPanel, ownerConfirmationText, placeTextOf } from "@/lib/reminder-actions";
 import { saveVisitNote } from "@/lib/appointment-notes";
@@ -156,6 +156,7 @@ export async function PATCH(
         ),
       );
     }
+    if (status === "CONFIRMED") followUps.push(syncVisitColor(tenantId, params.id));
     await Promise.all(followUps);
 
     // The visit's note also goes into the patient's history (one row per visit).
@@ -167,7 +168,7 @@ export async function PATCH(
     let whatsappReason: string | undefined;
 
     // Cuando el doctor o admin confirma la cita, notificar al paciente por WhatsApp
-    if (status === "CONFIRMED") {
+    if (status === "CONFIRMED" && shouldSendConfirmation(updated.appointmentDate, now)) {
       let patientPhone = updated.customerPhone;
       if (!patientPhone && updated.notes) {
         const match = updated.notes.match(/(?:Tel|WhatsApp|Cel|Teléfono)?[:\s]*([+0-9]{8,15})/i);

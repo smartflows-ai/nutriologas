@@ -65,14 +65,15 @@ export function planReminder(input: {
 }
 
 /**
- * Prisma filter for "waiting for the customer's confirmation": active visit, reminder sent, nobody confirmed yet.
+ * Prisma filter for "waiting for the customer's confirmation": active visit, a request went out, nobody confirmed yet
+ * (the same rule as confirmationState in src/lib/confirmation-state.ts).
  * customerConfirmedAt is the only mark of a real confirmation (SI reply, Confirmations tab, Confirmar in Citas).
  * CONFIRMED stays in the list on purpose: the bot creates its bookings CONFIRMED before the customer confirms.
  * The statuses are the active ones (ACTIVE_APPOINTMENT_STATUSES in src/lib/bot.ts, which this pure file cannot import).
  */
 export const AWAITING_CONFIRMATION = {
   status: { in: ["PENDING", "CONFIRMED"] as AppointmentStatus[] },
-  reminderSentAt: { not: null },
+  confirmationRequestedAt: { not: null },
   customerConfirmedAt: null,
   autoReleasedAt: null,
 } as const;

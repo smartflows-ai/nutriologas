@@ -32,6 +32,9 @@ function visit(tenant: Partial<ReminderVisit["tenant"]> = {}, overrides: Partial
     appointmentDate: new Date(NOW.getTime() + 3 * HOUR),
     createdAt: new Date(NOW.getTime() - 48 * HOUR),
     reminderSentAt: null,
+    confirmationRequestedAt: null,
+    confirmationDeadlineAt: null,
+    timeSetAt: null,
     reminderAttempts: 0,
     customerConfirmedAt: null,
     autoReleasedAt: null,
@@ -285,7 +288,7 @@ test("default reminder + custom confirmation: when the visit is released the def
 });
 
 test("default reminder + custom confirmation: the release runs and nothing else is sent for that visit", async () => {
-  const overdue = visit({ ...MIXED }, { reminderSentAt: new Date(NOW.getTime() - 2 * HOUR), appointmentDate: new Date(NOW.getTime() + 30 * 60 * 1000) });
+  const overdue = visit({ ...MIXED }, { reminderSentAt: new Date(NOW.getTime() - 2 * HOUR), confirmationRequestedAt: new Date(NOW.getTime() - 2 * HOUR), confirmationDeadlineAt: new Date(NOW.getTime() - HOUR), appointmentDate: new Date(NOW.getTime() + 30 * 60 * 1000) });
   const released: string[] = [];
   const messages: string[] = [];
   const deps: ReminderDeps = {
