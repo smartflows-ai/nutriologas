@@ -81,8 +81,8 @@ export interface Translations {
     confirmedReply: string;
     ownerConfirmedText: string;
     confirmationLanguageName: string;
-    greetingIntro: string;
-    greetingPrivacy: string;
+    /** The assistant's greeting when the business left its own empty (tags in brackets, like the reminder texts). */
+    greetingTemplate: string;
     mediaNotSupported: string;
     /** #182: added after mediaNotSupported for a business that keeps WhatsApp files 30 days. {enlace}: its privacy notice. */
     mediaStoredNotice: string;
@@ -687,6 +687,8 @@ export interface Translations {
       reminderTemplateLabel: string;
       confirmationTemplateLabel: string;
       cancellationTemplateLabel: string;
+      greetingTemplateLabel: string;
+      greetingTemplateHint: string;
       templateDefaultHint: string;
       invalidStoredTemplates: string;
       templateInsertLabel: string;
@@ -699,6 +701,7 @@ export interface Translations {
       tokenOwner: string;
       tokenLocation: string;
       tokenTimeZone: string;
+      tokenPrivacyLink: string;
       addConfirmationRequest: string;
       confirmationRequestSnippet: string;
       messageLanguageLabel: string;
@@ -2223,6 +2226,8 @@ export interface Translations {
     time_zone_shift_unconfirmed: string;
     template_repeats_confirmation: string;
     template_double_period: string;
+    template_tag_not_in_greeting: string;
+    template_privacy_link_greeting_only: string;
     template_unknown_tag: string;
     template_too_long: string;
     reminder_settings_invalid: string;

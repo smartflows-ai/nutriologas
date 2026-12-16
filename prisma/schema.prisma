@@ -59,6 +59,9 @@ model Tenant {
   reminderTemplate          String?
   confirmationTemplate      String?
   cancellationTemplate      String?
+  // The WhatsApp assistant's greeting, written in "Mensajes al cliente" (prisma/sql/41-greeting-template). Null =
+  // the default of the message language. Tags: business, person in charge, privacy link (src/lib/greeting.ts).
+  greetingTemplate          String?
   // Prevención de baneos (feat/whatsapp-ban-prevention, prisma/sql/30). Consentimiento estricto y horas de silencio.
   messagingPolicyMode       String  @default("SHADOW") // SHADOW (solo registra) | ENFORCE (bloquea sin consentimiento). src/lib/wa-consent.ts
   messagingEnforcedAt       DateTime? // cuándo pasó a ENFORCE; las citas creadas antes se respetan (grandfather)

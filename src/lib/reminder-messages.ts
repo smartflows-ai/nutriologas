@@ -16,6 +16,7 @@ export {
   templateIssues,
   templateProblem,
   validateConfirmationTemplate,
+  validateKindTags,
   validateKnownTags,
   validateNoDeadlineTag,
   validateNoLocationTag,
@@ -44,6 +45,8 @@ export interface ReminderValues {
   ubicacion?: string;
   /** The business time zone as the customer reads it ("hora de Cancún"), for the time zone tag. */
   zona?: string;
+  /** The business's privacy notice link, for the greeting only (src/lib/greeting.ts). */
+  privacidad?: string;
 }
 
 /** First name only: "Hola [Nombre]" reads naturally, a full name with two surnames does not. */

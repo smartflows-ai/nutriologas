@@ -12,6 +12,7 @@ import { minorsPolicyOf, type MinorsPolicy } from "@/lib/minors-policy";
 import { BusinessHours, formatBusinessHours, parseBusinessHours, slotWithinHours, upcomingCalendarText } from "@/lib/business-hours";
 import { clinicDateTime, clinicTimeLabel, isRealClinicTime } from "@/lib/clinic-time";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
+import { greetingText } from "@/lib/greeting";
 import { timeZoneLabel } from "@/lib/time-zones";
 
 export const ACTIVE_APPOINTMENT_STATUSES = ["PENDING", "CONFIRMED"] as const;
@@ -26,6 +27,8 @@ export interface BotTenant {
   privacyUrl: string;
   businessInfo: string | null;
   ownerName: string | null;
+  /** The assistant's greeting, rendered (the business's text or the default; `greetingText`, src/lib/greeting.ts). */
+  introText: string;
   locationText: string;
   /** Slug and custom domain, to build the short links the customer receives (/ubicacion, /online/<code>). */
   shortLinkTenant: { slug: string; customDomain: string | null };
@@ -78,6 +81,7 @@ export async function resolveBotTenant(instance: unknown): Promise<BotTenant | n
           businessInfo: true,
           vertical: true,
           ownerName: true,
+          greetingTemplate: true,
           hasPhysicalLocation: true,
           address: true,
           placeId: true,
@@ -105,6 +109,13 @@ export async function resolveBotTenant(instance: unknown): Promise<BotTenant | n
     privacyUrl: tenantPublicUrl(app.tenant, "/privacidad"),
     businessInfo: app.tenant.businessInfo,
     ownerName: app.tenant.ownerName,
+    introText: greetingText({
+      stored: app.tenant.greetingTemplate,
+      language: app.tenant.messageLanguage,
+      businessName: app.tenant.name,
+      ownerName: app.tenant.ownerName,
+      privacyUrl: tenantPublicUrl(app.tenant, "/privacidad"),
+    }),
     locationText: locationTextForBot(app.tenant),
     shortLinkTenant: { slug: app.tenant.slug, customDomain: app.tenant.customDomain },
     addressText: app.tenant.hasPhysicalLocation ? app.tenant.address : null,

@@ -44,6 +44,7 @@ isActive (default true): false blocks sign-in and ends an open session on its ne
 Both are read on every session check (account-state-data.ts). Additive: apply the up.sql before deploying the code that reads them.
 
 ## Tenant config groups
+- Bot greeting: greetingTemplate (null = default text; tags business, owner, privacy link; sql 41, src/lib/greeting.ts)
 - Identity: slug, customDomain, logoUrl, whatsappNumber, businessInfo, ownerName, address (text as customers read it) and placeId/lat/lng (the map point, kept apart since #206)
 - Time: timeZone (IANA, default America/Mexico_City), timeZoneSource (#111)
 - Flags: vertical, isBookingEnabled, isAssistantEnabled, isTriageEnabled, serviceModes (default IN_PERSON; BOTH = bot and web ask each visit)

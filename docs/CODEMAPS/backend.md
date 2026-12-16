@@ -26,7 +26,7 @@ calendar/events   places/{search,details}   upload/cloudinary
 
 ## Internal (x-internal-key, called by n8n)
 ```
-internal/bot/context        -> prompt data, greetingReply (every greeting introduces), calendarText, creditExhausted,
+internal/bot/context        -> prompt data, greetingReply (every greeting introduces), introText (greeting.greetingText: Tenant.greetingTemplate or default), calendarText, creditExhausted,
                                patient {known,name,age,email}, intake {askName,askAge,askEmail}, modalityMode (IN_PERSON|ONLINE|ASK)
 internal/bot/availability   -> at most 3 free hours (availableSlots, hasMore); `after` HH:mm returns the next ones
 internal/bot/book           -> body intake:"v2": patient_info_required / modality_required / invalid_email / invalid_patient_phone (patientPhone = visit for another person); no intake = legacy (email_required)
@@ -58,6 +58,7 @@ panel:   createCore/editCore/reopenCore (appointment-admin-rules: parsePanelCrea
 delete:  DELETE [id] -> softDeleteAppointment: calendar delete first, then lockDay: deletedAt/deletedById + appointment_trail DELETED
 restore: [id]/restore -> restoreAppointment: before start time only, free slot for every role, new event, reminder reset, trail RESTORED
 confirm: PATCH status CONFIRMED -> reminder-actions.ownerConfirmationText (same text as the Confirmaciones tab)
+greeting: PATCH tenants/reminders greetingTemplate -> reminder-template-rules kind "greeting" (business, owner, privacy link tags; validateKindTags)
 texts:   PATCH tenants/reminders -> reminder-messages.{validateKnownTags,validateNoDeadlineTag,validateConfirmationTemplate}; renderTemplate fills tags
 refresh: connected-apps.getAppToken -> oauth-refresh.isPermanentRefreshFailure -> delete connection only if permanent; else keep + 60 s cooldown, 8 s timeout
 access:  every CRM request -> session.getSessionAccess / requireCrmSession -> account-state-data.readAccountAccess (row re-read)
