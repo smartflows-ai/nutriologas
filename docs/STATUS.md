@@ -2,7 +2,7 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending: appointment confirmation read from facts (2026-12-16, branch `feat/appointment-confirmation-state`, not merged)
+### Pending: appointment confirmation read from facts (2026-12-16, branch `feat/appointment-confirmation-state`, PR #238, not merged)
 - **Do not merge or deploy before `prisma/sql/40-confirmation-facts/up.sql` is applied to production**: the code reads three new columns of `appointments`, and without them the appointment screens and routes fail. Not applied yet; it needs a fresh verified backup and the owner's approval. Run it again after the deploy to catch reminders the old code sent in between.
 - After it: visits already asked keep their "sí" and get no deadline, so they are never released automatically.
 - n8n (pasted by the owner, never by an agent): the agent says "agendada" or "movida" after booking or moving and "confirmada" only after a real confirmation; the booking-claim guard accepts `confirm_appointment`; `Clean Reply` keeps the introduction whole.
