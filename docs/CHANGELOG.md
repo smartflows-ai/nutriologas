@@ -6,6 +6,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 > Note of 2026-12-06: the six sections below that name a pull request are merged and in production. The older sections keep the "[Unreleased]" label they were written with; it is a label of this file, not their state.
 
+## 2026-12-16 — Confirmation is read from facts, not from the visit status (PR #238, not merged)
+
+The bot books a visit as `CONFIRMED` before the customer answers, so the panel said "Confirmada" for visits nobody had confirmed.
+
+### Added
+- `Appointment.confirmationRequestedAt`, `confirmationDeadlineAt` and `timeSetAt`, in `prisma/sql/40-confirmation-facts` (additive; it runs on the database before this code, and again after the deploy). Not applied to production yet.
+- The agenda shows Confirmada, Esperando respuesta or Agendada, and offers "Pedir confirmación".
+- A confirmed visit's event takes the business's color in Google Calendar, or the category "Confirmada" in Outlook.
+
+### Changed
+- A visit is released only past the deadline its customer was told. No deadline is stated when there is no time left to answer outside the quiet hours.
+- A plain "sí" confirms every visit of that number that is waiting for an answer.
+- Counters, "Mis citas", Confirmations, the history and the Newy AI summary count a confirmation only when there is one.
+- "Confirmar" sends its WhatsApp only for a visit still to come.
+
+### Fixed
+- A moved visit gets its reminder again: the send key now includes the visit's time. Before, nothing left and the visit could be released.
+- Release and confirm are conditional writes, so they do not overwrite each other.
+
 ## 2026-12-07 — Minors when booking, a policy per business, ticket #177
 
 ### Added

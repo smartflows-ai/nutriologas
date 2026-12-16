@@ -991,3 +991,11 @@ Decision: the "apply to the whole category" checkbox and its API field are remov
 Why: the owner does not need it yet, and I built it from the plan without confirming it. The earlier entry of this same day describes it and is kept as it was written.
 
 Consequences: a category with many items is set one by one until the owner asks for the batch again.
+
+## 2026-12-16 — Claude — Confirmation is stored as facts; the visit status is left as it is (branch feat/appointment-confirmation-state)
+
+Decision: `status` keeps meaning "the time is taken" (the bot still books `CONFIRMED`). Whether the customer confirmed is read in one place, `src/lib/confirmation-state.ts`, from `customerConfirmedAt`, `confirmationRequestedAt` and `autoReleasedAt`; a release also needs `confirmationDeadlineAt`, the deadline the customer was told.
+
+Why: the status, `reminderSentAt` and the current settings were each read as "confirmed" or "asked". Changing the status the bot writes would have touched availability, the counters and the n8n flow.
+
+Consequences: a new screen or counter must not read `status === "CONFIRMED"` as a confirmation. Visits asked before the SQL get no deadline, so they are never released automatically. An unconfirmed future visit booked by the bot still offers Atendida and No vino.
