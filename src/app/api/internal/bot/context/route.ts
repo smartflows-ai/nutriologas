@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
   const needsIntro = introRequired(lastOutgoing?.timestamp ?? null);
   const greetingReply =
     typeof text === "string" && text
-      ? buildGreetingReply({ text, greeting: bot.introText })
+      ? buildGreetingReply({ text, greeting: bot.greeting })
       : null;
 
   // Is this number already a patient? A known patient is never asked name, age or email again.
@@ -92,9 +92,9 @@ export async function POST(req: NextRequest) {
   return Response.json({
     tenantId: bot.tenantId,
     tenantName: bot.tenantName,
-    // The assistant's greeting as the business wrote it in "Mensajes al cliente" (or the default), already rendered
-    // (plan saludo-responsable). The agent introduces itself with it; the n8n prompt falls back to the old sentence
-    // with tenantName when this field is missing, so the app and the workflow can ship in either order.
+    // The greeting the business wrote in "Mensajes al cliente", already rendered, or null when it wrote none
+    // (fix/greeting-intro-own-only). The agent introduces itself with it; on null the n8n prompt keeps today's
+    // sentence with tenantName and privacyUrl, so a business without its own greeting sees no change.
     introText: bot.introText,
     businessInfo: bot.businessInfo,
     ownerName: bot.ownerName,

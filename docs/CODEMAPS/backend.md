@@ -26,7 +26,7 @@ calendar/events   places/{search,details}   upload/cloudinary
 
 ## Internal (x-internal-key, called by n8n)
 ```
-internal/bot/context        -> prompt data, greetingReply (every greeting introduces), introText (greeting.greetingText: Tenant.greetingTemplate or default), calendarText, creditExhausted,
+internal/bot/context        -> prompt data, greetingReply (every greeting introduces), introText (greeting.ownGreetingText: the business's own Tenant.greetingTemplate, or null), "hola" reply from greeting.greetingText (own or default), calendarText, creditExhausted,
                                patient {known,name,age,email}, intake {askName,askAge,askEmail}, modalityMode (IN_PERSON|ONLINE|ASK)
 internal/bot/availability   -> at most 3 free hours (availableSlots, hasMore); `after` HH:mm returns the next ones
 internal/bot/book           -> body intake:"v2": patient_info_required / modality_required / invalid_email / invalid_patient_phone (patientPhone = visit for another person); no intake = legacy (email_required)
