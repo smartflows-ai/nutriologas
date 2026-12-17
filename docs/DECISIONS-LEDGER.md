@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-17 — Claude — Release and panel notices as separate business switches
+
+- Decision (owner): confirming and releasing are separate choices; each panel notice can be turned off. Added to the open PR and to SQL 42 (not applied to production yet), all defaulting to today's behavior.
+- The release off reuses the soft request (no deadline), as "Pedir confirmación" and imported visits already do, so no new message was invented.
+- The bot's reply to the patient's own "sí" has no switch: n8n sends whatever `bot/confirm` returns, and an empty reply would be sent as an empty message. Turning it off needs an n8n change; left out on purpose.
+- Lesson: a notice dimmed with its own switch inside made the switch unreadable; only the message is dimmed now.
+
+
 ## 2026-12-08 — Claude — #219: imported visits enter waiting for confirmation, and complete rows tick themselves
 
 Decisions of the owner (2026-12-08, recorded in ticket #219): D1 a visit to come that is imported enters waiting for confirmation, its reminder asks to confirm, and the app never cancels it by itself; D2 one imported after its reminder moment gets no message and waits until the team confirms it; D3 a complete row ticks itself, an untick by hand holds until that row is edited; D4 visits already imported stay as they are; D5 the "ready" circle becomes a check; D6 the imported visit's request is soft (no deadline, no warning, never the business's confirmation text); D7 "waiting for confirmation" applies to every business, also the ones that do not ask to confirm; D8 the automatic tick is for visits to come only; D9 new texts do not write the confirming word in capitals; D10 only the rows of the page the person has open tick themselves: rows ticked on earlier pages stay ticked, and a row of a page nobody opened never enters (name and phone come from the event title and can be read wrong, so a wrong phone would get a real reminder).

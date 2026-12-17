@@ -12,8 +12,8 @@ import { en } from "@/i18n/en";
 import MessageBubble from "./MessageBubble";
 import MessageEditor from "./MessageEditor";
 import {
-  SECTION_ORDER, bubbleOf, customizedCount, isDimmed, visibleMessages,
-  type MessageField, type MessageLanguage, type SectionId, type Texts,
+  SECTION_ORDER, SWITCH_OF, bubbleOf, customizedCount, dimReason, visibleMessages,
+  type MessageField, type MessageLanguage, type SectionId, type SwitchField, type Texts,
 } from "./messages-model";
 
 interface Settings extends Texts {
@@ -22,6 +22,11 @@ interface Settings extends Texts {
   bookingEnabled: boolean;
   usesPets: boolean;
   completionMessageEnabled: boolean;
+  confirmedNoticeEnabled: boolean;
+  movedNoticeEnabled: boolean;
+  cancelledNoticeEnabled: boolean;
+  confirmationRequired: boolean;
+  autoReleaseEnabled: boolean;
   ownerName?: string | null;
   locationReady?: boolean;
 }
@@ -33,6 +38,14 @@ const SECTION_KEY: Record<SectionId, "sectionBefore" | "sectionConfirmed" | "sec
   after: "sectionAfter",
   first: "sectionFirst",
 };
+
+/** The help line under each notice's switch (the thanks message keeps its own). */
+const SWITCH_HELP = {
+  completionMessageEnabled: "thanksHelp",
+  confirmedNoticeEnabled: "confirmedNoticeHelp",
+  movedNoticeEnabled: "movedNoticeHelp",
+  cancelledNoticeEnabled: "cancelledNoticeHelp",
+} as const;
 
 async function patch(body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; code: string | undefined }> {
   const res = await fetch("/api/tenants/reminders", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -87,7 +100,11 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
     ) : null;
   }
 
-  const flags = { bookingEnabled: settings.bookingEnabled, remindersEnabled: settings.remindersEnabled };
+  const flags = {
+    bookingEnabled: settings.bookingEnabled,
+    remindersEnabled: settings.remindersEnabled,
+    releases: settings.confirmationRequired && settings.autoReleaseEnabled,
+  };
   const shown = visibleMessages(flags);
   const { custom, total } = customizedCount(settings, flags);
   const status = custom === 0 ? cm.statusAllDefault : cm.statusSome.replace("{custom}", String(custom)).replace("{total}", String(total));
@@ -111,17 +128,18 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
     }
   };
 
-  const toggleThanks = async (enabled: boolean) => {
+  const toggleSwitch = async (field: SwitchField, enabled: boolean) => {
     setToggling(true);
-    setSettings({ ...settings, completionMessageEnabled: enabled });
-    const result = await patch({ completionMessageEnabled: enabled });
+    setSettings({ ...settings, [field]: enabled });
+    const result = await patch({ [field]: enabled });
     setToggling(false);
     if (!result.ok) {
-      setSettings((current) => (current ? { ...current, completionMessageEnabled: !enabled } : current));
+      setSettings((current) => (current ? { ...current, [field]: !enabled } : current));
       flash(translateApiError(t, result.code) || cm.saveError);
       return;
     }
-    flash(enabled ? cm.thanksOn : cm.thanksOff);
+    if (field === "completionMessageEnabled") flash(enabled ? cm.thanksOn : cm.thanksOff);
+    else flash(enabled ? cm.noticeOn : cm.noticeOff);
   };
 
   const language = settings.messageLanguage;
@@ -166,11 +184,14 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
               {cm[SECTION_KEY[section]]}
             </h2>
             {inSection.map((def) => {
-              const dimmed = isDimmed(def, flags);
+              const reason = dimReason(def, flags);
+              const switchField = SWITCH_OF[def.id];
+              // A notice the business turned off is shown dimmed too: it is not sent.
+              const dimmed = reason !== null || (switchField !== undefined && !settings[switchField]);
               return (
                 <MessageBubble
                   key={def.id}
-                  bubble={bubbleOf(def, settings, language, settings.usesPets)}
+                  bubble={bubbleOf(def, settings, language, settings.usesPets, flags.releases)}
                   dimmed={dimmed}
                   onEdit={(field, button) => {
                     opener.current = button;
@@ -178,28 +199,32 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
                   }}
                   footer={
                     <>
-                      {dimmed && (
+                      {reason !== null && (
                         <p className="text-xs text-gray-600 dark:text-gray-400">
-                          {cm.remindersOff}{" "}
-                          <button type="button" onClick={onGoToSettings} className="font-medium underline text-gray-900 dark:text-white">
-                            {cm.goToSettings}
-                          </button>
+                          {reason === "reminders" ? cm.remindersOff : cm.releaseOff}{" "}
+                          {reason === "reminders" && (
+                            <button type="button" onClick={onGoToSettings} className="font-medium underline text-gray-900 dark:text-white">
+                              {cm.goToSettings}
+                            </button>
+                          )}
                         </p>
                       )}
-                      {def.id === "completion" && (
+                      {switchField && (
                         <div className="max-w-xl">
                           <label className="flex items-center justify-between gap-4 cursor-pointer">
-                            <span className="text-sm text-gray-900 dark:text-white">{cm.thanksToggle}</span>
+                            <span className="text-sm text-gray-900 dark:text-white">
+                              {switchField === "completionMessageEnabled" ? cm.thanksToggle : cm.noticeToggle}
+                            </span>
                             <input
                               type="checkbox"
                               className="check-themed"
-                              checked={settings.completionMessageEnabled}
+                              checked={settings[switchField]}
                               disabled={toggling}
-                              onChange={(e) => toggleThanks(e.target.checked)}
-                              aria-describedby="thanks-help"
+                              onChange={(e) => toggleSwitch(switchField, e.target.checked)}
+                              aria-describedby={`${def.id}-help`}
                             />
                           </label>
-                          <p id="thanks-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">{cm.thanksHelp}</p>
+                          <p id={`${def.id}-help`} className="text-xs text-gray-500 dark:text-gray-400 mt-1">{cm[SWITCH_HELP[switchField]]}</p>
                         </div>
                       )}
                     </>

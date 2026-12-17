@@ -61,6 +61,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
           timeZone: true,
           cancellationTemplate: true,
           confirmedTemplate: true,
+          confirmedNoticeEnabled: true,
           minorsPolicy: true,
           reminderLeadMinutes: true,
           confirmationRequired: true,
@@ -90,6 +91,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     timeZone: usableTimeZone(visit.tenant.timeZone),
     cancellationTemplate: visit.tenant.cancellationTemplate,
     confirmedTemplate: visit.tenant.confirmedTemplate,
+    confirmedNoticeEnabled: visit.tenant.confirmedNoticeEnabled,
     petName: visit.pet?.name ?? null,
     modality: visit.modality,
     // The customer gets the short video link of this visit (the real one when the visit has no code).

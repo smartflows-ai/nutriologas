@@ -16,6 +16,8 @@ interface TimingSettings {
   remindersEnabled: boolean;
   reminderLeadMinutes: number;
   confirmationRequired: boolean;
+  /** Release the visit at the deadline. Off: the request states no deadline and nothing is cancelled by itself. */
+  autoReleaseEnabled: boolean;
   confirmationDeadlineMinutes: number;
   // Ban prevention: consent-gate mode and quiet hours.
   messagingPolicyMode: "SHADOW" | "ENFORCE";
@@ -68,6 +70,7 @@ export default function ReminderSettingsCard({ onGoToMessages }: { onGoToMessage
           remindersEnabled: settings.remindersEnabled,
           reminderLeadMinutes: settings.reminderLeadMinutes,
           confirmationRequired: settings.confirmationRequired,
+          autoReleaseEnabled: settings.autoReleaseEnabled,
           confirmationDeadlineMinutes: settings.confirmationDeadlineMinutes,
           messagingPolicyMode: settings.messagingPolicyMode,
           quietHoursStartMin: settings.quietHoursStartMin,
@@ -112,9 +115,11 @@ export default function ReminderSettingsCard({ onGoToMessages }: { onGoToMessage
           settings.quietHoursEndMin ?? DEFAULT_QUIET_END_HOUR * 60,
         )
       : null;
-  const settingsValid =
-    leadOk && deadlineOk && settings.confirmationDeadlineMinutes < settings.reminderLeadMinutes && quietConflict === null;
-  const timingValid = leadOk && deadlineOk && settings.confirmationDeadlineMinutes < settings.reminderLeadMinutes;
+  // With the release off no deadline is stated, so only the lead has to be valid.
+  const releases = settings.confirmationRequired && settings.autoReleaseEnabled;
+  const windowOk = !releases || (deadlineOk && settings.confirmationDeadlineMinutes < settings.reminderLeadMinutes);
+  const settingsValid = leadOk && windowOk && quietConflict === null;
+  const timingValid = leadOk && windowOk;
 
   // Time the customer has between the reminder and the release.
   const windowMinutes = settings.reminderLeadMinutes - settings.confirmationDeadlineMinutes;
@@ -174,8 +179,25 @@ export default function ReminderSettingsCard({ onGoToMessages }: { onGoToMessage
         />
       </label>
       {settings.confirmationRequired && (
+        <p className="text-xs text-gray-500 dark:text-gray-400">{tx.confirmationRequiredHint}</p>
+      )}
+      {settings.confirmationRequired && (
+        <label className="flex items-center justify-between gap-4">
+          <span className="text-sm font-medium text-gray-900 dark:text-white">{tx.autoReleaseLabel}</span>
+          <input
+            type="checkbox"
+            checked={settings.autoReleaseEnabled}
+            onChange={(e) => update({ autoReleaseEnabled: e.target.checked })}
+            className="check-themed w-5 h-5 mt-0"
+          />
+        </label>
+      )}
+      {settings.confirmationRequired && !settings.autoReleaseEnabled && (
+        <p className="text-xs text-gray-500 dark:text-gray-400">{tx.autoReleaseOffHint}</p>
+      )}
+      {releases && (
         <div className="space-y-1.5">
-          <p className="text-xs text-gray-500 dark:text-gray-400">{tx.confirmationRequiredHint}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{tx.autoReleaseHint}</p>
           <label htmlFor="reminder-deadline" className="block text-sm font-medium text-gray-900 dark:text-white">
             {tx.deadlineHoursLabel}
           </label>

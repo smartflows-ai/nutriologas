@@ -70,6 +70,11 @@ model Tenant {
   cancelledTemplate         String? // the visit cancelled by the business or by the patient (not the release)
   completionTemplate        String? // thanks after "Atendida", with the link to book again
   completionMessageEnabled  Boolean @default(false) // sends completionTemplate when a visit is marked "Atendida"
+  // Switches of the notices and of the release (prisma/sql/42-customer-texts). All default to true: today's behavior.
+  autoReleaseEnabled        Boolean @default(true) // with confirmation asked: release the visit at the deadline. Off: ask to confirm with no deadline, never release
+  confirmedNoticeEnabled    Boolean @default(true) // tells the patient their visit was confirmed from the panel (Confirmar, Confirmaciones). Not the bot's reply to "sí"
+  movedNoticeEnabled        Boolean @default(true) // tells the patient their visit moved, from the panel
+  cancelledNoticeEnabled    Boolean @default(true) // tells the patient their visit was cancelled by the business or by them (not the release)
 
   // Prevención de baneos (feat/whatsapp-ban-prevention, prisma/sql/30). Consentimiento estricto y horas de silencio.
   messagingPolicyMode       String  @default("SHADOW") // SHADOW (solo registra) | ENFORCE (bloquea sin consentimiento). src/lib/wa-consent.ts

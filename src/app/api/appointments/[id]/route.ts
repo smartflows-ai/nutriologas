@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { apiError } from "@/lib/api-errors";
 import { removeMirrorEvent, softDeleteAppointment, syncVisitColor } from "@/lib/appointments-service";
+import { noticeEnabled } from "@/lib/notice-switches";
 import { findNonEditableField, parseNotesField, shouldSendConfirmation, trailRoleOf } from "@/lib/appointment-admin-rules";
 import { editFromPanel, isPanelEdit, reopenFromPanel } from "@/lib/panel-appointments";
 import { TENANT_PLACE_SELECT, notifyCancelledFromPanel, notifyMovedFromPanel, notifyThanksFromPanel, ownerConfirmationText, placeTextOf } from "@/lib/reminder-actions";
@@ -187,11 +188,12 @@ export async function PATCH(
       const tenant = patientPhone
         ? await prisma.tenant.findUnique({
             where: { id: tenantId },
-            select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, confirmedTemplate: true, minorsPolicy: true },
+            select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, confirmedTemplate: true, confirmedNoticeEnabled: true, minorsPolicy: true },
           })
         : null;
 
-      if (patientPhone && tenant) {
+      // The business may turn this notice off (Tenant.confirmedNoticeEnabled): the visit is confirmed all the same.
+      if (patientPhone && tenant && noticeEnabled(tenant, "confirmed")) {
         // Same text as the Confirmaciones tab (ticket #103, D9): business time, the business language, no emojis,
         // and the short video link of an online visit. A visit booked for someone else says who booked it.
         const message = withBookedBy(

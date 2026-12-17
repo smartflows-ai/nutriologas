@@ -15,6 +15,7 @@ import { hasLocationTag, hasVisitDetailTags, type TemplateKind } from "@/lib/rem
 import { cancelNoticeText } from "@/lib/cancel-notice";
 import { thanksDecision } from "@/lib/thanks-message";
 import { tenantPublicUrl } from "@/lib/tenant-url";
+import { noticeEnabled } from "@/lib/notice-switches";
 import { locationTextForBot } from "@/lib/location";
 
 /** The tenant fields the place line needs (ticket #74); add them to any tenant select that builds a confirmation. */
@@ -70,6 +71,10 @@ export interface VisitForAction {
   confirmedTemplate?: string | null;
   movedTemplate?: string | null;
   cancelledTemplate?: string | null;
+  /** The business's switches for the notices the panel triggers (Tenant.*NoticeEnabled). Missing counts as on. */
+  confirmedNoticeEnabled?: boolean;
+  movedNoticeEnabled?: boolean;
+  cancelledNoticeEnabled?: boolean;
   /** The visit's pet, for the [Mascota] tag. */
   petName?: string | null;
   /** Online visits carry their video call link in the confirmation. Optional: older callers have neither. */
@@ -202,7 +207,8 @@ export async function markConfirmed(tenantId: string, visitId: string, now: Date
 export async function confirmVisit(visit: VisitForAction, now: Date = new Date()): Promise<boolean> {
   if (!(await markConfirmed(visit.tenantId, visit.id, now))) return false;
 
-  if (visit.customerPhone) {
+  // The visit is confirmed either way; the notice to the patient is the business's choice.
+  if (visit.customerPhone && noticeEnabled(visit, "confirmed")) {
     await sendWhatsAppMessage({
       tenantId: visit.tenantId,
       to: visit.customerPhone,
@@ -297,7 +303,7 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
       customerAge: true,
       product: { select: { name: true } },
       pet: { select: { name: true } },
-      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, reminderTemplate: true, confirmationTemplate: true, confirmedTemplate: true, movedTemplate: true, cancelledTemplate: true, minorsPolicy: true } },
+      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, reminderTemplate: true, confirmationTemplate: true, confirmedTemplate: true, movedTemplate: true, cancelledTemplate: true, minorsPolicy: true, confirmedNoticeEnabled: true, movedNoticeEnabled: true, cancelledNoticeEnabled: true } },
     },
   });
   if (!row) return null;
@@ -322,6 +328,9 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
     confirmedTemplate: row.tenant.confirmedTemplate,
     movedTemplate: row.tenant.movedTemplate,
     cancelledTemplate: row.tenant.cancelledTemplate,
+    confirmedNoticeEnabled: row.tenant.confirmedNoticeEnabled,
+    movedNoticeEnabled: row.tenant.movedNoticeEnabled,
+    cancelledNoticeEnabled: row.tenant.cancelledNoticeEnabled,
     petName: row.pet?.name ?? null,
     modality: row.modality,
     meetUrl: row.meetUrl ? customerMeetUrl({ meetUrl: row.meetUrl, meetShortCode: row.meetShortCode }, row.tenant) || null : null,
@@ -338,7 +347,7 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
  */
 export async function notifyCancelledFromPanel(visitId: string, tenantId: string): Promise<boolean> {
   const visit = await loadNoticeVisit(visitId, tenantId);
-  if (!visit?.customerPhone) return false;
+  if (!visit?.customerPhone || !noticeEnabled(visit, "cancelled")) return false;
   const sent = await sendWhatsAppMessage({
     tenantId,
     to: visit.customerPhone,
@@ -426,7 +435,7 @@ export async function notifyThanksFromPanel(visitId: string, tenantId: string, f
  */
 export async function notifyMovedFromPanel(visitId: string, tenantId: string): Promise<boolean> {
   const visit = await loadNoticeVisit(visitId, tenantId);
-  if (!visit?.customerPhone) return false;
+  if (!visit?.customerPhone || !noticeEnabled(visit, "moved")) return false;
   const sent = await sendWhatsAppMessage({
     tenantId,
     to: visit.customerPhone,

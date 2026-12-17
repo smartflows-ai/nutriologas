@@ -50,6 +50,8 @@ export interface MessageDef {
   needsReminders?: boolean;
   /** The message needs the business to take bookings. */
   needsBooking: boolean;
+  /** The text only goes out when a visit is released: with the automatic release off it is sent by hand only. */
+  needsRelease?: boolean;
 }
 
 export const MESSAGES: readonly MessageDef[] = [
@@ -71,6 +73,7 @@ export const MESSAGES: readonly MessageDef[] = [
     id: "released",
     section: "change",
     needsReminders: true,
+    needsRelease: true,
     needsBooking: true,
     pieces: [{ field: "cancellationTemplate", kind: "cancellation", defaultKey: "cancellationTemplate" }],
   },
@@ -198,12 +201,13 @@ export interface Bubble {
 }
 
 /** The message as the patient reads it: every piece, joined as the sender joins them. */
-export function bubbleOf(def: MessageDef, texts: Texts, language: MessageLanguage, usesPets: boolean): Bubble {
+export function bubbleOf(def: MessageDef, texts: Texts, language: MessageLanguage, usesPets: boolean, releases = true): Bubble {
   const legacyWhole =
     def.id === "reminder" &&
     pieceState(texts, pieceOf("confirmationTemplate")) === "custom" &&
     hasDeadlineTag(texts.confirmationTemplate ?? "");
-  const pieces = legacyWhole ? def.pieces.filter((p) => p.field !== "deadlineNoticeTemplate") : def.pieces;
+  // The sentence about the deadline is sent only when the business releases visits by itself.
+  const pieces = legacyWhole || !releases ? def.pieces.filter((p) => p.field !== "deadlineNoticeTemplate") : def.pieces;
   const segments = pieces.map((piece) => ({
     field: piece.field,
     state: pieceState(texts, piece),
@@ -215,6 +219,8 @@ export function bubbleOf(def: MessageDef, texts: Texts, language: MessageLanguag
 export interface Flags {
   bookingEnabled: boolean;
   remindersEnabled: boolean;
+  /** The business asks to confirm AND releases by itself (missing counts as yes). */
+  releases?: boolean;
 }
 
 /** The messages the business sees: the ones about visits only when it takes bookings. */
@@ -222,10 +228,27 @@ export function visibleMessages(flags: Flags): MessageDef[] {
   return MESSAGES.filter((m) => !m.needsBooking || flags.bookingEnabled);
 }
 
-/** A message that depends on the reminders is shown dimmed when they are off. */
-export function isDimmed(def: MessageDef, flags: Flags): boolean {
-  return Boolean(def.needsReminders) && !flags.remindersEnabled;
+/** Why a message is shown dimmed: the reminders are off, or the visits are not released by themselves. */
+export function dimReason(def: MessageDef, flags: Flags): "reminders" | "release" | null {
+  if (def.needsReminders && !flags.remindersEnabled) return "reminders";
+  if (def.needsRelease && flags.releases === false) return "release";
+  return null;
 }
+
+/** A message that depends on the reminders (or on the release) is shown dimmed when they are off. */
+export function isDimmed(def: MessageDef, flags: Flags): boolean {
+  return dimReason(def, flags) !== null;
+}
+
+/** The business's own switch of a message (a notice it can turn off), or null when the message has none. */
+export type SwitchField = "completionMessageEnabled" | "confirmedNoticeEnabled" | "movedNoticeEnabled" | "cancelledNoticeEnabled";
+
+export const SWITCH_OF: Partial<Record<MessageId, SwitchField>> = {
+  completion: "completionMessageEnabled",
+  confirmed: "confirmedNoticeEnabled",
+  moved: "movedNoticeEnabled",
+  cancelled: "cancelledNoticeEnabled",
+};
 
 /** How many of the shown texts the business wrote (a text that cannot be sent does not count as its own). */
 export function customizedCount(texts: Texts, flags: Flags): { custom: number; total: number } {

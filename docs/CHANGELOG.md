@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## 2026-12-17 — Every message to the patient is the business's own (branch fix/record-sent-messages-in-chat)
 
 ### Added
+- The business chooses whether an unconfirmed visit is released: "Liberar la cita si no confirma" under "Pedir confirmación". Off: the reminder asks to confirm with no deadline and nothing is cancelled by itself (the team confirms or releases by hand in Confirmaciones).
+- A switch per notice the panel sends (visit confirmed, moved, cancelled), under each message in "Mensajes personalizados"; the bot's reply to the patient's own "sí" is always sent.
+- SQL 42 now adds ten columns (the four switches default to true, so every business behaves as today).
 - New tab "Mensajes personalizados" (`/admin/whatsapp`, next to "Configuración IA"): a timeline of the messages the patient receives and a side panel to edit one text, with tags, live preview, one-click fixes and "restore default". Replaces the "Mensajes al cliente" card.
 - Five new customizable texts: the confirmation notice (`confirmedTemplate`), the moved notice (`movedTemplate`), the neutral cancellation notice (`cancelledTemplate`), the deadline sentence of the confirmation (`deadlineNoticeTemplate`) and a thank-you after "Atendida" (`completionTemplate`, switch `completionMessageEnabled`, off by default). New tags `[Mascota]` and `[Enlace para agendar]` (the latter only in the thank-you).
 - Thank-you message (`src/lib/thanks-message.ts`, `notifyThanksFromPanel`): sent once, as a transactional message, within 24 h of the visit, skipped when the patient has a future active visit, no phone, or opted out.

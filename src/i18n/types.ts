@@ -645,6 +645,13 @@ export interface Translations {
       thanksHelp: string;
       thanksOn: string;
       thanksOff: string;
+      noticeToggle: string;
+      noticeOn: string;
+      noticeOff: string;
+      confirmedNoticeHelp: string;
+      movedNoticeHelp: string;
+      cancelledNoticeHelp: string;
+      releaseOff: string;
       editorTitle: string;
       usedIn: string;
       previewTitle: string;
@@ -738,6 +745,9 @@ export interface Translations {
       strictConsentHint: string;
       confirmationRequiredLabel: string;
       confirmationRequiredHint: string;
+      autoReleaseLabel: string;
+      autoReleaseHint: string;
+      autoReleaseOffHint: string;
       deadlineHoursLabel: string;
       reminderTemplateLabel: string;
       confirmationTemplateLabel: string;

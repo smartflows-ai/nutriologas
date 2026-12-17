@@ -86,7 +86,7 @@ test("the same rules for every vertical wording: no bracket reaches the patient"
   }
 });
 
-test("schema, SQL and routes agree on the six new columns", () => {
+test("schema, SQL and routes agree on the new columns", () => {
   const columns = ["deadlineNoticeTemplate", "confirmedTemplate", "movedTemplate", "cancelledTemplate", "completionTemplate", "completionMessageEnabled"];
   const schema = read("prisma/schema.prisma");
   const up = read("prisma/sql/42-customer-texts/up.sql");
@@ -100,8 +100,8 @@ test("schema, SQL and routes agree on the six new columns", () => {
   }
   assert.match(up, /"completionMessageEnabled" BOOLEAN NOT NULL DEFAULT false/);
   assert.doesNotMatch(up, /DROP|DELETE|UPDATE|TRUNCATE/i);
-  assert.equal((up.match(/ADD COLUMN/g) ?? []).length, 6);
-  assert.equal((down.match(/DROP COLUMN/g) ?? []).length, 6);
+  assert.equal((up.match(/ADD COLUMN/g) ?? []).length, 10);
+  assert.equal((down.match(/DROP COLUMN/g) ?? []).length, 10);
 });
 
 test("every path that builds a notice reads the business's own text", () => {

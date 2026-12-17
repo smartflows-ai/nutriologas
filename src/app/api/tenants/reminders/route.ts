@@ -31,6 +31,11 @@ const SELECT = {
   cancelledTemplate: true,
   completionTemplate: true,
   completionMessageEnabled: true,
+  // Release at the deadline and the panel's notices (prisma/sql/42-customer-texts).
+  autoReleaseEnabled: true,
+  confirmedNoticeEnabled: true,
+  movedNoticeEnabled: true,
+  cancelledNoticeEnabled: true,
   // Ban prevention: consent-gate mode and quiet hours (feat/whatsapp-ban-prevention).
   messagingPolicyMode: true,
   messagingEnforcedAt: true,
@@ -70,6 +75,10 @@ const reminderSettingsSchema = z.object({
   completionTemplate: templateField,
   // Sends the thanks message when a visit is marked "Atendida". Off by default.
   completionMessageEnabled: z.boolean().optional(),
+  autoReleaseEnabled: z.boolean().optional(),
+  confirmedNoticeEnabled: z.boolean().optional(),
+  movedNoticeEnabled: z.boolean().optional(),
+  cancelledNoticeEnabled: z.boolean().optional(),
   // SHADOW only measures; ENFORCE blocks reminders without consent (src/lib/wa-consent.ts).
   messagingPolicyMode: z.enum(["SHADOW", "ENFORCE"]).optional(),
   // Quiet-hours window, minutes from local midnight. start === end disables it. null = the default (21:00/08:00).
@@ -158,15 +167,17 @@ export async function PATCH(req: Request) {
   }
 
   // The answer window (lead minus deadline) must be wide enough to answer: check it against the stored values too.
-  if (data.reminderLeadMinutes !== undefined || data.confirmationDeadlineMinutes !== undefined) {
+  // With the release off no deadline is ever stated, so the stored deadline is not checked.
+  if (data.reminderLeadMinutes !== undefined || data.confirmationDeadlineMinutes !== undefined || data.autoReleaseEnabled === true) {
     const current = await prisma.tenant.findUnique({
       where: { id: access.tenantId },
-      select: { reminderLeadMinutes: true, confirmationDeadlineMinutes: true },
+      select: { reminderLeadMinutes: true, confirmationDeadlineMinutes: true, autoReleaseEnabled: true },
     });
     if (!current) return apiError("tenant_not_found", 404);
     const lead = data.reminderLeadMinutes ?? current.reminderLeadMinutes;
     const deadline = data.confirmationDeadlineMinutes ?? current.confirmationDeadlineMinutes;
-    if (deadline >= lead) return apiError("reminder_window_invalid", 400);
+    const releases = data.autoReleaseEnabled ?? current.autoReleaseEnabled;
+    if (releases && deadline >= lead) return apiError("reminder_window_invalid", 400);
   }
 
   // No reminder may go out inside the quiet hours (QA 2026-11-20): with the weekly hours, the lead and the quiet

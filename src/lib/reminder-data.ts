@@ -125,6 +125,7 @@ export async function loadReminderVisits(now: Date, appointmentId?: string): Pro
           timeZone: true,
           reminderLeadMinutes: true,
           confirmationRequired: true,
+          autoReleaseEnabled: true,
           confirmationDeadlineMinutes: true,
           reminderTemplate: true,
           confirmationTemplate: true,

@@ -5,6 +5,7 @@ import type { AppProvider } from "@prisma/client";
 import { planReminder, releaseAt } from "@/lib/reminders";
 import { isImported, isImportedLate } from "@/lib/calendar-import-rule";
 import { answerDeadline } from "@/lib/confirmation-state";
+import { releasesAtDeadline } from "@/lib/notice-switches";
 import { hasLocationTag, hasVisitDetailTags } from "@/lib/reminder-template-rules";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { clinicTimeOf } from "@/lib/clinic-time";
@@ -27,6 +28,8 @@ export interface ReminderTenant {
   timeZone: string;
   reminderLeadMinutes: number;
   confirmationRequired: boolean;
+  /** Release at the deadline (Tenant.autoReleaseEnabled). Missing counts as on. */
+  autoReleaseEnabled?: boolean;
   confirmationDeadlineMinutes: number;
   reminderTemplate: string | null;
   confirmationTemplate: string | null;
@@ -210,6 +213,7 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
     leadMinutes: t.reminderLeadMinutes,
     deadlineMinutes: t.confirmationDeadlineMinutes,
     confirmationRequired: t.confirmationRequired,
+    autoRelease: t.autoReleaseEnabled !== false,
   });
   const deadline = releaseAt(visit.appointmentDate, t.confirmationDeadlineMinutes);
   // Confirmed by the customer (SI), the Confirmations tab or the Confirmar button in Citas: all three set
@@ -222,7 +226,7 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   // the settings never moves a stated deadline, and a visit with none is never released.
   const told = visit.confirmationDeadlineAt;
   const mustRelease =
-    !imported && t.confirmationRequired && !isConfirmed && !visit.autoReleasedAt && visit.confirmationRequestedAt && told && now >= told;
+    !imported && releasesAtDeadline(t) && !isConfirmed && !visit.autoReleasedAt && visit.confirmationRequestedAt && told && now >= told;
   if (mustRelease) {
     if (dryRun) return { type: "planned", action: { action: "release", appointmentId: visit.id, deadline: told.toISOString() } };
     const { released, customerNotified } = await deps.release(visit, now);
@@ -259,7 +263,7 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
       localMin,
       minutesUntilAppt,
       // The soft request of an imported visit has no deadline: only the visit's own time limits the hold.
-      minutesUntilDeadline: asksToConfirm && !imported ? Math.round((deadline.getTime() - now.getTime()) / 60000) : null,
+      minutesUntilDeadline: asksToConfirm && !imported && releasesAtDeadline(t) ? Math.round((deadline.getTime() - now.getTime()) / 60000) : null,
       quietStartMin: t.quietHoursStartMin ?? DEFAULT_QUIET_START_MIN,
       quietEndMin: t.quietHoursEndMin ?? DEFAULT_QUIET_END_MIN,
     })
@@ -277,7 +281,7 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   // A deadline is stated only if the customer can still answer in time; otherwise the plain reminder goes out and the
   // visit is never released (a late send used to ask for a "yes" before an hour already gone).
   const stated =
-    asksToConfirm && !imported
+    asksToConfirm && !imported && releasesAtDeadline(t)
       ? answerDeadline({
           now,
           releaseAt: deadline,
@@ -286,7 +290,8 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
           quietEndMin: t.quietHoursEndMin ?? DEFAULT_QUIET_END_MIN,
         })
       : null;
-  const request: ConfirmRequest = !asksToConfirm ? "none" : imported ? "soft" : stated ? "deadline" : "none";
+  // The soft request (no deadline) is for an imported visit and for a business that chose not to release.
+  const request: ConfirmRequest = !asksToConfirm ? "none" : imported || !releasesAtDeadline(t) ? "soft" : stated ? "deadline" : "none";
   const sent = await deps.send(visit, reminderText(visit, request, stated));
   if (!sent.success) {
     // Nothing is marked or charged, so the next run retries.
