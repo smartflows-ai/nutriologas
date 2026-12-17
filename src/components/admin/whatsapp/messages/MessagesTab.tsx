@@ -62,7 +62,8 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
   const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState<MessageField | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [toggling, setToggling] = useState(false);
+  // One switch is saved at a time. A ref, not a state: a state that disables the other switches made all of them blink.
+  const toggling = useRef(false);
   const opener = useRef<HTMLButtonElement | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -129,10 +130,11 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
   };
 
   const toggleSwitch = async (field: SwitchField, enabled: boolean) => {
-    setToggling(true);
+    if (toggling.current) return;
+    toggling.current = true;
     setSettings({ ...settings, [field]: enabled });
     const result = await patch({ [field]: enabled });
-    setToggling(false);
+    toggling.current = false;
     if (!result.ok) {
       setSettings((current) => (current ? { ...current, [field]: !enabled } : current));
       flash(translateApiError(t, result.code) || cm.saveError);
@@ -224,7 +226,6 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
                               type="checkbox"
                               className="check-themed shrink-0 mt-0.5"
                               checked={settings[switchField]}
-                              disabled={toggling}
                               onChange={(e) => toggleSwitch(switchField, e.target.checked)}
                               aria-describedby={`${def.id}-help`}
                             />
