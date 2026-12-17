@@ -5,7 +5,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/permission-guard";
 import { apiError } from "@/lib/api-errors";
-import { releaseAt } from "@/lib/reminders";
 import { CONFIRMATION_QUEUE, queueEntry } from "@/lib/confirmation-queue";
 import { planLockResponse } from "@/lib/capability-guard";
 
@@ -37,6 +36,8 @@ export async function GET() {
       appointmentDate: true,
       durationMinutes: true,
       reminderSentAt: true,
+      confirmationRequestedAt: true,
+      confirmationDeadlineAt: true,
       createdAt: true,
       bookingChannel: true,
       product: { select: { name: true } },
@@ -60,8 +61,8 @@ export async function GET() {
       appointmentDate: v.appointmentDate.toISOString(),
       durationMinutes: v.durationMinutes,
       reminderSentAt: v.reminderSentAt?.toISOString() ?? null,
-      // An imported visit is never released by the app: it has no deadline to show.
-      releaseAt: entry.imported ? null : releaseAt(v.appointmentDate, tenant.confirmationDeadlineMinutes).toISOString(),
+      // The deadline the customer was told. None: the app never releases the visit.
+      releaseAt: entry.imported ? null : v.confirmationDeadlineAt?.toISOString() ?? null,
       note: entry.note,
       canRelease: entry.canRelease,
     })),

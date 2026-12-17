@@ -40,6 +40,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       appointmentDate: true,
       createdAt: true,
       reminderSentAt: true,
+      confirmationRequestedAt: true,
+      confirmationDeadlineAt: true,
+      timeSetAt: true,
       bookingChannel: true,
       externalProvider: true,
       externalEventId: true,
@@ -75,6 +78,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     customerName: visit.customerName,
     whatsappConsentAt: visit.whatsappConsentAt,
     appointmentDate: visit.appointmentDate,
+    timeSetAt: visit.timeSetAt,
     externalProvider: visit.externalProvider,
     externalEventId: visit.externalEventId,
     bookingChannel: visit.bookingChannel,
@@ -94,8 +98,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     minorsPolicy: visit.tenant.minorsPolicy,
   };
 
-  if (parsed.data.action === "confirm") await confirmVisit(action);
-  else await releaseVisit(action);
+  const done = parsed.data.action === "confirm" ? await confirmVisit(action) : (await releaseVisit(action)).released;
+  // The visit changed meanwhile (cancelled, confirmed or moved): nothing was done.
+  if (!done) return apiError("appointment_not_found", 404);
 
   return NextResponse.json({ ok: true, action: parsed.data.action });
 }

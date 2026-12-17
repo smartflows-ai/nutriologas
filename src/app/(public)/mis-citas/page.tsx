@@ -1,4 +1,5 @@
 // src/app/(public)/mis-citas/page.tsx
+import { shownStatusOf } from "@/lib/confirmation-state";
 import { getAppSession } from "@/lib/session";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
@@ -33,7 +34,7 @@ export default async function MisCitasPage() {
     id: a.id,
     appointmentDate: a.appointmentDate.toISOString(),
     durationMinutes: a.durationMinutes,
-    status: a.status,
+    status: shownStatusOf(a),
     notes: a.notes,
     product: a.product,
   }));

@@ -15,7 +15,7 @@ test("cancelling from the panel notifies the patient, through the policy, with a
   assert.match(route, /status === "CANCELLED"[\s\S]{0,200}notifyCancelledFromPanel\(/);
   const actions = code("src/lib/reminder-actions.ts");
   assert.match(actions, /export async function notifyCancelledFromPanel/);
-  assert.match(actions, /idempotencyKey: `cancel:\$\{visitId\}`/);
+  assert.match(actions, /idempotencyKey: visitSendKey\("cancel", visit\)/);
   assert.match(actions, /purpose: "TRANSACTIONAL"/);
 });
 
@@ -23,7 +23,7 @@ test("moving a visit from the panel tells the patient the new time, keyed by tha
   const route = code("src/app/api/appointments/[id]/route.ts");
   assert.match(route, /body\.appointmentDate !== undefined[\s\S]{0,120}notifyMovedFromPanel\(/);
   const actions = code("src/lib/reminder-actions.ts");
-  assert.match(actions, /idempotencyKey: `move:\$\{visitId\}:\$\{visit\.appointmentDate\.toISOString\(\)\}`/);
+  assert.match(actions, /idempotencyKey: visitSendKey\("move", visit\)/);
 });
 
 test("the agenda sends each visit's WhatsApp permission", () => {

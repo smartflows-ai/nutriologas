@@ -14,7 +14,7 @@ import { IMPORT_CHANNEL, isImported, isImportedLate } from "@/lib/calendar-impor
 export const IMPORTED_NOT_MESSAGED = {
   status: { in: ["PENDING", "CONFIRMED"] as AppointmentStatus[] },
   bookingChannel: IMPORT_CHANNEL,
-  reminderSentAt: null,
+  confirmationRequestedAt: null,
   customerConfirmedAt: null,
   autoReleasedAt: null,
 } as const satisfies Prisma.AppointmentWhereInput;
@@ -27,11 +27,12 @@ export const CONFIRMATION_QUEUE: { readonly OR: Prisma.AppointmentWhereInput[] }
 /**
  * What the row says instead of, or next to, the deadline:
  * - deadline: a visit that is not imported (released at its deadline if nobody confirms).
+ * - no_deadline: asked without a deadline (the team asked by hand); it does not cancel by itself.
  * - imported_asked: imported, its reminder asked to confirm; it does not cancel by itself.
  * - imported_plain: imported, it got the plain reminder (the business does not ask to confirm).
  * - imported_no_message: imported after its reminder moment; no message was sent.
  */
-export type QueueNote = "deadline" | "imported_asked" | "imported_plain" | "imported_no_message";
+export type QueueNote = "no_deadline" | "deadline" | "imported_asked" | "imported_plain" | "imported_no_message";
 
 export interface QueueEntry {
   readonly imported: boolean;
@@ -42,6 +43,8 @@ export interface QueueEntry {
 export interface QueueVisit {
   readonly bookingChannel?: string | null;
   readonly reminderSentAt: Date | null;
+  readonly confirmationRequestedAt: Date | null;
+  readonly confirmationDeadlineAt: Date | null;
   readonly createdAt: Date;
   readonly appointmentDate: Date;
 }
@@ -53,13 +56,13 @@ export interface QueueTenant {
 
 /** The row of a visit that passed CONFIRMATION_QUEUE, or null when it does not belong in the tab. */
 export function queueEntry(visit: QueueVisit, tenant: QueueTenant): QueueEntry | null {
-  const messaged = visit.reminderSentAt !== null;
-  if (!isImported(visit)) return messaged ? { imported: false, note: "deadline", canRelease: true } : null;
-  if (messaged) {
-    return tenant.confirmationRequired
-      ? { imported: true, note: "imported_asked", canRelease: true }
-      : { imported: true, note: "imported_plain", canRelease: false };
+  const asked = visit.confirmationRequestedAt !== null;
+  if (!isImported(visit)) {
+    if (!asked) return null;
+    return { imported: false, note: visit.confirmationDeadlineAt ? "deadline" : "no_deadline", canRelease: true };
   }
+  if (asked) return { imported: true, note: "imported_asked", canRelease: tenant.confirmationRequired };
+  if (visit.reminderSentAt !== null) return { imported: true, note: "imported_plain", canRelease: false };
   // Not sent yet: listed only when no message will come (imported after its reminder moment).
   return isImportedLate(visit, tenant.reminderLeadMinutes) ? { imported: true, note: "imported_no_message", canRelease: false } : null;
 }

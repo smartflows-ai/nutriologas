@@ -1,4 +1,5 @@
 // src/lib/ai/execute-tool.ts
+import { appointmentSummary, confirmationState, shownStatusOf } from "@/lib/confirmation-state";
 import { priceFieldsFor } from "@/lib/price-text";
 import { prisma } from "@/lib/db";
 import { newCustomersWhere } from "@/lib/calendar-import-rule";
@@ -245,7 +246,7 @@ export async function executeTool(
             ...(a.product ? priceFieldsFor(a.product, "es") : { price: null }),
             date: clinicDateKeyOf(a.appointmentDate, zone),
             time: clinicTimeOf(a.appointmentDate, zone),
-            status: a.status,
+            status: shownStatusOf(a),
           })),
         });
       }
@@ -260,24 +261,9 @@ export async function executeTool(
         });
 
         if (nativeAppointments.length > 0) {
-          const total = nativeAppointments.length;
-          const confirmed = nativeAppointments.filter(a => a.status === "CONFIRMED").length;
-          const completed = nativeAppointments.filter(a => a.status === "COMPLETED").length;
-          const pending = nativeAppointments.filter(a => a.status === "PENDING").length;
-          const cancelled = nativeAppointments.filter(a => a.status === "CANCELLED").length;
-          const noShow = nativeAppointments.filter(a => a.status === "NO_SHOW").length;
-          const attended = completed + confirmed;
-          const rate = total > 0 ? Math.round((attended / (total - cancelled || 1)) * 100) : 0;
-
           return JSON.stringify({
             source: "crm_native",
-            total,
-            confirmed,
-            completed,
-            pending,
-            cancelled,
-            noShow,
-            attendanceRate: rate,
+            ...appointmentSummary(nativeAppointments),
             period: input.period,
           });
         }
@@ -433,7 +419,7 @@ export async function executeTool(
             deletedAt: null,
             appointmentDate: { gte: clinicDayRange(fromKey, zone).gte, lt: clinicDayRange(toKey, zone).lt },
           },
-          select: { status: true, appointmentDate: true, reminderSentAt: true, customerConfirmedAt: true, autoReleasedAt: true },
+          select: { status: true, appointmentDate: true, confirmationRequestedAt: true, customerConfirmedAt: true, autoReleasedAt: true },
         });
         const now = new Date();
         // Counts only: no names, phones or notes.
@@ -442,7 +428,7 @@ export async function executeTool(
           total: appointments.length,
           confirmed: appointments.filter((a) => a.customerConfirmedAt).length,
           awaitingConfirmation: appointments.filter(
-            (a) => a.reminderSentAt && !a.customerConfirmedAt && !a.autoReleasedAt && a.status !== "CANCELLED" && a.appointmentDate > now
+            (a) => confirmationState(a) === "waiting" && (a.status === "PENDING" || a.status === "CONFIRMED") && a.appointmentDate > now
           ).length,
           autoReleased: appointments.filter((a) => a.autoReleasedAt).length,
           cancelled: appointments.filter((a) => a.status === "CANCELLED" && !a.autoReleasedAt).length,

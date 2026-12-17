@@ -18,6 +18,9 @@ function visit(overrides: Partial<ReminderVisit> = {}): ReminderVisit {
     appointmentDate: new Date(NOW.getTime() + 23 * HOUR), // reminder (24 h before) was due 1 h ago
     createdAt: new Date(NOW.getTime() - 48 * HOUR),
     reminderSentAt: null,
+    confirmationRequestedAt: null,
+    confirmationDeadlineAt: null,
+    timeSetAt: null,
     reminderAttempts: 0,
     customerConfirmedAt: null,
     autoReleasedAt: null,
@@ -45,6 +48,8 @@ function overdue(id: string): ReminderVisit {
     id,
     appointmentDate: new Date(NOW.getTime() + 1 * HOUR),
     reminderSentAt: new Date(NOW.getTime() - 20 * HOUR),
+    confirmationRequestedAt: new Date(NOW.getTime() - 20 * HOUR),
+    confirmationDeadlineAt: new Date(NOW.getTime() - HOUR),
   });
 }
 
@@ -61,7 +66,7 @@ function fakeDeps(overrides: Partial<ReminderDeps> = {}) {
       calls.sent.push(v.id);
       return { success: true };
     },
-    markSent: async (id) => void calls.marked.push(id),
+    markSent: async (v) => void calls.marked.push(v.id),
     recordFailure: async (v, reason, now) => void calls.failed.push({ id: v.id, reason, now }),
     charge: async (tenantId) => void calls.charged.push(tenantId),
     release: async (v) => {
@@ -310,4 +315,39 @@ test("the Confirmar button in Citas records customerConfirmedAt", () => {
   const src = readFileSync(path.join(__dirname, "..", "src", "app", "api", "appointments", "[id]", "route.ts"), "utf8");
   assert.match(src, /status === "CONFIRMED" && !appointment\.customerConfirmedAt/);
   assert.match(src, /dataToUpdate\.customerConfirmedAt = new Date\(\)/);
+});
+
+// ── Confirmation facts: what was asked and until when ──
+
+test("a reminder that goes out after its deadline asks nothing and can never release the visit", async () => {
+  const marks: unknown[] = [];
+  const { deps, calls } = fakeDeps({ markSent: async (_v, _now, asked) => void marks.push(asked) });
+  // Release is 2 h before; the visit is in 1 h: the send was delayed past the deadline.
+  await runReminderBatch([visit({ appointmentDate: new Date(NOW.getTime() + HOUR) })], NOW, deps, { dryRun: false });
+  assert.equal(calls.sent.length, 1, "the customer still gets the reminder");
+  assert.deepEqual(marks, [undefined], "no request is recorded");
+});
+
+test("a request records the deadline it stated", async () => {
+  const marks: unknown[] = [];
+  const { deps } = fakeDeps({ markSent: async (_v, _now, asked) => void marks.push(asked) });
+  const v = visit();
+  await runReminderBatch([v], NOW, deps, { dryRun: false });
+  assert.deepEqual(marks, [{ deadline: new Date(v.appointmentDate.getTime() - 2 * HOUR) }]);
+});
+
+test("release follows the deadline the customer was told, not today's settings", async () => {
+  const { deps, calls } = fakeDeps();
+  const told = overdue("told");
+  const later = { ...told, id: "later", confirmationDeadlineAt: new Date(NOW.getTime() + HOUR / 2) };
+  const byHand = { ...told, id: "byHand", confirmationDeadlineAt: null };
+  const settingOff = { ...told, id: "off", tenant: { ...told.tenant, confirmationRequired: false } };
+  await runReminderBatch([later, byHand, settingOff], NOW, deps, { dryRun: false });
+  assert.deepEqual(calls.released, []);
+});
+
+test("a release that found the visit changed is not counted", async () => {
+  const { deps } = fakeDeps({ release: async () => ({ released: false, customerNotified: true }) });
+  const result = await runReminderBatch([overdue("r1")], NOW, deps, { dryRun: false });
+  assert.equal(result.released, 0);
 });

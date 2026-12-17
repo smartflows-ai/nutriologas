@@ -57,6 +57,10 @@ export interface AppointmentItem {
   };
   pet?: { name: string } | null;
   reminderSentAt?: string | null;
+  /** Confirmation facts (src/lib/confirmation-state.ts). */
+  customerConfirmedAt?: string | null;
+  confirmationRequestedAt?: string | null;
+  autoReleasedAt?: string | null;
   reminderAttempts?: number;
   /** WhatsApp permission of the visit's patient (holes 4 and 5). */
   whatsappPermission?: "YES" | "NONE" | "OPTED_OUT";

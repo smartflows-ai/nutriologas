@@ -99,7 +99,10 @@ async function getDashboardData(tenantId: string, rangeStr: string) {
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
   const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
   const [pendingAppointments, todayAppointments] = await Promise.all([
-    prisma.appointment.count({ where: { tenantId, deletedAt: null, status: "PENDING" } }),
+    // Still to confirm: an active visit from today on with no real confirmation.
+    prisma.appointment.count({
+      where: { tenantId, deletedAt: null, status: { in: ["PENDING", "CONFIRMED"] }, customerConfirmedAt: null, appointmentDate: { gte: todayStart } },
+    }),
     prisma.appointment.count({
       where: {
         tenantId,

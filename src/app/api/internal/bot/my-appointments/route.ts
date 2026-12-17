@@ -6,6 +6,7 @@ import { ACTIVE_APPOINTMENT_STATUSES, isInternalKeyValid, resolveBotTenant } fro
 import { visitsOfSender } from "@/lib/patient-intake";
 import { patientKeyOf } from "@/lib/patient-key";
 import { botVisitView } from "@/lib/bot-visit-view";
+import { confirmationState, shownStatusOf } from "@/lib/confirmation-state";
 
 export async function POST(req: NextRequest) {
   if (!isInternalKeyValid(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
@@ -29,6 +30,9 @@ export async function POST(req: NextRequest) {
       appointmentDate: true,
       durationMinutes: true,
       status: true,
+      customerConfirmedAt: true,
+      confirmationRequestedAt: true,
+      autoReleasedAt: true,
       modality: true,
       meetUrl: true,
       meetShortCode: true,
@@ -50,7 +54,9 @@ export async function POST(req: NextRequest) {
       // weekday, timeZone, timeZoneLabel, modality, meetLink, location.
       ...botVisitView(a, bot),
       durationMinutes: a.durationMinutes,
-      status: a.status,
+      // CONFIRMED only with a real confirmation, so the assistant never says so before.
+      status: shownStatusOf(a),
+      confirmation: confirmationState(a),
       // A visit the person booked for someone else: the bot names who it is for.
       forOtherPerson: !!a.referredByKey && a.referredByKey === patientKeyOf(String(customerPhone)),
       patientName: a.customerName,

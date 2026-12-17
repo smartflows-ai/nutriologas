@@ -47,7 +47,7 @@ test("/admin/negocio shows the shifted visits and sends the owner's confirmation
 
 test("every confirmation the customer gets carries the place of an in person visit (#74)", () => {
   const confirm = read("src/app/api/internal/bot/confirm/route.ts");
-  assert.match(confirm, /withLocation\(confirmed, appointment, tenant \? placeTextOf\(tenant\) : null, language\)/);
+  assert.match(confirm, /withLocation\(body, inPerson, tenant \? placeTextOf\(tenant\) : null, language\)/);
   assert.match(confirm, /\.\.\.TENANT_PLACE_SELECT/);
   for (const rel of ["src/app/api/apps/whatsapp/confirmations/[id]/route.ts", "src/app/api/appointments/[id]/route.ts"]) {
     const src = read(rel);

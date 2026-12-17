@@ -141,7 +141,9 @@ export default function PendingConfirmations() {
                     {tx.confirmationsDeadline}: {formatWhen(visit.releaseAt)}
                   </p>
                 ) : (
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{tx.confirmationsImported}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {visit.note === "no_deadline" ? tx.confirmationsNoDeadline : tx.confirmationsImported}
+                  </p>
                 )}
                 {visit.note === "imported_plain" && (
                   <p className="text-xs text-gray-500 dark:text-gray-400">{tx.confirmationsPlainReminder}</p>

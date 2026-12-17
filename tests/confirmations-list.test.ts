@@ -16,7 +16,7 @@ const ACTION = readFileSync(path.join(API, "[id]", "route.ts"), "utf8");
 test("waiting for confirmation means: active visit, reminder sent, nobody confirmed, not released", () => {
   assert.deepEqual(AWAITING_CONFIRMATION, {
     status: { in: ["PENDING", "CONFIRMED"] },
-    reminderSentAt: { not: null },
+    confirmationRequestedAt: { not: null },
     customerConfirmedAt: null,
     autoReleasedAt: null,
   });
