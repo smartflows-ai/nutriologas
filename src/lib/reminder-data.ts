@@ -113,6 +113,7 @@ export async function loadReminderVisits(now: Date, appointmentId?: string): Pro
       referredByName: true,
       companionName: true,
       customerAge: true,
+      pet: { select: { name: true } },
       patientKey: true,
       whatsappConsentAt: true,
       product: { select: { name: true } },
@@ -127,6 +128,7 @@ export async function loadReminderVisits(now: Date, appointmentId?: string): Pro
           confirmationDeadlineMinutes: true,
           reminderTemplate: true,
           confirmationTemplate: true,
+          deadlineNoticeTemplate: true,
           cancellationTemplate: true,
           messagingPolicyMode: true,
           messagingEnforcedAt: true,
@@ -161,7 +163,7 @@ export async function loadReminderVisits(now: Date, appointmentId?: string): Pro
     if (key && chat.optedOutAt) optOutByKey.set(`${chat.tenantId}:${key}`, chat.optedOutAt);
   }
 
-  return rows.map(({ product, tenant, ...visit }) => {
+  return rows.map(({ product, tenant, pet, ...visit }) => {
     const { hasPhysicalLocation, address, placeId, latitude, longitude, slug, customDomain, ...rest } = tenant;
     const locationText = locationTextForBot({ hasPhysicalLocation, address, placeId, latitude, longitude, slug, customDomain, messageLanguage: rest.messageLanguage });
     // The customer gets the short video link of this visit (or the real one when the visit has no code).
@@ -174,6 +176,7 @@ export async function loadReminderVisits(now: Date, appointmentId?: string): Pro
       optedOutAt,
       whatsappConsentAt,
       productName: product.name,
+      petName: pet?.name ?? null,
       tenant: {
         ...rest,
         messagingPolicyMode: (rest.messagingPolicyMode === "ENFORCE" ? "ENFORCE" : "SHADOW") as MessagingPolicyMode,

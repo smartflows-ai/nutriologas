@@ -1,0 +1,231 @@
+"use client";
+// src/components/admin/whatsapp/messages/MessagesTab.tsx
+// The "Mensajes personalizados" tab of /admin/whatsapp: every message the app sends to a customer, in the order they
+// receive it, as a bubble with sample data. Nothing to do to keep the defaults; a pencil edits one text at a time in a
+// side panel. Each save sends only that text to PATCH /api/tenants/reminders.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircle, Loader2, MessageSquare } from "lucide-react";
+import { useTranslation } from "@/i18n";
+import { translateApiError } from "@/i18n/validation";
+import { es } from "@/i18n/es";
+import { en } from "@/i18n/en";
+import MessageBubble from "./MessageBubble";
+import MessageEditor from "./MessageEditor";
+import {
+  SECTION_ORDER, bubbleOf, customizedCount, isDimmed, visibleMessages,
+  type MessageField, type MessageLanguage, type SectionId, type Texts,
+} from "./messages-model";
+
+interface Settings extends Texts {
+  messageLanguage: MessageLanguage;
+  remindersEnabled: boolean;
+  bookingEnabled: boolean;
+  usesPets: boolean;
+  completionMessageEnabled: boolean;
+  ownerName?: string | null;
+  locationReady?: boolean;
+}
+
+const SECTION_KEY: Record<SectionId, "sectionBefore" | "sectionConfirmed" | "sectionChange" | "sectionAfter" | "sectionFirst"> = {
+  before: "sectionBefore",
+  confirmed: "sectionConfirmed",
+  change: "sectionChange",
+  after: "sectionAfter",
+  first: "sectionFirst",
+};
+
+async function patch(body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; code: string | undefined }> {
+  const res = await fetch("/api/tenants/reminders", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  return res.ok ? { ok: true, data } : { ok: false, code: data?.error };
+}
+
+export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => void }) {
+  const { t } = useTranslation();
+  const tx = t.crm.business;
+  const cm = t.crm.customMessages;
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [editing, setEditing] = useState<MessageField | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [toggling, setToggling] = useState(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/tenants/reminders")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("load"))))
+      .then((data: Settings) => setSettings(data))
+      .catch(() => setLoadFailed(true))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const flash = useCallback((text: string) => {
+    setNotice(text);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), 3000);
+  }, []);
+
+  const closeEditor = useCallback(() => {
+    setEditing(null);
+    // The focus goes back to the pencil that opened the panel.
+    requestAnimationFrame(() => opener.current?.focus());
+  }, []);
+
+  if (loading) return <Loader2 size={20} className="animate-spin text-primary" aria-label={cm.saving} />;
+  if (!settings) {
+    return loadFailed ? (
+      <div role="alert" className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-center gap-3 text-red-700 dark:text-red-300 text-sm">
+        <AlertCircle size={18} className="shrink-0" />
+        <span>{cm.loadError}</span>
+      </div>
+    ) : null;
+  }
+
+  const flags = { bookingEnabled: settings.bookingEnabled, remindersEnabled: settings.remindersEnabled };
+  const shown = visibleMessages(flags);
+  const { custom, total } = customizedCount(settings, flags);
+  const status = custom === 0 ? cm.statusAllDefault : cm.statusSome.replace("{custom}", String(custom)).replace("{total}", String(total));
+
+  const saveText = async (field: MessageField, value: string | null): Promise<string | null> => {
+    const result = await patch({ [field]: value });
+    if (!result.ok) return translateApiError(t, result.code) || cm.saveError;
+    setSettings((current) => (current ? { ...current, [field]: (result.data[field] as string | null) ?? null } : current));
+    flash(cm.saved);
+    closeEditor();
+    return null;
+  };
+
+  const changeLanguage = async (messageLanguage: MessageLanguage) => {
+    const previous = settings.messageLanguage;
+    setSettings({ ...settings, messageLanguage });
+    const result = await patch({ messageLanguage });
+    if (!result.ok) {
+      setSettings((current) => (current ? { ...current, messageLanguage: previous } : current));
+      flash(translateApiError(t, result.code) || cm.saveError);
+    }
+  };
+
+  const toggleThanks = async (enabled: boolean) => {
+    setToggling(true);
+    setSettings({ ...settings, completionMessageEnabled: enabled });
+    const result = await patch({ completionMessageEnabled: enabled });
+    setToggling(false);
+    if (!result.ok) {
+      setSettings((current) => (current ? { ...current, completionMessageEnabled: !enabled } : current));
+      flash(translateApiError(t, result.code) || cm.saveError);
+      return;
+    }
+    flash(enabled ? cm.thanksOn : cm.thanksOff);
+  };
+
+  const language = settings.messageLanguage;
+
+  return (
+    <section className="p-6 bg-white dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 space-y-6 max-w-3xl">
+      <div className="flex items-center gap-2.5 pb-4 border-b border-gray-100 dark:border-gray-800">
+        <MessageSquare size={20} className="text-primary" />
+        <div>
+          <h2 className="font-semibold text-gray-900 dark:text-white text-base">{cm.title}</h2>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{cm.subtitle}</p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1 min-w-0 flex-1 basis-60">
+          <p role="status" className="text-sm font-medium text-gray-900 dark:text-white">{status}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{tx.messageLanguageHint}</p>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="messages-language" className="block text-xs font-medium text-gray-700 dark:text-gray-300">
+            {tx.messageLanguageLabel}
+          </label>
+          <select
+            id="messages-language"
+            value={language}
+            onChange={(e) => changeLanguage(e.target.value as MessageLanguage)}
+            className="input select-themed pr-9 sm:w-52"
+          >
+            <option value="es">{es.customerMessages.confirmationLanguageName}</option>
+            <option value="en">{en.customerMessages.confirmationLanguageName}</option>
+          </select>
+        </div>
+      </div>
+
+      {SECTION_ORDER.map((section) => {
+        const inSection = shown.filter((m) => m.section === section);
+        if (inSection.length === 0) return null;
+        return (
+          <div key={section} className="space-y-5">
+            <h2 className="text-sm font-semibold text-gray-900 dark:text-white pt-2 border-t border-gray-100 dark:border-gray-800">
+              {cm[SECTION_KEY[section]]}
+            </h2>
+            {inSection.map((def) => {
+              const dimmed = isDimmed(def, flags);
+              return (
+                <MessageBubble
+                  key={def.id}
+                  bubble={bubbleOf(def, settings, language, settings.usesPets)}
+                  dimmed={dimmed}
+                  onEdit={(field, button) => {
+                    opener.current = button;
+                    setEditing(field);
+                  }}
+                  footer={
+                    <>
+                      {dimmed && (
+                        <p className="text-xs text-gray-600 dark:text-gray-400">
+                          {cm.remindersOff}{" "}
+                          <button type="button" onClick={onGoToSettings} className="font-medium underline text-gray-900 dark:text-white">
+                            {cm.goToSettings}
+                          </button>
+                        </p>
+                      )}
+                      {def.id === "completion" && (
+                        <div className="max-w-xl">
+                          <label className="flex items-center justify-between gap-4 cursor-pointer">
+                            <span className="text-sm text-gray-900 dark:text-white">{cm.thanksToggle}</span>
+                            <input
+                              type="checkbox"
+                              className="check-themed"
+                              checked={settings.completionMessageEnabled}
+                              disabled={toggling}
+                              onChange={(e) => toggleThanks(e.target.checked)}
+                              aria-describedby="thanks-help"
+                            />
+                          </label>
+                          <p id="thanks-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">{cm.thanksHelp}</p>
+                        </div>
+                      )}
+                    </>
+                  }
+                />
+              );
+            })}
+          </div>
+        );
+      })}
+
+      <div aria-live="polite" className="min-h-5 text-xs font-semibold text-gray-700 dark:text-gray-300">{notice}</div>
+
+      {editing && (
+        <MessageEditor
+          key={editing}
+          field={editing}
+          value={settings[editing]}
+          language={language}
+          usesPets={settings.usesPets}
+          ownerName={settings.ownerName}
+          locationReady={Boolean(settings.locationReady)}
+          onSave={(value) => saveText(editing, value)}
+          onClose={closeEditor}
+        />
+      )}
+    </section>
+  );
+}

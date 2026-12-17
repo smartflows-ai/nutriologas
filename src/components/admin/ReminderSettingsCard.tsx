@@ -34,7 +34,7 @@ const hourOf = (minutes: number | null, fallback: number) => (minutes == null ? 
 const toHours = (minutes: number) => minutes / 60;
 const toMinutes = (hours: number) => Math.round(hours * 60);
 
-export default function ReminderSettingsCard() {
+export default function ReminderSettingsCard({ onGoToMessages }: { onGoToMessages?: () => void } = {}) {
   const { t } = useTranslation();
   const tx = t.crm.business;
   const [settings, setSettings] = useState<TimingSettings | null>(null);
@@ -130,6 +130,14 @@ export default function ReminderSettingsCard() {
           <p className="text-xs text-gray-500 dark:text-gray-400">{tx.reminderSectionDesc}</p>
         </div>
       </div>
+      {onGoToMessages && (
+        <p className="text-xs text-gray-600 dark:text-gray-400">
+          {t.crm.customMessages.settingsLinkText}{" "}
+          <button type="button" onClick={onGoToMessages} className="font-medium underline text-gray-900 dark:text-white">
+            {t.crm.customMessages.settingsLinkLabel}
+          </button>
+        </p>
+      )}
 
       <label className="flex items-center justify-between gap-4">
         <span className="text-sm font-medium text-gray-900 dark:text-white">{tx.reminderEnabledLabel}</span>

@@ -8,6 +8,7 @@
 
 import { decide, type ConsentState, type MessagePurpose, type PolicyMode, type RiskState } from "./policy";
 import { canAttempt, isRetryable, statusAfterFailure, type AttemptError, type OutboxStatus } from "./delivery";
+import { shouldLogInChat, type ChatLog } from "./chat-log";
 
 export type OutboundRequest = {
   tenantId: string;
@@ -107,9 +108,30 @@ function recipientKeyOf(to: string): string {
   return `***${to.slice(-4)}`;
 }
 
+/**
+ * Where a delivered message is written into the chat history. Optional: without it the send is exactly as before.
+ * A failure here never changes the outcome of a message that already left.
+ */
+export type SendDeps = { store: OutboxStore; gateway: Gateway; now: () => Date; chatLog?: ChatLog };
+
+async function writeToChat(req: OutboundRequest, row: OutboxRow, providerMessageId: string | null, deps: SendDeps): Promise<void> {
+  if (!deps.chatLog || !shouldLogInChat(req)) return;
+  try {
+    await deps.chatLog.record({
+      tenantId: req.tenantId,
+      to: req.to,
+      text: req.text,
+      keyId: providerMessageId ?? `out-${row.id}`,
+      sentAt: deps.now(),
+    });
+  } catch (error: unknown) {
+    console.error("[messaging] chat history write failed", error instanceof Error ? error.name : "error");
+  }
+}
+
 export async function sendOutbound(
   req: OutboundRequest,
-  deps: { store: OutboxStore; gateway: Gateway; now: () => Date },
+  deps: SendDeps,
 ): Promise<SendOutcome> {
   const maxAttempts = req.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
 
@@ -214,6 +236,7 @@ export async function sendOutbound(
       lastError: null,
     });
     await deps.gateway.recordAttempt(req.tenantId, { ok: true });
+    await writeToChat(req, row, result.messageId, deps);
     return { status: "SENT", providerMessageId: result.messageId, duplicate: false };
   }
 
@@ -243,7 +266,7 @@ export type DrainResult = { checked: number; sent: number; held: number; failed:
  * held (quiet hours come after consent), so it is sent again with consent YES. Urgent messages are never held.
  */
 export async function drainHeld(
-  deps: { store: OutboxStore; gateway: Gateway; now: () => Date },
+  deps: SendDeps,
   limit = 10,
 ): Promise<DrainResult> {
   const rows = await deps.store.listHeld(deps.now(), limit);

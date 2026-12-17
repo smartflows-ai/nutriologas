@@ -62,6 +62,15 @@ model Tenant {
   // The WhatsApp assistant's greeting, written in "Mensajes al cliente" (prisma/sql/41-greeting-template). Null =
   // the default of the message language. Tags: business, person in charge, privacy link (src/lib/greeting.ts).
   greetingTemplate          String?
+  // The other texts a patient gets from the app, written in "Mensajes personalizados" (prisma/sql/42-customer-texts).
+  // Null = the default of the message language, which is exactly today's text.
+  deadlineNoticeTemplate    String? // the sentence that says the visit is released at [Hora límite] if not confirmed
+  confirmedTemplate         String? // "cita confirmada": Confirmar button, Confirmaciones tab, the bot's reply to "sí"
+  movedTemplate             String? // the visit moved to another time, from the panel
+  cancelledTemplate         String? // the visit cancelled by the business or by the patient (not the release)
+  completionTemplate        String? // thanks after "Atendida", with the link to book again
+  completionMessageEnabled  Boolean @default(false) // sends completionTemplate when a visit is marked "Atendida"
+
   // Prevención de baneos (feat/whatsapp-ban-prevention, prisma/sql/30). Consentimiento estricto y horas de silencio.
   messagingPolicyMode       String  @default("SHADOW") // SHADOW (solo registra) | ENFORCE (bloquea sin consentimiento). src/lib/wa-consent.ts
   messagingEnforcedAt       DateTime? // cuándo pasó a ENFORCE; las citas creadas antes se respetan (grandfather)

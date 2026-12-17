@@ -53,12 +53,14 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       companionName: true,
       customerAge: true,
       product: { select: { name: true } },
+      pet: { select: { name: true } },
       tenant: {
         select: {
           ...TENANT_PLACE_SELECT,
           name: true,
           timeZone: true,
           cancellationTemplate: true,
+          confirmedTemplate: true,
           minorsPolicy: true,
           reminderLeadMinutes: true,
           confirmationRequired: true,
@@ -87,6 +89,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     messageLanguage: visit.tenant.messageLanguage,
     timeZone: usableTimeZone(visit.tenant.timeZone),
     cancellationTemplate: visit.tenant.cancellationTemplate,
+    confirmedTemplate: visit.tenant.confirmedTemplate,
+    petName: visit.pet?.name ?? null,
     modality: visit.modality,
     // The customer gets the short video link of this visit (the real one when the visit has no code).
     meetUrl: customerMeetUrl({ meetUrl: visit.meetUrl, meetShortCode: visit.meetShortCode }, visit.tenant) || null,

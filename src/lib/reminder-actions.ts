@@ -1,6 +1,7 @@
 // src/lib/reminder-actions.ts
 // The two actions a visit can get after a reminder: confirmed, or released for lack of confirmation.
 // Used by the reminder job and by the owner's confirmations list, so both behave the same way.
+import { patientKeyOf } from "@/lib/patient-key";
 import type { AppProvider } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
@@ -9,8 +10,11 @@ import { visitSendKey } from "@/lib/confirmation-state";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { customerMeetUrl } from "@/lib/short-links";
 import { timeZoneLabel } from "@/lib/time-zones";
-import { clinicLongDate, clinicTime, customerTexts, renderTemplate, withLocation, withMeetingLink, withMinorsLine } from "@/lib/reminder-messages";
+import { clinicLongDate, clinicTime, customerTexts, renderTemplate, placeText, softConfirmRequest, usableTemplate, withLocation, withMeetingLink, withMinorsLine } from "@/lib/reminder-messages";
+import { hasLocationTag, hasVisitDetailTags, type TemplateKind } from "@/lib/reminder-template-rules";
 import { cancelNoticeText } from "@/lib/cancel-notice";
+import { thanksDecision } from "@/lib/thanks-message";
+import { tenantPublicUrl } from "@/lib/tenant-url";
 import { locationTextForBot } from "@/lib/location";
 
 /** The tenant fields the place line needs (ticket #74); add them to any tenant select that builds a confirmation. */
@@ -60,6 +64,14 @@ export interface VisitForAction {
   /** The business time zone (IANA, ticket #111). */
   timeZone: string;
   cancellationTemplate: string | null;
+  /** The business's own texts; empty or missing = the language default of each (prisma/sql/42-customer-texts). */
+  reminderTemplate?: string | null;
+  confirmationTemplate?: string | null;
+  confirmedTemplate?: string | null;
+  movedTemplate?: string | null;
+  cancelledTemplate?: string | null;
+  /** The visit's pet, for the [Mascota] tag. */
+  petName?: string | null;
   /** Online visits carry their video call link in the confirmation. Optional: older callers have neither. */
   modality?: "IN_PERSON" | "ONLINE" | null;
   meetUrl?: string | null;
@@ -80,6 +92,7 @@ function visitValues(visit: VisitForAction) {
     negocio: visit.tenantName,
     responsable: visit.ownerName,
     nombre: visit.customerName,
+    mascota: visit.petName,
   };
 }
 
@@ -136,10 +149,16 @@ export async function releaseVisit(
  * video link of an online visit. Shared by the Confirmaciones tab and the Confirmar button in Citas (ticket #103).
  */
 export function ownerConfirmationText(visit: VisitForAction): string {
-  return visitNotice(visit, customerTexts(visit.messageLanguage).ownerConfirmedText);
+  return ownNotice(visit, visit.confirmedTemplate, "confirmed", customerTexts(visit.messageLanguage).ownerConfirmedText);
 }
 
 function visitNotice(visit: VisitForAction, template: string): string {
+  // A text that places the address or the video link itself ([Ubicación]) gets it there and nothing is added a second
+  // time, like the reminder does.
+  if (hasLocationTag(template)) {
+    const placed = renderTemplate(template, { ...visitValues(visit), ubicacion: placeText(visit, visit.locationText) });
+    return withMinorsLine(placed, visit, visit.minorsPolicy, visit.messageLanguage);
+  }
   // Online: the video link; in person: the address with its directions link (ticket #74). Never both.
   const text = withLocation(
     withMeetingLink(renderTemplate(template, visitValues(visit)), visit, visit.messageLanguage),
@@ -148,6 +167,21 @@ function visitNotice(visit: VisitForAction, template: string): string {
     visit.messageLanguage,
   );
   return withMinorsLine(text, visit, visit.minorsPolicy, visit.messageLanguage);
+}
+
+/**
+ * A notice of the visit written by the business when it has a usable text of that kind, the language default
+ * otherwise. A text that renders to nothing (a single line that only labels an empty place) never reaches the
+ * patient as an empty message: the default goes instead.
+ */
+function ownNotice(visit: VisitForAction, stored: string | null | undefined, kind: TemplateKind, fallback: string): string {
+  const source = usableTemplate(stored, kind, fallback, (problem) =>
+    console.warn(`[reminders] stored ${kind} text ignored (${problem}) for tenant ${visit.tenantId}; default used`),
+  );
+  const body = visitNotice(visit, source);
+  if (body.trim()) return body;
+  console.warn(`[reminders] stored ${kind} text rendered empty for tenant ${visit.tenantId}; default used`);
+  return visitNotice(visit, fallback);
 }
 
 /**
@@ -180,6 +214,26 @@ export async function confirmVisit(visit: VisitForAction, now: Date = new Date()
   return true;
 }
 
+/**
+ * The text of "Pedir confirmación": the business's own reminder text when it has a valid one (the language default
+ * otherwise), then the request to reply: the business's own request when it wrote one without a deadline, the short
+ * default otherwise. It states no deadline, so it never releases the visit. A request that names the visit itself
+ * (service, date or time) is the whole message, like in the reminder.
+ */
+export function requestConfirmationText(visit: VisitForAction): string {
+  const texts = customerTexts(visit.messageLanguage);
+  const request = softConfirmRequest(visit.confirmationTemplate, visit.messageLanguage, (problem) =>
+    console.warn(`[reminders] stored confirmation text ignored (${problem}) for tenant ${visit.tenantId}; default used`),
+  );
+  if (hasVisitDetailTags(request)) {
+    const whole = visitNotice(visit, request);
+    if (whole.trim()) return whole;
+  }
+  const own = hasVisitDetailTags(request) ? texts.importConfirmRequest : request;
+  const head = ownNotice(visit, visit.reminderTemplate, "reminder", texts.reminderTemplate);
+  return `${head}\n\n${renderTemplate(own, visitValues(visit))}`;
+}
+
 export type RequestResult = "sent" | "not_found" | "not_requestable" | "send_failed";
 
 /**
@@ -204,11 +258,10 @@ export async function requestConfirmation(visitId: string, tenantId: string, now
   });
   if (!open || !visit.customerPhone) return "not_requestable";
 
-  const texts = customerTexts(visit.messageLanguage);
   const sent = await sendWhatsAppMessage({
     tenantId,
     to: visit.customerPhone,
-    text: `${visitNotice(visit, texts.reminderTemplate)}\n\n${texts.importConfirmRequest}`,
+    text: requestConfirmationText(visit),
     purpose: "TRANSACTIONAL",
     consent: visit.whatsappConsentAt ? "YES" : "NO",
     // A person pressed the button now: it is not held for the quiet hours.
@@ -243,7 +296,8 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
       companionName: true,
       customerAge: true,
       product: { select: { name: true } },
-      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, minorsPolicy: true } },
+      pet: { select: { name: true } },
+      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, reminderTemplate: true, confirmationTemplate: true, confirmedTemplate: true, movedTemplate: true, cancelledTemplate: true, minorsPolicy: true } },
     },
   });
   if (!row) return null;
@@ -263,6 +317,12 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
     messageLanguage: row.tenant.messageLanguage,
     timeZone: row.tenant.timeZone,
     cancellationTemplate: row.tenant.cancellationTemplate,
+    reminderTemplate: row.tenant.reminderTemplate,
+    confirmationTemplate: row.tenant.confirmationTemplate,
+    confirmedTemplate: row.tenant.confirmedTemplate,
+    movedTemplate: row.tenant.movedTemplate,
+    cancelledTemplate: row.tenant.cancelledTemplate,
+    petName: row.pet?.name ?? null,
     modality: row.modality,
     meetUrl: row.meetUrl ? customerMeetUrl({ meetUrl: row.meetUrl, meetShortCode: row.meetShortCode }, row.tenant) || null : null,
     locationText: placeTextOf(row.tenant),
@@ -283,10 +343,78 @@ export async function notifyCancelledFromPanel(visitId: string, tenantId: string
     tenantId,
     to: visit.customerPhone,
     // Neutral text (ticket #161): the visit was not released for lack of confirmation, and it does not say who cancelled.
-    text: cancelNoticeText("panel", visit.cancellationTemplate, visitValues(visit), visit.messageLanguage) as string,
+    text: cancelNoticeText("panel", visit.cancellationTemplate, visitValues(visit), visit.messageLanguage, (problem) =>
+      console.warn(`[reminders] stored cancelled text ignored (${problem}) for tenant ${visit.tenantId}; default used`),
+    visit.cancelledTemplate) as string,
     purpose: "TRANSACTIONAL",
     consent: visit.whatsappConsentAt ? "YES" : "NO",
     idempotencyKey: visitSendKey("cancel", visit),
+  });
+  return sent.success;
+}
+
+/**
+ * The thanks message when a visit is marked "Atendida": it thanks the patient and invites them to book again with the
+ * link of the business. Only when the business turned it on, once per visit (the key is the visit), within 24 hours of
+ * the visit, and never to a patient who already has another visit to come. It goes through the messaging policy like
+ * every notice of a visit (consent from the visit, opt-out, quiet hours: at night it waits for the morning).
+ * `from` is the status the visit had before the change. Returns whether it was sent.
+ */
+export async function notifyThanksFromPanel(visitId: string, tenantId: string, from: string, now: Date = new Date()): Promise<boolean> {
+  const row = await prisma.appointment.findFirst({
+    where: { id: visitId, tenantId, deletedAt: null },
+    select: {
+      customerPhone: true,
+      patientKey: true,
+      appointmentDate: true,
+      durationMinutes: true,
+      tenant: { select: { completionMessageEnabled: true, completionTemplate: true, slug: true, customDomain: true } },
+    },
+  });
+  if (!row) return false;
+  const input = {
+    enabled: row.tenant.completionMessageEnabled,
+    from,
+    to: "COMPLETED",
+    phone: row.customerPhone,
+    appointmentDate: row.appointmentDate,
+    durationMinutes: row.durationMinutes,
+    now,
+  };
+  if (!thanksDecision({ ...input, hasFutureVisit: false }).send) return false;
+  // A visit written before patientKey existed has none: the phone gives the same key.
+  const patientKey = row.patientKey ?? patientKeyOf(row.customerPhone);
+  const future = patientKey
+    ? await prisma.appointment.findFirst({
+        where: {
+          tenantId,
+          patientKey,
+          id: { not: visitId },
+          deletedAt: null,
+          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+          appointmentDate: { gt: now },
+        },
+        select: { id: true },
+      })
+    : null;
+  if (!thanksDecision({ ...input, hasFutureVisit: future !== null }).send) return false;
+
+  const visit = await loadNoticeVisit(visitId, tenantId);
+  if (!visit?.customerPhone) return false;
+  const texts = customerTexts(visit.messageLanguage);
+  const values = { ...visitValues(visit), agendar: tenantPublicUrl(row.tenant, "/agendar") };
+  const source = usableTemplate(row.tenant.completionTemplate, "completion", texts.completionTemplate, (problem) =>
+    console.warn(`[reminders] stored completion text ignored (${problem}) for tenant ${tenantId}; default used`),
+  );
+  const text = renderTemplate(source, values).trim() || renderTemplate(texts.completionTemplate, values);
+  const sent = await sendWhatsAppMessage({
+    tenantId,
+    to: visit.customerPhone,
+    text,
+    purpose: "TRANSACTIONAL",
+    consent: visit.whatsappConsentAt ? "YES" : "NO",
+    // One per visit, whatever time it has or gets later.
+    idempotencyKey: `thanks:${visitId}`,
   });
   return sent.success;
 }
@@ -302,7 +430,7 @@ export async function notifyMovedFromPanel(visitId: string, tenantId: string): P
   const sent = await sendWhatsAppMessage({
     tenantId,
     to: visit.customerPhone,
-    text: visitNotice(visit, customerTexts(visit.messageLanguage).movedText),
+    text: ownNotice(visit, visit.movedTemplate, "moved", customerTexts(visit.messageLanguage).movedText),
     purpose: "TRANSACTIONAL",
     consent: visit.whatsappConsentAt ? "YES" : "NO",
     idempotencyKey: visitSendKey("move", visit),

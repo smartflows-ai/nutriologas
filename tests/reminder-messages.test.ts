@@ -110,8 +110,11 @@ test("an empty or missing text falls back to the default of the business languag
   assert.doesNotMatch(en, /Recordatorio de tu cita/);
 });
 
-test("a confirmation text needs the deadline tag", () => {
-  assert.equal(validateConfirmationTemplate("Responde SI para confirmar."), "confirmation_missing_deadline");
+// The deadline moved out of the request: the request only asks for a reply, and the notice of the release carries the
+// deadline (tests/customer-messages-split.test.ts). A saved text that still has the deadline is valid as it was.
+test("a confirmation request does not need the deadline tag any more", () => {
+  assert.equal(validateConfirmationTemplate("Responde SI para confirmar."), null);
+  assert.equal(validateConfirmationTemplate("Responde SI antes de las [Hora límite]."), null);
 });
 
 test("a confirmation text needs the word SI", () => {
@@ -235,8 +238,8 @@ test("a deadline tag with spaces or capitals inside the brackets satisfies the c
   }
 });
 
-test("a confirmation text with a different tag in place of the deadline is still rejected", () => {
-  assert.equal(validateConfirmationTemplate("Responde SI antes de las [Hora]."), "confirmation_missing_deadline");
+test("a confirmation request with a different tag in place of the deadline is accepted: it is only a request", () => {
+  assert.equal(validateConfirmationTemplate("Responde SI antes de las [Hora]."), null);
 });
 
 // The customer may answer with any word the bot reads as a yes, so the text only needs to ask for one of them.

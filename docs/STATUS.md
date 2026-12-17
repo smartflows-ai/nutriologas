@@ -2,6 +2,17 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: customizable customer messages (2026-12-17, branch `fix/record-sent-messages-in-chat`, not committed)
+- **Database first**: `prisma/sql/42-customer-texts/up.sql` (six columns on `tenants`) must be applied to production, after a verified backup and approval, BEFORE this code is deployed (the settings and reminders routes select the new columns). Tested up, down and up again on a throwaway copy. Not applied.
+- QA of the customer texts (2026-12-17): local matrix over five verticals (health, veterinary, services, tourism, ecommerce) imitating the call order of the chat workflow and the 15-minute reminders job: 149 of 149 pass. Unit suite: the same 31 failures as before this branch; `tsc` and `npm run build` clean. Not done: a real n8n execution (no local n8n), a real WhatsApp send.
+- Plan: `.claude/plans/customer-messages.plan.md`. Rules: `.claude/rules/newaigent/reminders.md`.
+- Checked: `tsc`, the unit tests (the same 31 pre-existing failures, none new), minimal-ui audit. Not yet: `npm run build`, the end-to-end run on the local copy across verticals, and the screen in a browser (dark mode, light and dark tenant colors).
+
+### Pending: sent messages in the conversation history (2026-12-17, branch `fix/record-sent-messages-in-chat`, not committed)
+- Fix for "Pedir confirmación" (and every message the app sends on its own) not showing in `/admin/whatsapp`. No schema change, no n8n change. Detail: `.claude/rules/newaigent/whatsapp-messaging.md`.
+- Checked: unit tests (2231 of 2262; the 31 failures are the same families as before: Booking Claim, workflow guards and local workflow files), `tsc`, `npm run build`, and 8 cases on the local copy with a fake WhatsApp.
+- Not tried with a real WhatsApp line. A patient stored only under an `@lid` key gets a second chat.
+
 ### Pending: appointment confirmation read from facts (2026-12-16, branch `feat/appointment-confirmation-state`, PR #238, not merged)
 - **Do not merge or deploy before `prisma/sql/40-confirmation-facts/up.sql` is applied to production**: the code reads three new columns of `appointments`, and without them the appointment screens and routes fail. **Applied to production on 2026-12-17 at 04:26:35 UTC** (owner's approval) after a full backup verified by restore (`~/.supabase-backups/2026-12-16/full-222521-antes-sql40-confirmation.dump`: 31 public tables, 90 appointments, 112 bot memory rows, 3 businesses, same as production), and an up, down and up run on that restored copy. Checked after: three nullable timestamp columns, no default, `UPDATE 0` (no visit was waiting for an answer), 90 appointments unchanged, `whatsapp_bot_memory` still 112 rows. **Still to do: run `up.sql` again right after the deploy** to catch reminders the old code sends in between; the PR can be merged now.
 - After it: visits already asked keep their "sí" and get no deadline, so they are never released automatically.
