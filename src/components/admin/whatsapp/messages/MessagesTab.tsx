@@ -179,7 +179,7 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
         const inSection = shown.filter((m) => m.section === section);
         if (inSection.length === 0) return null;
         return (
-          <div key={section} className="space-y-5">
+          <div key={section} className="space-y-9">
             <h2 className="text-sm font-semibold text-gray-900 dark:text-white pt-2 border-t border-gray-100 dark:border-gray-800">
               {cm[SECTION_KEY[section]]}
             </h2>
@@ -210,21 +210,25 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
                         </p>
                       )}
                       {switchField && (
-                        <div className="max-w-xl">
-                          <label className="flex items-center justify-between gap-4 cursor-pointer">
-                            <span className="text-sm text-gray-900 dark:text-white">
-                              {switchField === "completionMessageEnabled" ? cm.thanksToggle : cm.noticeToggle}
+                        <div className="max-w-xl mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+                          <label className="flex items-start justify-between gap-6 cursor-pointer">
+                            <span className="min-w-0 space-y-1">
+                              <span className="block text-sm font-medium text-gray-900 dark:text-white">
+                                {switchField === "completionMessageEnabled" ? cm.thanksToggle : cm.noticeToggle}
+                              </span>
+                              <span id={`${def.id}-help`} className="block text-xs leading-relaxed text-gray-600 dark:text-gray-400">
+                                {cm[SWITCH_HELP[switchField]]}
+                              </span>
                             </span>
                             <input
                               type="checkbox"
-                              className="check-themed"
+                              className="check-themed shrink-0 mt-0.5"
                               checked={settings[switchField]}
                               disabled={toggling}
                               onChange={(e) => toggleSwitch(switchField, e.target.checked)}
                               aria-describedby={`${def.id}-help`}
                             />
                           </label>
-                          <p id={`${def.id}-help`} className="text-xs text-gray-500 dark:text-gray-400 mt-1">{cm[SWITCH_HELP[switchField]]}</p>
                         </div>
                       )}
                     </>
