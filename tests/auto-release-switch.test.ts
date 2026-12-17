@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { planReminder } from "../src/lib/reminders";
 import { noticeEnabled, releasesAtDeadline } from "../src/lib/notice-switches";
 import { runReminderBatch, type ReminderDeps, type ReminderVisit } from "../src/lib/reminder-run";
-import { MESSAGES, SWITCH_OF, bubbleOf, dimReason, isDimmed, type Texts } from "../src/components/admin/whatsapp/messages/messages-model";
+import { MESSAGES, SWITCH_OF, bubbleOf, customizedCount, dimReason, isDimmed, type Texts } from "../src/components/admin/whatsapp/messages/messages-model";
 
 const HOUR = 60 * 60 * 1000;
 const NOW = new Date("2026-11-02T18:00:00.000Z");
@@ -106,8 +106,14 @@ test("the screen: the release text is dimmed with the release off, the deadline 
   assert.equal(dimReason(released, { bookingEnabled: true, remindersEnabled: false, releases: false }), "reminders");
   const texts = Object.fromEntries(MESSAGES.flatMap((m) => m.pieces.map((p) => [p.field, null]))) as Texts;
   const reminder = MESSAGES.find((m) => m.id === "reminder")!;
-  assert.equal(bubbleOf(reminder, texts, "es", false, true).segments.length, 3);
-  assert.equal(bubbleOf(reminder, texts, "es", false, false).segments.length, 2);
+  assert.equal(bubbleOf(reminder, texts, "es", false, { releases: true }).segments.length, 3);
+  assert.equal(bubbleOf(reminder, texts, "es", false, { releases: false }).segments.length, 2);
+  // Not asking to confirm: no deadline sentence, but the request stays editable (the "Pedir confirmación" button uses it).
+  const plain = bubbleOf(reminder, texts, "es", false, { asks: false, releases: false });
+  assert.deepEqual(plain.segments.map((x) => x.field), ["reminderTemplate", "confirmationTemplate"]);
+  // The count of customized texts leaves out the sentence that cannot go out.
+  const flags = { bookingEnabled: true, remindersEnabled: true };
+  assert.equal(customizedCount(texts, flags).total, customizedCount(texts, { ...flags, releases: false }).total + 1);
 });
 
 test("every notice the panel triggers has its switch on the screen", () => {

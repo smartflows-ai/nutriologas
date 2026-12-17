@@ -65,6 +65,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
           minorsPolicy: true,
           reminderLeadMinutes: true,
           confirmationRequired: true,
+          autoReleaseEnabled: true,
         },
       },
     },

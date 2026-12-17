@@ -6,6 +6,7 @@
 //   imported after its reminder moment and so got no message (D2). "Liberar ahora" sends the text "cancelled for lack
 //   of confirmation", so it is offered only when the patient got a message AND the business asks to confirm (arch,
 //   8-dic; `confirmationRequired` of today, an accepted approximation if the setting changed after the send).
+import { releasesAtDeadline } from "@/lib/notice-switches";
 import type { AppointmentStatus, Prisma } from "@prisma/client";
 import { AWAITING_CONFIRMATION } from "@/lib/reminders";
 import { IMPORT_CHANNEL, isImported, isImportedLate } from "@/lib/calendar-import-rule";
@@ -52,6 +53,8 @@ export interface QueueVisit {
 export interface QueueTenant {
   readonly reminderLeadMinutes: number;
   readonly confirmationRequired: boolean;
+  /** Release at the deadline (Tenant.autoReleaseEnabled). Missing counts as on. */
+  readonly autoReleaseEnabled?: boolean;
 }
 
 /** The row of a visit that passed CONFIRMATION_QUEUE, or null when it does not belong in the tab. */
@@ -59,7 +62,8 @@ export function queueEntry(visit: QueueVisit, tenant: QueueTenant): QueueEntry |
   const asked = visit.confirmationRequestedAt !== null;
   if (!isImported(visit)) {
     if (!asked) return null;
-    return { imported: false, note: visit.confirmationDeadlineAt ? "deadline" : "no_deadline", canRelease: true };
+    // A deadline stated earlier does not release anything once the business turned the release off: the row says so.
+    return { imported: false, note: visit.confirmationDeadlineAt && releasesAtDeadline(tenant) ? "deadline" : "no_deadline", canRelease: true };
   }
   if (asked) return { imported: true, note: "imported_asked", canRelease: tenant.confirmationRequired };
   if (visit.reminderSentAt !== null) return { imported: true, note: "imported_plain", canRelease: false };

@@ -25,7 +25,7 @@ export default function MessageBubble({ bubble, dimmed, footer, onEdit }: Props)
   return (
     <article className="space-y-2" aria-labelledby={`bubble-${bubble.id}`}>
       {/* Only the message is dimmed: the switch in the footer stays fully readable so it can be turned back on. */}
-      <div className={`space-y-2 ${dimmed ? "opacity-60" : ""}`}>
+      <div className={`space-y-2 ${dimmed ? "opacity-70" : ""}`}>
       <div>
         <h3 id={`bubble-${bubble.id}`} className="text-sm font-medium text-gray-900 dark:text-white">
           {item.title}

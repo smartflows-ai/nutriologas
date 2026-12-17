@@ -201,13 +201,22 @@ export interface Bubble {
 }
 
 /** The message as the patient reads it: every piece, joined as the sender joins them. */
-export function bubbleOf(def: MessageDef, texts: Texts, language: MessageLanguage, usesPets: boolean, releases = true): Bubble {
+export function bubbleOf(
+  def: MessageDef,
+  texts: Texts,
+  language: MessageLanguage,
+  usesPets: boolean,
+  view: { asks?: boolean; releases?: boolean } = {},
+): Bubble {
+  const asks = view.asks !== false;
+  const releases = view.releases !== false;
   const legacyWhole =
     def.id === "reminder" &&
     pieceState(texts, pieceOf("confirmationTemplate")) === "custom" &&
     hasDeadlineTag(texts.confirmationTemplate ?? "");
-  // The sentence about the deadline is sent only when the business releases visits by itself.
-  const pieces = legacyWhole || !releases ? def.pieces.filter((p) => p.field !== "deadlineNoticeTemplate") : def.pieces;
+  // The sentence about the deadline is sent only when the business asks to confirm AND releases visits by itself.
+  // The request itself stays: the "Pedir confirmación" button uses it even when the reminder does not ask.
+  const pieces = legacyWhole || !releases || !asks ? def.pieces.filter((p) => p.field !== "deadlineNoticeTemplate") : def.pieces;
   const segments = pieces.map((piece) => ({
     field: piece.field,
     state: pieceState(texts, piece),
@@ -221,6 +230,8 @@ export interface Flags {
   remindersEnabled: boolean;
   /** The business asks to confirm AND releases by itself (missing counts as yes). */
   releases?: boolean;
+  /** The business asks to confirm (missing counts as yes). */
+  asks?: boolean;
 }
 
 /** The messages the business sees: the ones about visits only when it takes bookings. */
@@ -252,6 +263,9 @@ export const SWITCH_OF: Partial<Record<MessageId, SwitchField>> = {
 
 /** How many of the shown texts the business wrote (a text that cannot be sent does not count as its own). */
 export function customizedCount(texts: Texts, flags: Flags): { custom: number; total: number } {
-  const pieces = visibleMessages(flags).flatMap((m) => m.pieces);
+  // A text that cannot go out (the deadline sentence with the release off) is not counted.
+  const pieces = visibleMessages(flags)
+    .flatMap((m) => m.pieces)
+    .filter((p) => !(p.field === "deadlineNoticeTemplate" && (flags.releases === false || flags.asks === false)));
   return { custom: pieces.filter((p) => pieceState(texts, p) === "custom").length, total: pieces.length };
 }

@@ -862,7 +862,7 @@ export const es: Translations = {
       hoursInvalidRange: "La hora de cierre debe ser posterior a la de apertura.",
       hoursOverlap: "Dos bloques del mismo día se empalman. Ajusta las horas.",
       reminderSection: "Recordatorios y confirmación",
-      reminderSectionDesc: "Avisa a tus pacientes por WhatsApp antes de su cita. Si no confirman a tiempo, el horario se libera.",
+      reminderSectionDesc: "Avisa a tus pacientes por WhatsApp antes de su cita y, si quieres, pídeles que la confirmen.",
       reminderEnabledLabel: "Enviar recordatorios",
       reminderLeadLabel: "Enviar el recordatorio (horas antes de la cita)",
       reminderWindowLine: "El cliente tiene {hours} horas para confirmar.",

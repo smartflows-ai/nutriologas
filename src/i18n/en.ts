@@ -861,7 +861,7 @@ export const en: Translations = {
       hoursInvalidRange: "The closing time must be after the opening time.",
       hoursOverlap: "Two blocks on the same day overlap. Adjust the times.",
       reminderSection: "Reminders and confirmation",
-      reminderSectionDesc: "Remind patients by WhatsApp before their visit. If they do not confirm in time, the slot is released.",
+      reminderSectionDesc: "Remind patients by WhatsApp before their visit and, if you want, ask them to confirm.",
       reminderEnabledLabel: "Send reminders",
       reminderLeadLabel: "Send the reminder (hours before the visit)",
       reminderWindowLine: "The customer has {hours} hours to confirm.",

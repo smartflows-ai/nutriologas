@@ -105,6 +105,7 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
     bookingEnabled: settings.bookingEnabled,
     remindersEnabled: settings.remindersEnabled,
     releases: settings.confirmationRequired && settings.autoReleaseEnabled,
+    asks: settings.confirmationRequired,
   };
   const shown = visibleMessages(flags);
   const { custom, total } = customizedCount(settings, flags);
@@ -193,7 +194,7 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
               return (
                 <MessageBubble
                   key={def.id}
-                  bubble={bubbleOf(def, settings, language, settings.usesPets, flags.releases)}
+                  bubble={bubbleOf(def, settings, language, settings.usesPets, { asks: flags.asks, releases: flags.releases })}
                   dimmed={dimmed}
                   onEdit={(field, button) => {
                     opener.current = button;
