@@ -2,7 +2,7 @@
 // Reads the spaces a service uses and gives the check every door asks: "is this time free for this service?".
 // The rule itself is pure (src/lib/slot-capacity.ts); this file only loads the data it needs, filtered by business.
 import type { Prisma } from "@prisma/client";
-import { slotConflictOf, type BusySpan, type PoolCapacity, type SlotConflict, type SlotOptions, type SlotService } from "@/lib/slot-capacity";
+import { overlapsSameSpace, slotConflictOf, type BusySpan, type PoolCapacity, type SlotConflict, type SlotOptions, type SlotService } from "@/lib/slot-capacity";
 
 type SpacesDb = Pick<Prisma.TransactionClient, "resource" | "productResource">;
 
@@ -46,4 +46,23 @@ export async function slotConflictChecker(db: SpacesDb, tenantId: string, produc
 export async function slotChecker(db: SpacesDb, tenantId: string, productId: string | null): Promise<SlotChecker> {
   const conflictOf = await slotConflictChecker(db, tenantId, productId);
   return (spans, start, end, options) => conflictOf(spans, start, end, options) === null;
+}
+
+/** Whether a free time crosses another visit of the same space (a shared time, src/lib/slot-capacity.ts). */
+export type SharedSpaceChecker = (spans: readonly BusySpan[], start: Date, end: Date) => boolean;
+
+/**
+ * One read of the service's spaces for the bot's hour list: the free check and the same-space check (plan
+ * bot-libres-primero: clear times are offered before shared ones).
+ */
+export async function slotCheckers(
+  db: SpacesDb,
+  tenantId: string,
+  productId: string | null
+): Promise<{ isFree: SlotChecker; sharesSpace: SharedSpaceChecker }> {
+  const { service, capacity } = productId ? await loadSpaces(db, tenantId, productId) : { service: { pools: [] }, capacity: new Map() };
+  return {
+    isFree: (spans, start, end, options) => slotConflictOf(spans, start, end, service, capacity, options) === null,
+    sharesSpace: (spans, start, end) => overlapsSameSpace(spans, start, end, service),
+  };
 }

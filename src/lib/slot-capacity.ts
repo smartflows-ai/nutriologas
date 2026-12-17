@@ -123,6 +123,33 @@ export function slotConflictOf(
   return full ? "space_full" : null;
 }
 
+/**
+ * Whether [start, end) crosses a booked visit (not the visit itself) that uses one of the service's spaces. A free
+ * time that does is a shared time: allowed by the places, offered by the bot only after the clear ones (plan
+ * bot-libres-primero). A visit in another space shares nothing, a calendar event or an exclusive visit already makes
+ * the time not free, and a service with no space never shares (every free time of it is clear).
+ */
+export function overlapsSameSpace(
+  spans: readonly BusySpan[],
+  start: Date,
+  end: Date,
+  service: SlotService,
+  self?: SlotOptions["self"]
+): boolean {
+  const spaces = new Set(service.pools.map((use) => use.resourceId));
+  if (spaces.size === 0) return false;
+  const from = start.getTime();
+  const to = end.getTime();
+  return spans.some(
+    (span) =>
+      isVisit(span) &&
+      !isSelf(span, self) &&
+      from < span.end &&
+      to > span.start &&
+      poolsOf(span).some((use) => spaces.has(use.resourceId))
+  );
+}
+
 /** Whether a visit of `service` fits in [start, end) given the busy stretches of the day and the spaces' places. */
 export function slotIsFree(
   spans: readonly BusySpan[],
