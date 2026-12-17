@@ -57,6 +57,11 @@ export interface QueueTenant {
   readonly autoReleaseEnabled?: boolean;
 }
 
+/** The deadline the row shows: only when the app will really release at it (never a stale one). */
+export function deadlineShown(entry: QueueEntry, visit: Pick<QueueVisit, "confirmationDeadlineAt">): Date | null {
+  return entry.note === "deadline" ? visit.confirmationDeadlineAt : null;
+}
+
 /** The row of a visit that passed CONFIRMATION_QUEUE, or null when it does not belong in the tab. */
 export function queueEntry(visit: QueueVisit, tenant: QueueTenant): QueueEntry | null {
   const asked = visit.confirmationRequestedAt !== null;

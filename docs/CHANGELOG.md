@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## 2026-12-17 — Every message to the patient is the business's own (branch fix/record-sent-messages-in-chat)
 
 ### Fixed
-- With the release off, the Confirmaciones rows no longer promise a deadline, the Mensajes preview and the customized count leave out the deadline sentence, and the reminders section description no longer says the slot is released.
+- With the release off, the Confirmaciones rows no longer promise a deadline (the row's time comes from `deadlineShown`, never a stale stored one), the Mensajes preview and the customized count leave out the deadline sentence, and the reminders section description no longer says the slot is released.
 
 ### Added
 - The business chooses whether an unconfirmed visit is released: "Liberar la cita si no confirma" under "Pedir confirmación". Off: the reminder asks to confirm with no deadline and nothing is cancelled by itself (the team confirms or releases by hand in Confirmaciones).

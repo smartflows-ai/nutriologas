@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { deadlineShown, queueEntry } from "../src/lib/confirmation-queue";
 import { planReminder } from "../src/lib/reminders";
 import { noticeEnabled, releasesAtDeadline } from "../src/lib/notice-switches";
 import { runReminderBatch, type ReminderDeps, type ReminderVisit } from "../src/lib/reminder-run";
@@ -114,6 +115,17 @@ test("the screen: the release text is dimmed with the release off, the deadline 
   // The count of customized texts leaves out the sentence that cannot go out.
   const flags = { bookingEnabled: true, remindersEnabled: true };
   assert.equal(customizedCount(texts, flags).total, customizedCount(texts, { ...flags, releases: false }).total + 1);
+});
+
+test("Confirmaciones shows a deadline only when the app will release at it (never a stale one)", () => {
+  const at = new Date("2026-12-20T10:00:00Z");
+  const visit = { confirmationRequestedAt: new Date("2026-12-19T10:00:00Z"), confirmationDeadlineAt: at, reminderSentAt: new Date("2026-12-19T10:00:00Z"), createdAt: new Date("2026-12-18T10:00:00Z"), appointmentDate: new Date("2026-12-21T10:00:00Z") } as unknown as Parameters<typeof queueEntry>[0];
+  const base = { confirmationRequired: true, reminderLeadMinutes: 1440 } as unknown as Parameters<typeof queueEntry>[1];
+  const on = queueEntry(visit, { ...base, autoReleaseEnabled: true } as typeof base)!;
+  const off = queueEntry(visit, { ...base, autoReleaseEnabled: false } as typeof base)!;
+  assert.equal(deadlineShown(on, visit), at);
+  assert.equal(deadlineShown(off, visit), null);
+  assert.equal(off.note, "no_deadline");
 });
 
 test("every notice the panel triggers has its switch on the screen", () => {

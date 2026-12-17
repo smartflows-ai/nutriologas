@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/permission-guard";
 import { apiError } from "@/lib/api-errors";
-import { CONFIRMATION_QUEUE, queueEntry } from "@/lib/confirmation-queue";
+import { CONFIRMATION_QUEUE, deadlineShown, queueEntry } from "@/lib/confirmation-queue";
 import { planLockResponse } from "@/lib/capability-guard";
 
 export async function GET() {
@@ -62,7 +62,7 @@ export async function GET() {
       durationMinutes: v.durationMinutes,
       reminderSentAt: v.reminderSentAt?.toISOString() ?? null,
       // The deadline the customer was told. None: the app never releases the visit.
-      releaseAt: entry.imported ? null : v.confirmationDeadlineAt?.toISOString() ?? null,
+      releaseAt: deadlineShown(entry, v)?.toISOString() ?? null,
       note: entry.note,
       canRelease: entry.canRelease,
     })),
