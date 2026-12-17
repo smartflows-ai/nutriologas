@@ -3,7 +3,7 @@
 // One visit in the /admin/citas list (moved out of the page, ticket #103). Native visits get the status buttons,
 // Editar and Eliminar; calendar events only open in their calendar and read "En tu calendario" instead of a visit
 // status (#210); a deleted visit shows who deleted or restored it and one action, Recuperar.
-import { AlertTriangle, CalendarCheck, CalendarDays, CalendarX2, Check, CheckCircle2, ExternalLink, Layers, Mail, MapPin, MessageSquare, Pencil, Phone, RotateCcw, Trash2, User, Video, ShieldAlert, Loader2 } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarDays, CalendarX2, Check, CheckCircle2, ExternalLink, Layers, Mail, MapPin, MessageSquare, Pencil, Phone, RotateCcw, Send, Trash2, User, Video, ShieldAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { fill } from "@/lib/utils";
 import { priceViewFor } from "@/lib/price-display";
@@ -13,9 +13,10 @@ import type { AppointmentItem, TrailEntry, VisitStatus } from "./types";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import { clinicDateKeyOf } from "@/lib/clinic-time";
 import { needsPermissionBadge } from "@/lib/whatsapp-permission";
-import { canOfferReopen, canOfferRestore } from "@/lib/appointment-admin-rules";
+import { canOfferConfirm, canOfferReopen, canOfferRestore } from "@/lib/appointment-admin-rules";
 import { CANCELLED_IN_CALENDAR, IN_CALENDAR } from "@/lib/agenda-calendar-rows";
 import { formatDuration } from "@/lib/duration-units";
+import { confirmationState } from "@/lib/confirmation-state";
 
 // Status colors are semantic (pending, confirmed, cancelled), so they stay fixed and do not follow the tenant theme.
 const STATUS_STYLE: Record<string, { bg: string; text: string; border: string; dot: string }> = {
@@ -40,6 +41,8 @@ interface Props {
   /** The status being saved right now, so its button shows a spinner and "Cancelando…" (QA 2026-11-20). */
   busyStatus?: VisitStatus | null;
   onStatus: (id: string, status: VisitStatus) => void;
+  /** Sends the customer the request to confirm by WhatsApp. */
+  onRequestConfirmation: (id: string) => void;
   onNotes: (id: string) => void;
   /** Present only for roles that may edit, delete or restore. */
   onEdit?: (appt: AppointmentItem) => void;
@@ -49,7 +52,7 @@ interface Props {
 
 const TEXT_ACTION = "inline-flex items-center gap-1 px-2 py-1.5 min-h-11 sm:min-h-0 rounded-xl text-xs transition-colors disabled:opacity-50";
 
-export default function AppointmentCard({ appt, locale, canNotes, busy, busyStatus = null, onStatus, onNotes, onEdit, onDelete, onRestore }: Props) {
+export default function AppointmentCard({ appt, locale, canNotes, busy, busyStatus = null, onStatus, onRequestConfirmation, onNotes, onEdit, onDelete, onRestore }: Props) {
   const { t } = useTranslation();
   const statusLabel: Record<string, string> = {
     PENDING: t.agenda.statusPending,
@@ -80,7 +83,23 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
   const isExternal = appt.source === "google" || appt.source === "microsoft";
   // An event from the calendar never shows a visit status, whatever its status field says (#210).
   const calendarStatus = isExternal ? (appt.status === CANCELLED_IN_CALENDAR ? CANCELLED_IN_CALENDAR : IN_CALENDAR) : null;
-  const style = STATUS_STYLE[appt.status] || STATUS_STYLE.PENDING;
+  // An active visit reads by its confirmation facts, never by `status` (the bot books CONFIRMED before anyone answers).
+  const isActive = appt.status === "PENDING" || appt.status === "CONFIRMED";
+  const confirmation = confirmationState({
+    customerConfirmedAt: appt.customerConfirmedAt,
+    confirmationRequestedAt: appt.confirmationRequestedAt,
+    autoReleasedAt: appt.autoReleasedAt,
+  });
+  const needsConfirmation = isActive && confirmation !== "confirmed";
+  const style = STATUS_STYLE[needsConfirmation ? "PENDING" : appt.status] || STATUS_STYLE.PENDING;
+  const activeLabel =
+    confirmation === "confirmed" ? t.agenda.statusConfirmed : confirmation === "waiting" ? t.agenda.statusWaiting : t.agenda.statusScheduled;
+  const canAsk =
+    needsConfirmation &&
+    confirmation === "not_asked" &&
+    Boolean(appt.customerPhone) &&
+    appt.whatsappPermission !== "OPTED_OUT" &&
+    new Date(appt.appointmentDate).getTime() > Date.now();
   const patientName = appt.customerName || appt.user?.name || t.agenda.patientFallback;
   const titleText = appt.product?.name ?? t.agenda.consultFallback;
   const patientPhone = appt.customerPhone;
@@ -94,7 +113,7 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
     });
 
   return (
-    <div className="card p-5 flex flex-col sm:flex-row items-start gap-5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+    <div className="card p-5 flex flex-col sm:flex-row sm:flex-wrap items-start gap-5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
       {/* Date and time */}
       <div className="flex sm:flex-col items-center sm:items-start gap-3 sm:w-36 shrink-0">
         <div className="w-14 h-14 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex flex-col items-center justify-center text-primary">
@@ -110,7 +129,7 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
       </div>
 
       {/* Service, patient and notes */}
-      <div className="flex-1 min-w-0 space-y-3">
+      <div className="flex-1 w-full min-w-0 sm:min-w-[14rem] space-y-3">
         <div className="flex items-center gap-2 flex-wrap">
           <h3 className="font-semibold text-gray-900 dark:text-white break-words">{titleText}</h3>
 
@@ -264,7 +283,7 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
       </div>
 
       {/* Status + actions */}
-      <div className="flex flex-col items-end gap-2 shrink-0 w-full sm:w-auto">
+      <div className="flex flex-col items-end gap-2 shrink-0 w-full sm:w-auto sm:max-w-[16rem] sm:ml-auto">
         <div className="flex items-center gap-2">
           {calendarStatus ? (
             <span className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${CALENDAR_TAG}`}>
@@ -278,7 +297,7 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
           ) : (
             <span className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${style.bg} ${style.text} ${style.border}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
-              {statusLabel[appt.status] || statusLabel.PENDING}
+              {isActive ? activeLabel : statusLabel[appt.status] || statusLabel.PENDING}
             </span>
           )}
           {!isExternal && !isDeleted && canNotes && (
@@ -316,36 +335,36 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
             )}
 
             {/* Native appointment status buttons */}
-            {!isExternal && appt.status === "PENDING" && (
-              <>
-                <button
-                  disabled={busy}
-                  onClick={() => onStatus(appt.id, "CONFIRMED")}
-                  className="px-3 py-1.5 rounded-xl bg-primary hover:bg-secondary text-[color:var(--on-primary)] font-semibold text-xs flex items-center gap-1 shadow-sm transition-all disabled:opacity-50"
-                >
-                  {busy && busyStatus === "CONFIRMED" ? actionLabel("CONFIRMED", t.agenda.confirm) : (
-                    <>
-                      <Check size={13} />
-                      {t.agenda.confirm}
-                    </>
-                  )}
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() => onStatus(appt.id, "CANCELLED")}
-                  aria-busy={busy && busyStatus === "CANCELLED"}
-                  className="px-2.5 py-1.5 rounded-xl text-red-600 dark:text-red-400 text-xs hover:underline transition-all disabled:opacity-50 inline-flex items-center gap-1"
-                >
-                  {actionLabel("CANCELLED", t.agenda.cancel)}
-                </button>
-              </>
+            {!isExternal && canOfferConfirm(appt.status, confirmation === "confirmed", new Date(appt.appointmentDate), new Date()) && (
+              <button
+                disabled={busy}
+                onClick={() => onStatus(appt.id, "CONFIRMED")}
+                className="px-3 py-1.5 min-h-11 sm:min-h-0 rounded-xl bg-primary hover:bg-secondary text-[color:var(--on-primary)] font-semibold text-xs flex items-center gap-1 transition-colors disabled:opacity-50"
+              >
+                {busy && busyStatus === "CONFIRMED" ? actionLabel("CONFIRMED", t.agenda.confirm) : (
+                  <>
+                    <Check size={13} />
+                    {t.agenda.confirm}
+                  </>
+                )}
+              </button>
+            )}
+            {!isExternal && canAsk && (
+              <button
+                disabled={busy}
+                onClick={() => onRequestConfirmation(appt.id)}
+                className={`${TEXT_ACTION} border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800`}
+              >
+                <Send size={12} aria-hidden="true" />
+                {t.agenda.requestConfirmation}
+              </button>
             )}
             {!isExternal && appt.status === "CONFIRMED" && (
               <>
                 <button
                   disabled={busy}
                   onClick={() => onStatus(appt.id, "COMPLETED")}
-                  className="px-3 py-1.5 rounded-xl bg-primary hover:opacity-90 text-[color:var(--on-primary)] font-semibold text-xs flex items-center gap-1 transition-all disabled:opacity-50"
+                  className="px-3 py-1.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 font-semibold text-xs flex items-center gap-1 transition-colors disabled:opacity-50"
                 >
                   {busy && busyStatus === "COMPLETED" ? actionLabel("COMPLETED", t.agenda.attended) : (
                     <>
@@ -361,15 +380,17 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
                 >
                   {actionLabel("NO_SHOW", t.agenda.noShow)}
                 </button>
-                <button
-                  disabled={busy}
-                  onClick={() => onStatus(appt.id, "CANCELLED")}
-                  aria-busy={busy && busyStatus === "CANCELLED"}
-                  className="px-2 py-1.5 rounded-xl text-red-600 dark:text-red-400 text-xs hover:underline transition-all disabled:opacity-50 inline-flex items-center gap-1"
-                >
-                  {actionLabel("CANCELLED", t.agenda.cancel)}
-                </button>
               </>
+            )}
+            {!isExternal && isActive && (
+              <button
+                disabled={busy}
+                onClick={() => onStatus(appt.id, "CANCELLED")}
+                aria-busy={busy && busyStatus === "CANCELLED"}
+                className="px-2 py-1.5 rounded-xl text-red-600 dark:text-red-400 text-xs hover:underline transition-all disabled:opacity-50 inline-flex items-center gap-1"
+              >
+                {actionLabel("CANCELLED", t.agenda.cancel)}
+              </button>
             )}
             {!isExternal &&
               (appt.status === "COMPLETED" || appt.status === "CANCELLED" || appt.status === "NO_SHOW") &&

@@ -327,6 +327,24 @@ function CitasContent() {
     }
   };
 
+  const requestConfirmation = async (id: string) => {
+    setUpdatingId(id);
+    try {
+      const res = await fetch(`/api/appointments/${id}/request-confirmation`, { method: "POST" });
+      if (res.ok) {
+        setRefreshKey((k) => k + 1);
+        toast.success(t.agenda.toastRequested);
+      } else {
+        const d = await res.json().catch(() => ({}));
+        toast.error(translateApiError(t, d.error) || t.agenda.toastUpdateError);
+      }
+    } catch {
+      toast.error(t.agenda.toastUpdateErrorNet);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   // Soft delete: the visit leaves the agenda and frees its time; it stays in "Eliminadas" with who and when.
   const deleteVisit = async () => {
     const visit = deleting;
@@ -602,6 +620,7 @@ function CitasContent() {
                   busy={updatingId === appt.id}
                   busyStatus={updatingId === appt.id ? updatingStatus : null}
                   onStatus={updateStatus}
+                  onRequestConfirmation={requestConfirmation}
                   onNotes={setEditingNotesId}
                   onEdit={canEdit ? (a) => setFormTarget({ mode: "edit", visit: a }) : undefined}
                   onDelete={canDelete ? setDeleting : undefined}

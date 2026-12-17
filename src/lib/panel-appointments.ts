@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import type { AppointmentStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { apiErrorWith, type ApiErrorCode } from "@/lib/api-errors";
-import { appointmentInclude, createAppointment } from "@/lib/appointments-service";
+import { appointmentInclude, createAppointment, syncVisitColor } from "@/lib/appointments-service";
 import { reopenVisit, replaceCalendarEvent, updateVisit } from "@/lib/appointments-panel-service";
 import { hasConnectedCalendar, syncCalendarUpdate } from "@/lib/calendar-sync";
 import { nearestFreeSlots, type NearestFreeInput } from "@/lib/free-slots";
@@ -57,7 +57,12 @@ export const realPanelDeps: PanelDeps = {
   updateVisit: (tenantId, visit, changes, checkConflicts) => updateVisit(tenantId, visit, changes, checkConflicts),
   reopenVisit: (tenantId, visit, toStatus, now) => reopenVisit(tenantId, visit, toStatus, now),
   hasCalendar: hasConnectedCalendar,
-  updateEvent: (tenantId, visit, range, text) => syncCalendarUpdate(tenantId, visit, range, text),
+  updateEvent: async (tenantId, visit, range, text) => {
+    const updated = await syncCalendarUpdate(tenantId, visit, range, text);
+    // A new time is not confirmed any more; a change of text keeps the mark it had.
+    await syncVisitColor(tenantId, visit.id, { clear: true });
+    return updated;
+  },
   replaceEvent: (tenantId, visit, event) => replaceCalendarEvent(tenantId, visit, event),
   reloadVisit: (tenantId, id) =>
     prisma.appointment.findFirst({ where: { id, tenantId, deletedAt: null }, include: appointmentInclude }),

@@ -1,6 +1,8 @@
-# Plataforma E-commerce + CRM — Clínica de Nutrición
+# NewAigent — plataforma multi-negocio (tienda, CRM y asistente de WhatsApp)
 
-Stack: Next.js 14 · TypeScript · Tailwind CSS · Prisma · PostgreSQL (Supabase) · NextAuth v5 · Claude AI
+Stack: Next.js 14 · TypeScript · Tailwind CSS · Prisma · PostgreSQL (Supabase) · NextAuth v4 · Newy AI
+
+Las reglas del proyecto están en `CLAUDE.md` y `.claude/rules/newaigent/`; pendientes y bitácora de producción en `docs/STATUS.md`.
 
 ---
 
@@ -61,9 +63,10 @@ Variables requeridas para el mínimo funcional:
 
 ```bash
 npm run db:generate   # genera el Prisma client
-npm run db:push       # crea las tablas en Supabase
 npm run db:seed       # crea tenant + admin + productos de ejemplo
 ```
+
+> **No uses `npm run db:push` contra la base real.** Compara todo `schema.prisma` con la base y borraría la tabla `whatsapp_bot_memory` (la memoria del bot en n8n). Un cambio de esquema es una carpeta `prisma/sql/<cambio>/` con `up.sql` y `down.sql`, que se aplica a mano con respaldo y aprobación: ver `prisma/sql/README.md`. El `.env` local apunta a la base de producción: trata cada escritura local como una escritura en producción.
 
 ### 4. Correr en desarrollo
 
@@ -90,7 +93,7 @@ Abre [http://localhost:3000](http://localhost:3000)
 | `/admin/productos` | CRUD de productos |
 | `/admin/carrusel` | Gestión de imágenes del banner |
 | `/admin/apariencia` | Colores del tema |
-| `/admin/calendario` | Citas de Google Calendar |
+| `/admin/citas` | Agenda: citas, confirmaciones, importar desde Google Calendar (`/admin/calendario` redirige aquí) |
 | `/admin/reviews` | Moderar reseñas |
 | `/admin/asistente` | Chatbot IA con Claude |
 
@@ -109,6 +112,18 @@ El chatbot en `/admin/asistente` usa la API de Anthropic con **tool use**:
 7. La respuesta aparece en el chat
 
 **Aislamiento multitenant**: El `tenantId` viene de la sesión de NextAuth — nunca del input del usuario.
+
+---
+
+## Citas y confirmación
+
+Una cita tiene dos cosas distintas: su **estado** (`status`: horario tomado, atendida, cancelada...) y si el cliente la **confirmó**. El bot guarda sus citas como `CONFIRMED`, así que el estado no dice si alguien confirmó. La confirmación se lee de tres hechos guardados (`customerConfirmedAt`, `confirmationRequestedAt`, `confirmationDeadlineAt`) en un solo lugar, `src/lib/confirmation-state.ts`.
+
+- La agenda muestra **Confirmada**, **Esperando respuesta** o **Agendada**. El equipo puede confirmar o **Pedir confirmación**.
+- El recordatorio (n8n llama a `POST /api/internal/reminders/run` cada 15 minutos) pide responder SI. Si el negocio exige confirmar y pasa la hora límite que se le dijo al cliente, la cita se libera.
+- Una cita confirmada cambia el color de su evento en Google Calendar (o la categoría "Confirmada" en Outlook).
+
+Detalle: `.claude/rules/newaigent/reminders.md`, `agenda.md` y `spec.md`, sección 20.
 
 ---
 
@@ -139,7 +154,6 @@ El proyecto está preparado para múltiples clínicas:
 
 - [ ] Implementar hashing real con `bcrypt` en register y login
 - [ ] Integrar `Conekta.js` en el frontend para tokenizar tarjetas
-- [ ] Conectar Google Calendar API con OAuth del admin
 - [ ] Agregar streaming en `/api/chat` para mejor UX
 - [ ] Activar Row Level Security en Supabase
 - [ ] Implementar subdominos para multitenancy

@@ -780,6 +780,10 @@ model Appointment {
   reminderSentAt      DateTime?
   customerConfirmedAt DateTime?
   autoReleasedAt      DateTime?
+  // Confirmation facts (prisma/sql/40-confirmation-facts), read through src/lib/confirmation-state.ts.
+  confirmationRequestedAt DateTime? // a message asking to confirm really went out
+  confirmationDeadlineAt  DateTime? // the deadline stated in it; null: the visit is never released
+  timeSetAt               DateTime? // when the visit got its current time (null: at booking)
   // Failed reminder sends (ticket #16): cleared on a successful send or when the visit is rescheduled.
   reminderAttempts      Int       @default(0)
   reminderLastError     String?   @db.Text

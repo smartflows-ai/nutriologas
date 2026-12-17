@@ -4,7 +4,9 @@
 import type { AppProvider } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
-import { cancelAppointment } from "@/lib/appointments-service";
+import { removeMirrorEvent, syncVisitColor } from "@/lib/appointments-service";
+import { visitSendKey } from "@/lib/confirmation-state";
+import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { customerMeetUrl } from "@/lib/short-links";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { clinicLongDate, clinicTime, customerTexts, renderTemplate, withLocation, withMeetingLink, withMinorsLine } from "@/lib/reminder-messages";
@@ -43,6 +45,8 @@ export interface VisitForAction {
   customerPhone: string | null;
   customerName: string | null;
   appointmentDate: Date;
+  /** When the visit got this time: part of the key of each message about it. */
+  timeSetAt?: Date | null;
   externalProvider: AppProvider | null;
   externalEventId: string | null;
   /** Where the visit came from: an imported visit keeps the business's calendar event (#189). */
@@ -79,21 +83,39 @@ function visitValues(visit: VisitForAction) {
   };
 }
 
-/** Cancels the visit for lack of confirmation, frees the slot and tells the customer. */
+/**
+ * Cancels the visit for lack of confirmation, frees the slot and tells the customer. The write is conditional: a visit
+ * confirmed, moved or cancelled meanwhile is left alone and nothing is sent.
+ */
 export async function releaseVisit(
   // The channel is required here: a release cancels the visit, and an imported visit's event is never deleted.
   visit: VisitForAction & { readonly bookingChannel: string | null },
   now: Date = new Date(),
-): Promise<{ customerNotified: boolean }> {
-  await cancelAppointment(
-    visit.tenantId,
-    { id: visit.id, externalProvider: visit.externalProvider, externalEventId: visit.externalEventId, bookingChannel: visit.bookingChannel },
-    "CANCELLED",
-  );
-  await prisma.appointment.update({ where: { id: visit.id }, data: { autoReleasedAt: now } });
+  options: { deadlinePassed?: boolean } = {},
+): Promise<{ released: boolean; customerNotified: boolean }> {
+  const claim = await prisma.appointment.updateMany({
+    where: {
+      id: visit.id,
+      tenantId: visit.tenantId,
+      deletedAt: null,
+      status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+      customerConfirmedAt: null,
+      autoReleasedAt: null,
+      appointmentDate: visit.appointmentDate,
+      ...(options.deadlinePassed ? { confirmationDeadlineAt: { lte: now } } : {}),
+    },
+    data: { status: "CANCELLED", autoReleasedAt: now },
+  });
+  if (claim.count === 0) return { released: false, customerNotified: true };
+  await removeMirrorEvent(visit.tenantId, {
+    id: visit.id,
+    externalProvider: visit.externalProvider,
+    externalEventId: visit.externalEventId,
+    bookingChannel: visit.bookingChannel,
+  });
 
   // Without a phone there is nothing to deliver, so it does not count as an undelivered text.
-  if (!visit.customerPhone) return { customerNotified: true };
+  if (!visit.customerPhone) return { released: true, customerNotified: true };
 
   const sent = await sendWhatsAppMessage({
     tenantId: visit.tenantId,
@@ -101,12 +123,12 @@ export async function releaseVisit(
     // The release gate already ran for this visit (a visit without consent is never released in ENFORCE).
     purpose: "TRANSACTIONAL",
     consent: "YES",
-    idempotencyKey: `cancel:${visit.id}`,
+    idempotencyKey: visitSendKey("cancel", visit),
     text: cancelNoticeText("auto_release", visit.cancellationTemplate, visitValues(visit), visit.messageLanguage, (problem) =>
       console.warn(`[reminders] stored cancellation text ignored (${problem}) for tenant ${visit.tenantId}; default used`),
     ) as string,
   });
-  return { customerNotified: sent.success };
+  return { released: true, customerNotified: sent.success };
 }
 
 /**
@@ -114,9 +136,13 @@ export async function releaseVisit(
  * video link of an online visit. Shared by the Confirmaciones tab and the Confirmar button in Citas (ticket #103).
  */
 export function ownerConfirmationText(visit: VisitForAction): string {
+  return visitNotice(visit, customerTexts(visit.messageLanguage).ownerConfirmedText);
+}
+
+function visitNotice(visit: VisitForAction, template: string): string {
   // Online: the video link; in person: the address with its directions link (ticket #74). Never both.
   const text = withLocation(
-    withMeetingLink(renderTemplate(customerTexts(visit.messageLanguage).ownerConfirmedText, visitValues(visit)), visit, visit.messageLanguage),
+    withMeetingLink(renderTemplate(template, visitValues(visit)), visit, visit.messageLanguage),
     visit,
     visit.locationText,
     visit.messageLanguage,
@@ -124,12 +150,23 @@ export function ownerConfirmationText(visit: VisitForAction): string {
   return withMinorsLine(text, visit, visit.minorsPolicy, visit.messageLanguage);
 }
 
-/** Marks the visit confirmed by the customer (or by the owner on their behalf) and tells the customer. */
-export async function confirmVisit(visit: VisitForAction, now: Date = new Date()): Promise<void> {
-  await prisma.appointment.update({
-    where: { id: visit.id },
+/**
+ * Records a real confirmation (the customer, or the team on their behalf) and colors the calendar event. Conditional:
+ * a visit cancelled, deleted or released meanwhile is not brought back. False when nothing was written.
+ */
+export async function markConfirmed(tenantId: string, visitId: string, now: Date = new Date()): Promise<boolean> {
+  const written = await prisma.appointment.updateMany({
+    where: { id: visitId, tenantId, deletedAt: null, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] }, autoReleasedAt: null },
     data: { customerConfirmedAt: now, status: "CONFIRMED" },
   });
+  if (written.count === 0) return false;
+  await syncVisitColor(tenantId, visitId);
+  return true;
+}
+
+/** Marks the visit confirmed by the owner on the customer's behalf and tells the customer. */
+export async function confirmVisit(visit: VisitForAction, now: Date = new Date()): Promise<boolean> {
+  if (!(await markConfirmed(visit.tenantId, visit.id, now))) return false;
 
   if (visit.customerPhone) {
     await sendWhatsAppMessage({
@@ -140,6 +177,50 @@ export async function confirmVisit(visit: VisitForAction, now: Date = new Date()
       consent: visit.whatsappConsentAt ? "YES" : "NO",
     });
   }
+  return true;
+}
+
+export type RequestResult = "sent" | "not_found" | "not_requestable" | "send_failed";
+
+/**
+ * The team asks one customer to confirm, by hand. It states no deadline, so it never releases the visit, and it does
+ * not replace the automatic reminder. One request per time of the visit.
+ */
+export async function requestConfirmation(visitId: string, tenantId: string, now: Date = new Date()): Promise<RequestResult> {
+  const visit = await loadNoticeVisit(visitId, tenantId);
+  if (!visit) return "not_found";
+  const open = await prisma.appointment.findFirst({
+    where: {
+      id: visitId,
+      tenantId,
+      deletedAt: null,
+      status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+      customerConfirmedAt: null,
+      confirmationRequestedAt: null,
+      autoReleasedAt: null,
+      appointmentDate: { gt: now },
+    },
+    select: { id: true },
+  });
+  if (!open || !visit.customerPhone) return "not_requestable";
+
+  const texts = customerTexts(visit.messageLanguage);
+  const sent = await sendWhatsAppMessage({
+    tenantId,
+    to: visit.customerPhone,
+    text: `${visitNotice(visit, texts.reminderTemplate)}\n\n${texts.importConfirmRequest}`,
+    purpose: "TRANSACTIONAL",
+    consent: visit.whatsappConsentAt ? "YES" : "NO",
+    // A person pressed the button now: it is not held for the quiet hours.
+    urgent: true,
+    idempotencyKey: visitSendKey("ask", visit),
+  });
+  if (!sent.success) return "send_failed";
+  await prisma.appointment.updateMany({
+    where: { id: visitId, tenantId, deletedAt: null, appointmentDate: visit.appointmentDate, customerConfirmedAt: null },
+    data: { confirmationRequestedAt: now },
+  });
+  return "sent";
 }
 
 /** Loads what the patient's notice needs for a visit of this business. Null when the visit is gone. */
@@ -152,6 +233,7 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
       customerPhone: true,
       customerName: true,
       appointmentDate: true,
+      timeSetAt: true,
       externalProvider: true,
       externalEventId: true,
       whatsappConsentAt: true,
@@ -171,6 +253,7 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
     customerPhone: row.customerPhone,
     customerName: row.customerName,
     appointmentDate: row.appointmentDate,
+    timeSetAt: row.timeSetAt,
     externalProvider: row.externalProvider,
     externalEventId: row.externalEventId,
     productName: row.product?.name ?? "",
@@ -203,14 +286,15 @@ export async function notifyCancelledFromPanel(visitId: string, tenantId: string
     text: cancelNoticeText("panel", visit.cancellationTemplate, visitValues(visit), visit.messageLanguage) as string,
     purpose: "TRANSACTIONAL",
     consent: visit.whatsappConsentAt ? "YES" : "NO",
-    idempotencyKey: `cancel:${visitId}`,
+    idempotencyKey: visitSendKey("cancel", visit),
   });
   return sent.success;
 }
 
 /**
  * Hole 1: the business moved a visit to another time from the panel. The patient gets the visit's new date and time,
- * in the same text as the confirmation. The key includes the new time, so each move is its own message.
+ * in a text that does not say it is confirmed. The key includes when the time was set, so each move is its own message,
+ * also back to an hour the visit already had.
  */
 export async function notifyMovedFromPanel(visitId: string, tenantId: string): Promise<boolean> {
   const visit = await loadNoticeVisit(visitId, tenantId);
@@ -218,10 +302,10 @@ export async function notifyMovedFromPanel(visitId: string, tenantId: string): P
   const sent = await sendWhatsAppMessage({
     tenantId,
     to: visit.customerPhone,
-    text: ownerConfirmationText(visit),
+    text: visitNotice(visit, customerTexts(visit.messageLanguage).movedText),
     purpose: "TRANSACTIONAL",
     consent: visit.whatsappConsentAt ? "YES" : "NO",
-    idempotencyKey: `move:${visitId}:${visit.appointmentDate.toISOString()}`,
+    idempotencyKey: visitSendKey("move", visit),
   });
   return sent.success;
 }

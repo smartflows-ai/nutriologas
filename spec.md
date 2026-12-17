@@ -511,6 +511,9 @@ All instances provisioned via `POST /api/apps/connect/whatsapp` enforce the foll
 - If confirmation is required and the customer has not replied by the deadline (`confirmationDeadlineMinutes` before the visit), the appointment is cancelled, its calendar event is removed, and the slot is freed in the database and on Google or Outlook. The customer receives a cancellation notice.
 - The window to answer is the time between the reminder and the release (`reminderLeadMinutes` minus `confirmationDeadlineMinutes`). It must be at least 30 minutes; a shorter window counts the visit as confirmed. An appointment booked after its reminder moment is due at once, if its window still allows an answer. Without a phone number, nothing is sent and nothing is released.
 - The owner can confirm or release any waiting visit by hand from the Confirmaciones tab of the WhatsApp page.
+- Confirmation is read from stored facts (`src/lib/confirmation-state.ts`), never from the visit status or from `reminderSentAt`: `confirmed` (`customerConfirmedAt`), `released` (`autoReleasedAt`), `waiting` (`confirmationRequestedAt`), `not_asked`. The bot still stores its bookings as `CONFIRMED`.
+- The job releases a visit only past `confirmationDeadlineAt`, the deadline stated to the customer, while the business still asks to confirm. A deadline is stated only with at least 15 minutes left outside the quiet hours. A visit with no stored deadline is never released by the job. Moving a visit resets the request and the deadline and sets `timeSetAt` (`prisma/sql/40-confirmation-facts`).
+- A confirmed visit's calendar event takes the business's primary color (closest Google tone) or the Outlook category "Confirmada"; a color or category set by hand is kept.
 
 ### 20.2 Pricing Invariant
 - Each reminder sent is charged to the tenant at `REMINDER_COST_USD` (default 0.0085, Meta's Mexico utility rate from secondary sources; verify on Meta's rate card). The charge is recorded only after the message is sent, and increments `AiTokenLedger.reminderCount`.
@@ -540,12 +543,14 @@ All instances provisioned via `POST /api/apps/connect/whatsapp` enforce the foll
 
 ### 20.6 Customer Confirmation
 - The chat workflow calls `POST /api/internal/bot/confirm` for each customer message before the AI agent runs. Only short clear replies (sí, confirmo, de acuerdo, ok) confirm; anything with negation, a change request or a question goes to the agent.
-- The agent also has a `confirm_appointment` tool as a backup, used only after the customer confirmed in their own words.
+- A plain yes confirms every visit of that number that is waiting, and none if the business wrote something else since asking.
+- The agent also has a `confirm_appointment` tool as a backup, used only after the customer confirmed in their own words. It also confirms the next visit not asked yet, when none is waiting.
 
 ### 20.7 Owner Screens
 - WhatsApp page, Settings tab, "Recordatorios y confirmación" card (timing and confirmation rules): `GET` and `PATCH /api/tenants/reminders` with those fields only.
 - WhatsApp page, Settings tab, "Mensajes al cliente" card (language and message texts): `PATCH /api/tenants/reminders` with those fields only.
 - WhatsApp page, Confirmaciones tab: `GET /api/apps/whatsapp/confirmations`, and `POST /api/apps/whatsapp/confirmations/[id]` with `action: confirm | release`.
+- Citas: an active visit reads Confirmada, Esperando respuesta or Agendada. "Confirmar" messages the customer only for a visit still to come. "Pedir confirmación" (`POST /api/appointments/[id]/request-confirmation`) sends one request with no deadline.
 
 ### Plans and prices (Mexico)
 

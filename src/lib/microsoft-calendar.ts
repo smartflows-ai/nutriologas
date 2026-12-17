@@ -126,3 +126,24 @@ export async function deleteMicrosoftEvent(accessToken: string, eventId: string)
     throw new Error(`Failed to delete Outlook event: ${res.status}`);
   }
 }
+
+/**
+ * Sets the categories of an event. Outlook colors a category the way the user defined it; creating one with a color
+ * needs a permission the app does not ask for.
+ */
+export async function getMicrosoftEventCategories(accessToken: string, eventId: string): Promise<string[]> {
+  const res = await fetch(`${GRAPH_URL}/me/events/${encodeURIComponent(eventId)}?$select=categories`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) throw new Error(`Failed to read Outlook event: ${res.status}`);
+  return (await res.json()).categories ?? [];
+}
+
+export async function setMicrosoftEventCategories(accessToken: string, eventId: string, categories: string[]): Promise<void> {
+  const res = await fetch(`${GRAPH_URL}/me/events/${encodeURIComponent(eventId)}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ categories }),
+  });
+  if (!res.ok) throw new Error(`Failed to categorize Outlook event: ${res.status}`);
+}

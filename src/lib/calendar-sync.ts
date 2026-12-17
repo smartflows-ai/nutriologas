@@ -3,11 +3,12 @@
 // The DB row is the source of truth. The sync helpers are best-effort: a calendar failure is
 // logged and never fails a booking.
 import { AppProvider, Prisma } from "@prisma/client";
+import { categoriesChange, googleColorChange, googleColorIdFor } from "@/lib/calendar-color";
 import { prisma } from "@/lib/db";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
-import { createCalendarEvent, deleteCalendarEvent, fetchCalendarEvents, updateCalendarEvent } from "@/lib/google-calendar";
+import { createCalendarEvent, getCalendarEventColor, setCalendarEventColor, deleteCalendarEvent, fetchCalendarEvents, updateCalendarEvent } from "@/lib/google-calendar";
 import {
-  createMicrosoftEvent,
+  createMicrosoftEvent, getMicrosoftEventCategories, setMicrosoftEventCategories,
   deleteMicrosoftEvent,
   fetchMicrosoftEvents,
   parseGraphDateTime,
@@ -340,5 +341,32 @@ export async function syncCalendarDelete(tenantId: string, link: SyncTarget): Pr
   } catch (err) {
     console.error("[calendar-sync] Could not delete calendar event:", err);
     return false;
+  }
+}
+
+/**
+ * Marks the mirror event of a confirmed visit (the business color in Google, a category in Outlook), or removes the
+ * mark. What the business set by hand stays. Best effort: it never fails the confirmation. An imported visit's event is never written (#189).
+ */
+export async function syncCalendarConfirmed(
+  tenantId: string,
+  link: SyncTarget,
+  mark: { confirmed: boolean; primaryColor: string | null; label: string; ourLabels: readonly string[] },
+): Promise<void> {
+  if (isImported(link) || !link.externalProvider || !link.externalEventId) return;
+  try {
+    const token = await getAppToken(tenantId, link.externalProvider);
+    if (!token) return;
+    if (link.externalProvider === "GOOGLE") {
+      const current = await getCalendarEventColor(token, link.externalEventId);
+      const next = googleColorChange(current, googleColorIdFor(mark.primaryColor), mark.confirmed);
+      if (next) await setCalendarEventColor(token, link.externalEventId, next);
+    } else {
+      const current = await getMicrosoftEventCategories(token, link.externalEventId);
+      const next = categoriesChange(current, mark.label, mark.ourLabels, mark.confirmed);
+      if (next) await setMicrosoftEventCategories(token, link.externalEventId, next);
+    }
+  } catch (err) {
+    console.error("[calendar-sync] Could not mark the calendar event:", err instanceof Error ? err.message : "error");
   }
 }

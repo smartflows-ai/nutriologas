@@ -155,7 +155,7 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   const days = Array.from(new Set(all.map((a) => dayOf(String(a.appointmentDate)))));
 
   const showDeleted = status === "DELETED" && canSeeDeleted;
-  const matchesStatus = (a: { source?: string; status: string }) => showDeleted || matchesAgendaFilter(a, status);
+  const matchesStatus = (a: { source?: string; status: string; customerConfirmedAt?: Date | null }) => showDeleted || matchesAgendaFilter(a, status);
 
   const matchesSearch = (a: any) =>
     !q ||

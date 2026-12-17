@@ -40,6 +40,9 @@ function visit(overrides: Partial<ReminderVisit> = {}): ReminderVisit {
     reminderSentAt: null,
     reminderAttempts: 0,
     customerConfirmedAt: null,
+    confirmationRequestedAt: null,
+    confirmationDeadlineAt: null,
+    timeSetAt: null,
     autoReleasedAt: null,
     externalProvider: "GOOGLE",
     externalEventId: "evt-1",
@@ -57,7 +60,7 @@ function fakeDeps() {
       calls.texts.push(text);
       return { success: true };
     },
-    markSent: async (id) => void calls.marked.push(id),
+    markSent: async (v) => void calls.marked.push(v.id),
     recordFailure: async () => undefined,
     charge: async () => undefined,
     release: async (v) => {
@@ -153,6 +156,8 @@ test("rule 3: a visit that is not imported is released exactly as before", async
       externalEventId: null,
       appointmentDate: new Date(NOW.getTime() + 1 * HOUR),
       reminderSentAt: new Date(NOW.getTime() - 20 * HOUR),
+      confirmationRequestedAt: new Date(NOW.getTime() - 20 * HOUR),
+      confirmationDeadlineAt: new Date(NOW.getTime() - HOUR),
     });
     const { result, calls } = await run([overdue]);
     assert.equal(result.released, 1, String(bookingChannel));

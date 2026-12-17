@@ -3,6 +3,7 @@
 // Used by internal API endpoints that n8n calls.
 
 import { clinicDateTime } from "./clinic-time";
+import type { GoogleEventColor } from "@/lib/calendar-color";
 import { fetchEventPages } from "./google-event-pages";
 
 // Wall-clock times here are the business's own (Tenant.timeZone, ticket #111): every function receives the zone.
@@ -453,4 +454,25 @@ export function buildConfirmationEmail(eventData: {
   </table>
 </body>
 </html>`;
+}
+
+// The color we wrote is remembered on the event itself, so a color the business set by hand is never removed.
+const COLOR_MARK = "naConfirmedColor";
+const eventUrl = (eventId: string) => `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`;
+
+export async function getCalendarEventColor(accessToken: string, eventId: string): Promise<GoogleEventColor> {
+  const res = await fetch(eventUrl(eventId), { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!res.ok) throw new Error(`Failed to read event: ${res.status}`);
+  const event = await res.json();
+  return { colorId: event.colorId ?? null, mark: event.extendedProperties?.private?.[COLOR_MARK] ?? null };
+}
+
+/** Writes the color (null removes it) and our mark. No attendee is notified. */
+export async function setCalendarEventColor(accessToken: string, eventId: string, next: GoogleEventColor): Promise<void> {
+  const res = await fetch(eventUrl(eventId), {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ colorId: next.colorId, extendedProperties: { private: { [COLOR_MARK]: next.mark } } }),
+  });
+  if (!res.ok) throw new Error(`Failed to color event: ${res.status}`);
 }

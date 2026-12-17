@@ -1,5 +1,6 @@
 // src/lib/patients.ts
 // Patient history: visits grouped by patientKey (normalized phone digits, see src/lib/patient-key.ts).
+import { confirmationState, shownStatusOf } from "@/lib/confirmation-state";
 import { prisma } from "@/lib/db";
 import { isSyntheticEmail, type KnownPatient } from "@/lib/patient-intake";
 import { splitVisitNotes } from "@/lib/visit-notes";
@@ -88,6 +89,9 @@ export async function getPatientTimeline(
         appointmentDate: true,
         durationMinutes: true,
         status: true,
+      customerConfirmedAt: true,
+      confirmationRequestedAt: true,
+      autoReleasedAt: true,
         notes: true,
         customerName: true,
         customerPhone: true,
@@ -126,7 +130,9 @@ export async function getPatientTimeline(
     id: a.id,
     date: a.appointmentDate,
     durationMinutes: a.durationMinutes,
-    status: a.status,
+    // CONFIRMED only with a real confirmation, like the agenda.
+    status: shownStatusOf(a),
+    confirmation: confirmationState(a),
     service: a.product?.name ?? null,
     petId: a.petId,
     petName: a.pet?.name ?? null,

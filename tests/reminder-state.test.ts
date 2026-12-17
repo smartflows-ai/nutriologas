@@ -22,6 +22,13 @@ test("a successful send marks the reminder and clears every failure field", () =
   });
 });
 
+test("only a message that asked to confirm records the request and its deadline", () => {
+  const deadline = new Date(NOW.getTime() + 3_600_000);
+  assert.equal(sentState(NOW, { deadline }).confirmationRequestedAt, NOW);
+  assert.equal(sentState(NOW, { deadline }).confirmationDeadlineAt, deadline);
+  assert.equal("confirmationRequestedAt" in sentState(NOW), false);
+});
+
 test("a failed send counts one more attempt and keeps the reason and time", () => {
   assert.deepEqual(failedSendState(2, "WhatsApp no está conectado para este negocio", NOW), {
     reminderAttempts: 3,
@@ -44,7 +51,10 @@ test("an empty reason still leaves a readable text", () => {
 });
 
 test("rescheduling resets the reminder, the confirmation and the failure fields", () => {
-  assert.deepEqual(rescheduleResetState(), {
+  assert.deepEqual(rescheduleResetState(NOW), {
+    confirmationRequestedAt: null,
+    confirmationDeadlineAt: null,
+    timeSetAt: NOW,
     reminderSentAt: null,
     customerConfirmedAt: null,
     autoReleasedAt: null,

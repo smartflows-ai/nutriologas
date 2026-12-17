@@ -15,9 +15,12 @@ const APPT = new Date("2026-12-11T17:00:00.000Z");
 const ASKS = { reminderLeadMinutes: 24 * 60, confirmationRequired: true };
 const PLAIN = { reminderLeadMinutes: 24 * 60, confirmationRequired: false };
 
-const v = (o: { bookingChannel?: string | null; reminderSentAt?: Date | null; createdAt?: Date }) => ({
+const v = (o: { bookingChannel?: string | null; reminderSentAt?: Date | null; createdAt?: Date; asked?: Date | null; deadline?: Date | null }) => ({
   bookingChannel: o.bookingChannel ?? null,
   reminderSentAt: o.reminderSentAt ?? null,
+  // By default a sent reminder asked to confirm and stated a deadline.
+  confirmationRequestedAt: "asked" in o ? o.asked ?? null : o.reminderSentAt ?? null,
+  confirmationDeadlineAt: "deadline" in o ? o.deadline ?? null : o.reminderSentAt ? APPT : null,
   createdAt: o.createdAt ?? new Date(APPT.getTime() - 72 * HOUR),
   appointmentDate: APPT,
 });
@@ -37,6 +40,11 @@ test("a visit that is not imported: listed only once its reminder went out, with
   }
 });
 
+test("a visit asked by hand has no deadline and says so; a plain reminder alone is not a request", () => {
+  assert.deepEqual(queueEntry(v({ asked: SENT, deadline: null }), ASKS), { imported: false, note: "no_deadline", canRelease: true });
+  assert.equal(queueEntry(v({ reminderSentAt: SENT, asked: null }), ASKS), null);
+});
+
 test("imported and asked to confirm: never cancels by itself, the team may release it", () => {
   assert.deepEqual(queueEntry(v({ bookingChannel: "IMPORT", reminderSentAt: SENT }), ASKS), {
     imported: true,
@@ -46,7 +54,7 @@ test("imported and asked to confirm: never cancels by itself, the team may relea
 });
 
 test("imported with only the plain reminder (confirmation off): listed, no Liberar ahora", () => {
-  assert.deepEqual(queueEntry(v({ bookingChannel: "IMPORT", reminderSentAt: SENT }), PLAIN), {
+  assert.deepEqual(queueEntry(v({ bookingChannel: "IMPORT", reminderSentAt: SENT, asked: null }), PLAIN), {
     imported: true,
     note: "imported_plain",
     canRelease: false,
@@ -71,7 +79,7 @@ test("the list asks the database for the visits of today's rule plus the importe
   assert.deepEqual(IMPORTED_NOT_MESSAGED, {
     status: { in: ["PENDING", "CONFIRMED"] },
     bookingChannel: "IMPORT",
-    reminderSentAt: null,
+    confirmationRequestedAt: null,
     customerConfirmedAt: null,
     autoReleasedAt: null,
   });

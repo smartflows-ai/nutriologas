@@ -10,6 +10,7 @@ import { releaseVisit } from "@/lib/reminder-actions";
 import { locationTextForBot } from "@/lib/location";
 import { recordMessageCharge, reminderCostUsd } from "@/lib/credits";
 import { failedSendState, sentState } from "@/lib/reminder-state";
+import { visitSendKey } from "@/lib/confirmation-state";
 import type { ReminderDeps, ReminderVisit } from "@/lib/reminder-run";
 import { customerMeetUrl } from "@/lib/short-links";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
@@ -29,10 +30,14 @@ export const realReminderDeps: ReminderDeps = {
       purpose: "TRANSACTIONAL",
       consent: "YES",
       urgent: true,
-      idempotencyKey: `reminder:${visit.id}`,
+      idempotencyKey: visitSendKey("reminder", visit),
     }),
-  markSent: async (id, now) => {
-    await prisma.appointment.update({ where: { id }, data: sentState(now) });
+  // Only the time the message named: a visit moved while it was being sent keeps its reset marks.
+  markSent: async (visit, now, asked) => {
+    await prisma.appointment.updateMany({
+      where: { id: visit.id, appointmentDate: visit.appointmentDate, deletedAt: null },
+      data: sentState(now, asked),
+    });
   },
   recordFailure: async (visit, reason, now) => {
     try {
@@ -57,6 +62,7 @@ export const realReminderDeps: ReminderDeps = {
         customerName: visit.customerName,
         whatsappConsentAt: visit.whatsappConsentAt,
         appointmentDate: visit.appointmentDate,
+        timeSetAt: visit.timeSetAt,
         externalProvider: visit.externalProvider,
         externalEventId: visit.externalEventId,
         bookingChannel: visit.bookingChannel ?? null,
@@ -68,6 +74,7 @@ export const realReminderDeps: ReminderDeps = {
         cancellationTemplate: visit.tenant.cancellationTemplate,
       },
       now,
+      { deadlinePassed: true },
     ),
 };
 
@@ -93,6 +100,9 @@ export async function loadReminderVisits(now: Date, appointmentId?: string): Pro
       reminderAttempts: true,
       customerConfirmedAt: true,
       autoReleasedAt: true,
+      confirmationRequestedAt: true,
+      confirmationDeadlineAt: true,
+      timeSetAt: true,
       externalProvider: true,
       externalEventId: true,
       bookingChannel: true,

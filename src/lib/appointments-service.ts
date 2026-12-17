@@ -18,11 +18,13 @@ import {
   dateKeyInClinicZone,
   getExternalBusyPeriods,
   getNativeBusyPeriods,
+  syncCalendarConfirmed,
   syncCalendarCreate,
   syncCalendarDelete,
   syncCalendarUpdate,
 } from "@/lib/calendar-sync";
 import { newMeetShortCode } from "@/lib/short-links";
+import { customerTexts } from "@/lib/reminder-messages";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
 
 export const appointmentInclude = {
@@ -105,17 +107,49 @@ export async function lockDay<T>(
   });
 }
 
+/**
+ * Puts the mark of a confirmed visit on its calendar event. `clear` also removes it from a visit that is no longer
+ * confirmed (moved to another time). Never throws.
+ */
+export async function syncVisitColor(tenantId: string, visitId: string, options: { clear?: boolean } = {}): Promise<void> {
+  try {
+    const visit = await prisma.appointment.findFirst({
+      where: { id: visitId, tenantId, deletedAt: null },
+      select: {
+        customerConfirmedAt: true,
+        externalProvider: true,
+        externalEventId: true,
+        bookingChannel: true,
+        tenant: { select: { messageLanguage: true, theme: { select: { primaryColor: true } } } },
+      },
+    });
+    if (!visit || (!visit.customerConfirmedAt && !options.clear)) return;
+    await syncCalendarConfirmed(tenantId, visit, {
+      confirmed: visit.customerConfirmedAt !== null,
+      primaryColor: visit.tenant.theme?.primaryColor ?? null,
+      label: customerTexts(visit.tenant.messageLanguage).calendarConfirmedLabel,
+      // Both languages: the business may have changed it since the category was written.
+      ourLabels: ["es", "en"].map((language) => customerTexts(language).calendarConfirmedLabel),
+    });
+  } catch (error: unknown) {
+    console.error("[calendar] color sync failed", error instanceof Error ? error.name : "error");
+  }
+}
+
 export async function linkCreated(id: string, link: CalendarLink, meetUrl: string | null) {
   const data = { externalProvider: link.externalProvider, externalEventId: link.externalEventId, meetUrl };
   // An online visit with a video call gets its own short code (the customer's link on the business subdomain).
   // A code that is already taken is rare (about 2e14 combinations); draw another one a few times, then fail loudly.
   for (let attempt = 0; ; attempt++) {
     try {
-      return await prisma.appointment.update({
+      const linked = await prisma.appointment.update({
         where: { id },
         data: meetUrl ? { ...data, meetShortCode: newMeetShortCode() } : data,
         include: appointmentInclude,
       });
+      // A visit that is already confirmed (booked so by the team) gets its mark with its new event.
+      if (linked.customerConfirmedAt) await syncVisitColor(linked.tenantId, id);
+      return linked;
     } catch (error) {
       const taken = (error as { code?: string })?.code === "P2002";
       if (!meetUrl || !taken || attempt >= 2) throw error;
@@ -262,6 +296,7 @@ export async function rescheduleAppointment(input: RescheduleInput) {
   if (!updated) return { ok: false as const, reason: "slot_unavailable" as const };
 
   await syncCalendarUpdate(input.tenantId, appointment, { start: input.newStart, end });
+  await syncVisitColor(input.tenantId, appointment.id, { clear: true });
   return { ok: true as const, appointment: updated };
 }
 
