@@ -18,7 +18,7 @@ shop/       Navbar ProductCard ProductGallery ProductSort HeroCarousel AddToCart
             BookingFlow (pet fields for VETERINARY|PET_CARE) ConektaCheckout
             CustomerAppointmentsList ReviewForm ReviewSection WhatsAppButton SessionProviderWrapper
 admin/      AdminSidebar (serviceFirst label, integration filtering) CreditsBadge CreditsDrawer(portal)
-            TrialBanner TrialExpiredGate ReminderSettingsCard ReminderMessagesCard (deadline-time button only in the confirmation field)
+            TrialBanner TrialExpiredGate ReminderTimingBlock (in MessagesTab) ReminderMessagesCard (deadline-time button only in the confirmation field)
             PendingConfirmations VisitNoteDialog ImageCropperModal FormPanel Pagination ConfirmModal
             SessionWatch (admin layout; on each section change fetches /api/auth/session and redirects when access is locked)
             team/       TeamManager TeamUserRow NewTeamUserForm TempPasswordDialog useTeam (data hook)

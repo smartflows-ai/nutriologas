@@ -14,6 +14,7 @@ interface Props {
   step: number;
   onCommit: (value: number) => void;
   className?: string;
+  disabled?: boolean;
 }
 
 const EPSILON = 1e-9;
@@ -24,7 +25,7 @@ export function isValidStep(value: number, min: number, max: number, step: numbe
   return Math.abs(remainder - Math.round(remainder)) < EPSILON;
 }
 
-export default function NumberField({ id, value, min, max, step, onCommit, className = "" }: Props) {
+export default function NumberField({ id, value, min, max, step, onCommit, className = "", disabled = false }: Props) {
   const [draft, setDraft] = useState(String(value));
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -42,6 +43,7 @@ export default function NumberField({ id, value, min, max, step, onCommit, class
       min={min}
       max={max}
       step={step}
+      disabled={disabled}
       value={draft}
       onChange={(event) => {
         const text = event.target.value;

@@ -11,12 +11,14 @@ import type { Bubble, MessageField } from "./messages-model";
 interface Props {
   bubble: Bubble;
   dimmed: boolean;
+  /** False when the business turned this message off: its text cannot be edited until it is turned back on. */
+  editable?: boolean;
   /** Shown under the bubble: the thanks switch, the "reminders are off" link. */
   footer?: ReactNode;
   onEdit: (field: MessageField, opener: HTMLButtonElement) => void;
 }
 
-export default function MessageBubble({ bubble, dimmed, footer, onEdit }: Props) {
+export default function MessageBubble({ bubble, dimmed, editable = true, footer, onEdit }: Props) {
   const { t } = useTranslation();
   const cm = t.crm.customMessages;
   const item = cm.items[bubble.id];
@@ -55,9 +57,10 @@ export default function MessageBubble({ bubble, dimmed, footer, onEdit }: Props)
               <button
                 type="button"
                 onClick={(event) => onEdit(segment.field, event.currentTarget)}
+                disabled={!editable}
                 aria-label={cm.editAria.replace("{name}", name)}
                 title={cm.edit}
-                className="shrink-0 inline-flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 -m-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white"
+                className="shrink-0 inline-flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 -m-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
               >
                 <Pencil size={16} />
               </button>

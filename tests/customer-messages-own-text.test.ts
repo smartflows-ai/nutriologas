@@ -129,12 +129,14 @@ test("the thanks message goes out once per visit, as a notice of the visit", () 
   assert.match(thanks, /row\.patientKey \?\? patientKeyOf\(row\.customerPhone\)/);
 });
 
-test("the screen: a fourth tab, the old card is gone from AI settings, the settings card links to it", () => {
+test("the screen: a fourth tab, the old reminder card is gone from AI settings, its timing lives in the messages tab", () => {
   const page = read("src/app/admin/whatsapp/page.tsx");
   assert.match(page, /activeTab === "messages"/);
-  assert.match(page, /<MessagesTab onGoToSettings/);
+  assert.match(page, /<MessagesTab \/>/);
   assert.doesNotMatch(page, /ReminderMessagesCard/);
-  assert.match(page, /ReminderSettingsCard onGoToMessages/);
+  // The timing block lives inside the messages tab, not in the settings tab.
+  assert.doesNotMatch(page, /ReminderSettingsCard/);
+  assert.match(read("src/components/admin/whatsapp/messages/MessagesTab.tsx"), /<ReminderTimingBlock/);
   assert.equal(es.crm.whatsapp.tabMessages, "Mensajes personalizados");
   assert.equal(en.crm.whatsapp.tabMessages, "Custom messages");
   const editor = read("src/components/admin/whatsapp/messages/MessageEditor.tsx");

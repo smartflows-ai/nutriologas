@@ -640,7 +640,17 @@ export interface Translations {
       pieceNote: string;
       legacyNote: string;
       remindersOff: string;
-      goToSettings: string;
+      timingTitle: string;
+      timingHelp: string;
+      leadLine: string;
+      summaryOff: string;
+      summaryOn: string;
+      summaryConfirm: string;
+      summaryNoConfirm: string;
+      summaryRelease: string;
+      unsavedChanges: string;
+      saveTiming: string;
+      timingSaved: string;
       thanksToggle: string;
       thanksHelp: string;
       thanksOn: string;
@@ -671,8 +681,6 @@ export interface Translations {
       cannotSaveFields: string;
       loadError: string;
       saveError: string;
-      settingsLinkText: string;
-      settingsLinkLabel: string;
       items: Record<"reminder" | "confirmed" | "moved" | "cancelled" | "released" | "completion" | "greeting", { title: string; when: string; usedIn: string }>;
       pieces: Record<"reminderTemplate" | "confirmationTemplate" | "deadlineNoticeTemplate" | "confirmedTemplate" | "movedTemplate" | "cancelledTemplate" | "cancellationTemplate" | "completionTemplate" | "greetingTemplate", string>;
     };

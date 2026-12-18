@@ -16,7 +16,6 @@ import { bubbleTextOf } from "@/components/admin/whatsapp/media/media-view";
 import { translateApiError } from "@/i18n/validation";
 import PendingConfirmations from "@/components/admin/PendingConfirmations";
 import MessagesTab from "@/components/admin/whatsapp/messages/MessagesTab";
-import ReminderSettingsCard from "@/components/admin/ReminderSettingsCard";
 import WhatsAppRiskCard from "@/components/admin/WhatsAppRiskCard";
 import { useCan, useCanOpen, useTenantMeta } from "@/components/admin/TenantMeta";
 import { toast } from "@/hooks/useToast";
@@ -802,7 +801,7 @@ function WhatsAppPageContent() {
         </div>
       ) : activeTab === "messages" ? (
         <div className="flex-1 overflow-y-auto scrollbar-slim p-8 max-w-5xl mx-auto w-full">
-          <MessagesTab onGoToSettings={() => setActiveTab("settings")} />
+          <MessagesTab />
         </div>
       ) : (
         /* Settings Tab */
@@ -889,7 +888,6 @@ function WhatsAppPageContent() {
           <div className="mt-8 space-y-8">
             {canAssignHelpChats && <HelpSettingsCard />}
             <WhatsAppRiskCard />
-            <ReminderSettingsCard onGoToMessages={() => setActiveTab("messages")} />
           </div>
         </div>
       )}

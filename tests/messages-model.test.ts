@@ -99,7 +99,7 @@ test("the sample fills every tag, leaves no bracket and says nothing real", () =
 });
 
 test("the reminder is one bubble of three pieces; a saved request with the deadline is a whole message", () => {
-  const reminder = MESSAGES[0];
+  const reminder = MESSAGES.find((m) => m.id === "reminder")!;
   const plain = bubbleOf(reminder, NONE, "es", false);
   assert.deepEqual(plain.segments.map((s) => s.field), ["reminderTemplate", "confirmationTemplate", "deadlineNoticeTemplate"]);
   assert.equal(plain.legacyWhole, false);

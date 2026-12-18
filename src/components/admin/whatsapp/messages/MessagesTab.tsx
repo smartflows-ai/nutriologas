@@ -11,22 +11,21 @@ import { es } from "@/i18n/es";
 import { en } from "@/i18n/en";
 import MessageBubble from "./MessageBubble";
 import MessageEditor from "./MessageEditor";
+import ReminderTimingBlock, { type TimingSettings } from "./ReminderTimingBlock";
+import { fill } from "@/lib/utils";
 import {
   SECTION_ORDER, SWITCH_OF, bubbleOf, customizedCount, dimReason, visibleMessages,
   type MessageField, type MessageLanguage, type SectionId, type SwitchField, type Texts,
 } from "./messages-model";
 
-interface Settings extends Texts {
+interface Settings extends Texts, TimingSettings {
   messageLanguage: MessageLanguage;
-  remindersEnabled: boolean;
   bookingEnabled: boolean;
   usesPets: boolean;
   completionMessageEnabled: boolean;
   confirmedNoticeEnabled: boolean;
   movedNoticeEnabled: boolean;
   cancelledNoticeEnabled: boolean;
-  confirmationRequired: boolean;
-  autoReleaseEnabled: boolean;
   ownerName?: string | null;
   locationReady?: boolean;
 }
@@ -53,7 +52,7 @@ async function patch(body: Record<string, unknown>): Promise<{ ok: true; data: R
   return res.ok ? { ok: true, data } : { ok: false, code: data?.error };
 }
 
-export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => void }) {
+export default function MessagesTab() {
   const { t } = useTranslation();
   const tx = t.crm.business;
   const cm = t.crm.customMessages;
@@ -178,6 +177,11 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
         </div>
       </div>
 
+      <ReminderTimingBlock
+        settings={settings}
+        onSaved={(saved) => setSettings((current) => (current ? { ...current, ...saved } : current))}
+      />
+
       {SECTION_ORDER.map((section) => {
         const inSection = shown.filter((m) => m.section === section);
         if (inSection.length === 0) return null;
@@ -196,20 +200,21 @@ export default function MessagesTab({ onGoToSettings }: { onGoToSettings: () => 
                   key={def.id}
                   bubble={bubbleOf(def, settings, language, settings.usesPets, { asks: flags.asks, releases: flags.releases })}
                   dimmed={dimmed}
+                  editable={switchField === undefined || settings[switchField]}
                   onEdit={(field, button) => {
                     opener.current = button;
                     setEditing(field);
                   }}
                   footer={
                     <>
+                      {def.id === "reminder" && (
+                        <p className="text-xs text-gray-600 dark:text-gray-400">
+                          {fill(cm.leadLine, { hours: settings.reminderLeadMinutes / 60 })}
+                        </p>
+                      )}
                       {reason !== null && (
                         <p className="text-xs text-gray-600 dark:text-gray-400">
-                          {reason === "reminders" ? cm.remindersOff : cm.releaseOff}{" "}
-                          {reason === "reminders" && (
-                            <button type="button" onClick={onGoToSettings} className="font-medium underline text-gray-900 dark:text-white">
-                              {cm.goToSettings}
-                            </button>
-                          )}
+                          {reason === "reminders" ? cm.remindersOff : cm.releaseOff}
                         </p>
                       )}
                       {switchField && (

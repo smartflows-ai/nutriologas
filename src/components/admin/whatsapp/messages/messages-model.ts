@@ -55,6 +55,7 @@ export interface MessageDef {
 }
 
 export const MESSAGES: readonly MessageDef[] = [
+  { id: "greeting", section: "first", needsBooking: false, pieces: [{ field: "greetingTemplate", kind: "greeting", defaultKey: "greetingTemplate" }] },
   {
     id: "reminder",
     section: "before",
@@ -78,10 +79,9 @@ export const MESSAGES: readonly MessageDef[] = [
     pieces: [{ field: "cancellationTemplate", kind: "cancellation", defaultKey: "cancellationTemplate" }],
   },
   { id: "completion", section: "after", needsBooking: true, pieces: [{ field: "completionTemplate", kind: "completion", defaultKey: "completionTemplate" }] },
-  { id: "greeting", section: "first", needsBooking: false, pieces: [{ field: "greetingTemplate", kind: "greeting", defaultKey: "greetingTemplate" }] },
 ];
 
-export const SECTION_ORDER: readonly SectionId[] = ["before", "confirmed", "change", "after", "first"];
+export const SECTION_ORDER: readonly SectionId[] = ["first", "before", "confirmed", "change", "after"];
 
 /** Every piece, flat. */
 export const ALL_PIECES: readonly PieceDef[] = MESSAGES.flatMap((m) => m.pieces);
