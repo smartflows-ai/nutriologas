@@ -15,6 +15,7 @@ import {
   webhookHeaders,
 } from "@/lib/messaging/evolution-adapter";
 import { WEBHOOK_BASE64, WEBHOOK_BASE64_META } from "@/lib/wa-webhook-rev";
+import { carryPreviousPhone } from "@/lib/whatsapp-line-keep";
 
 export async function POST(req: NextRequest) {
   try {
@@ -94,6 +95,14 @@ export async function POST(req: NextRequest) {
     // A new code starts its own lifetime; refreshes are counted from zero.
     const qrMeta = qrCode ? { qrIssuedAt: Date.now(), qrRefreshes: 0 } : {};
 
+    // A row kept by a disconnect holds the line's previous number until the new one is known (the owner's pause rule,
+    // phoneLearnedPatch); the rest of the old metadata belongs to the old connection.
+    const kept = await prisma.connectedApp.findUnique({
+      where: { tenantId_provider: { tenantId, provider: "WHATSAPP" } },
+      select: { metadata: true },
+    });
+    const previousPhone = carryPreviousPhone(kept?.metadata);
+
     // Guardar en connected_apps. Only write accessToken when we actually have the instance token,
     // so a reconnect that could not read it never overwrites a good stored token with an empty string.
     await prisma.connectedApp.upsert({
@@ -106,7 +115,7 @@ export async function POST(req: NextRequest) {
         waQrCode: qrCode,
         waWebhookUrl: webhookUrl,
         connectedByUserId: userId,
-        metadata: { instanceName, webhookUrl, ...qrMeta, ...webhookMark },
+        metadata: { instanceName, webhookUrl, ...qrMeta, ...webhookMark, ...previousPhone },
       },
       create: {
         tenantId,

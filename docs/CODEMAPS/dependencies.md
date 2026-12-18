@@ -11,7 +11,7 @@ Cloudinary              uploads, banners  newaigent/<tenantId>/...              
 Google Calendar         OAuth + events on the PRIMARY calendar; token refresh policy in lib/oauth-refresh.ts   lib/google-calendar.ts, lib/connected-apps.ts
 Microsoft Graph         Outlook events (Calendars.ReadWrite)                        lib/microsoft-calendar.ts
 Meta Graph (FB/IG)      campaigns publishing via n8n                                api/apps/oauth/facebook
-Evolution API           WhatsApp send/receive, QR                                   lib/messaging/evolution-adapter.ts (the only client), lib/whatsapp.ts, lib/whatsapp-qr.ts, lib/whatsapp-disconnect*.ts
+Evolution API           WhatsApp send/receive, QR                                   lib/messaging/evolution-adapter.ts (the only client), lib/whatsapp.ts, lib/whatsapp-qr.ts, lib/whatsapp-disconnect*.ts (row kept on disconnect: lib/whatsapp-line-keep.ts)
 Google Places (new)     address search, server only GOOGLE_MAPS_API_KEY             api/places/*
 Google Maps JavaScript  map with a pin in Negocio; browser key NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY (never the server key)   lib/google-maps-browser.ts, components/shared/MapPointPicker.tsx
 Private file store      S3 protocol, five WA_MEDIA_STORE_* variables, key limited to the store; WhatsApp chat files for 30 days   lib/wa-media-storage.ts (the only door)
