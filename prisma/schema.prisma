@@ -278,6 +278,7 @@ model WhatsAppChat {
   helpTakenAt DateTime?
   helpAssignedAt DateTime? // when the owner put the assistant in charge (the in-app notice and the WhatsApp reminder start from it)
   helpCustomerWroteAt DateTime? // the customer wrote again while the chat needed a person and nobody had taken it
+  helpResolvedAt DateTime? // when a person marked the chat handled; a customer message older than this never reopens it (prisma/sql/43-help-resolved-at)
   helpProductId String? // catalog item the customer asked about (item_inquiry); prisma/sql/37-product-bot-handling
   // Opt-out (feat/whatsapp-ban-prevention): the customer asked to stop receiving messages. src/lib/wa-optout.ts
   optedOutAt  DateTime?

@@ -18,6 +18,7 @@ export const HELP_CHAT_SELECT = {
   helpOwnerNotifiedAt: true,
   helpTakenAt: true,
   helpAssignedAt: true,
+  helpResolvedAt: true,
 } as const;
 
 export const HELP_TENANT_SELECT = { id: true, slug: true, customDomain: true, helpEscalationMinutes: true } as const;

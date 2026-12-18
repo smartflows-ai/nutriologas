@@ -22,6 +22,8 @@ export interface HelpChatRow {
   helpOwnerNotifiedAt: Date | null;
   helpTakenAt: Date | null;
   helpAssignedAt?: Date | null;
+  /** When a person marked the chat handled (prisma/sql/43-help-resolved-at). Null: never. */
+  helpResolvedAt?: Date | null;
 }
 
 export interface HelpTenant {
@@ -166,6 +168,8 @@ export async function detectUnanswered(
   const candidates = await source.loadCandidates();
   let raised = 0;
   for (const { chat, tenant, lastInboundAt } of candidates) {
+    // Marked handled after this message: a person already dealt with it. Only a newer message can open a request.
+    if (chat.helpResolvedAt && lastInboundAt.getTime() <= chat.helpResolvedAt.getTime()) continue;
     const reason = unansweredReason(now, lastInboundAt, UNANSWERED_MINUTES);
     if (!reason) continue;
     const outcome = await raiseHelpOnChat(deps, tenant, chat, reason, now);

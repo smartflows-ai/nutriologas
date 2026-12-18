@@ -2,6 +2,12 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: marking a chat handled brought the same alert back (2026-12-18, branch `fix/help-resolve-no-repeat`, not pushed, no PR)
+- Found in the executions of "NewAigent - Appointment Reminders" (read-only): the runs of 20:06 and 21:51 UTC raised 6 "unanswered" requests each, the runs in between 0. Marking a chat handled without writing a reply reset its help state, and the next run raised it again because the customer's message was still the last one.
+- Fix: nullable `WhatsAppChat.helpResolvedAt` (`prisma/sql/43-help-resolved-at`), stamped by `resolvePatch`, read by `detectUnanswered`. Tests first (4 failed, then passed); the SQL equals the `prisma migrate diff` output and ran up, down, up on a throwaway local copy; end to end on the local QA app: 10 of 10 (alert once, no alert after marking handled over three runs, a new customer message opens a request again, another chat unaffected). Full suite: the same 31 failures as before, none about help; `tsc` clean.
+- **Do not deploy before `prisma/sql/43-help-resolved-at/up.sql` is applied to production** (database first, after a verified backup and approval). Without the column the chat select fails.
+- Not checked: why the same 6 chats have the customer's message as the last one (a "gracias"? a message type that needs no answer?), and a real run against production.
+
 ### Pending: the bot offers free times before shared ones (2026-12-16, branch `fix/bot-free-slots-first`, draft PR #237, main merged in on 2026-12-17; deploy only with the developer's yes)
 - Plan `.claude/plans/bot-libres-primero.plan.md` (approved 2026-12-16). Found at doctorgcenter: on Saturday 19-dic the bot booked a Check Up at 10:30 over a Colposcopía (10:00-11:00) while 09:00 was empty. Two causes: its space "consultorio" had 2 places and held services of the same doctor, and the bot offered shared times like empty ones.
 - The business fixed its configuration on 2026-12-16 (checked read-only): "consultorio" with 1 place and every service of the doctor; the vaccine in its own space "vacunas". Two visits that already overlapped stay as they are (19-dic 10:30, handled by the assistant; 16-ene 10:00, two imported consultations); the owner watches new overlaps these days.

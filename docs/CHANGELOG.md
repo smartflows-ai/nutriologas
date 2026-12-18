@@ -6,6 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 > Note of 2026-12-06: the six sections below that name a pull request are merged and in production. The older sections keep the "[Unreleased]" label they were written with; it is a label of this file, not their state.
 
+## 2026-12-18 — Marking a chat handled no longer brings the same alert back (branch fix/help-resolve-no-repeat)
+
+### Fixed
+- Marking a chat as handled without writing a reply made the owner or assistant get the "customer without an answer" alert again after each marking: the 15-minute job saw the chat with no help state and the customer's message still last, and opened a new request. `resolvePatch` now stamps `helpResolvedAt` (`prisma/sql/43-help-resolved-at`, nullable, not applied to production yet), and `detectUnanswered` ignores a customer message that is not newer than that time. A message written afterwards still opens a request; a chat never marked handled behaves as before. Found in the executions of the reminders workflow (runs of 20:06 and 21:51 raised 6 alerts each, the runs between raised none).
+
 ## 2026-12-16 — Confirmation is read from facts, not from the visit status (PR #238, not merged)
 
 The bot books a visit as `CONFIRMED` before the customer answers, so the panel said "Confirmada" for visits nobody had confirmed.
