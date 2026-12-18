@@ -130,11 +130,10 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
         .filter(Boolean)
         .join(" · ");
 
-  const panelBorder = "rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900";
-
+  // Flat, like the message sections below it: a divider, not a second card inside the tab.
   return (
-    <details open className={`${panelBorder} group`}>
-      <summary className="flex cursor-pointer list-none items-start gap-3 p-5 [&::-webkit-details-marker]:hidden">
+    <details open className="group border-b border-gray-100 pb-8 dark:border-gray-800">
+      <summary className="flex cursor-pointer list-none items-start gap-3 pb-5 [&::-webkit-details-marker]:hidden">
         <BellRing size={20} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
         <span className="min-w-0 flex-1 space-y-1">
           <span className="block text-sm font-semibold text-gray-900 dark:text-white">{cm.timingTitle}</span>
@@ -142,7 +141,7 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
         </span>
       </summary>
 
-      <div className="space-y-5 border-t border-gray-100 p-5 dark:border-gray-800">
+      <div className="space-y-5">
         <p className="text-xs text-gray-500 dark:text-gray-400">{cm.timingHelp}</p>
 
         <label className="flex items-center justify-between gap-4">
