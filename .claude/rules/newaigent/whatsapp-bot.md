@@ -27,7 +27,7 @@ Flow: `n8n/workflows/n8n-chat-workflow-v2.json` ("NewAigent - WhatsApp Bot (Chat
 - **Input**: Evolution API → workflow webhook (`POST /:tenantSlug`) → guards (`messages.upsert`, `fromMe = false`, text and phone present).
 - **Tenant**: resolved from the Evolution instance name (`resolveBotTenant` in `src/lib/bot.ts`, looks up `waInstanceName` or `waInstanceId`). Never taken from the model.
 - **Customer identity**: their WhatsApp number. `normalizeCustomerPhone` prefers `remoteJidAlt`; a `@lid` without an alternative is rejected.
-- **Agent**: n8n Agent v2.2 with OpenRouter (paid models: primary `google/gemini-2.5-flash`, fallback `openai/gpt-4o-mini`; n8n credential), Postgres memory `whatsapp_bot_memory` (16-message window, key `instance:phone`) and 5 tools.
+- **Agent**: n8n Agent v2.2 with OpenRouter (paid models, chosen in the n8n node: primary `google/gemini-3.7-flash` in production since 2026-12-18, fallback `openai/gpt-4o-mini`; n8n credential; the provider cost table in `src/lib/credits.ts` has no entry for it, so an unlisted model is priced at the default rates, which only affects the platform's margin report, never what the business is billed), Postgres memory `whatsapp_bot_memory` (16-message window, key `instance:phone`) and 5 tools.
 - **Tools → internal endpoints** (`x-internal-key`):
 
   | Tool | Endpoint |
