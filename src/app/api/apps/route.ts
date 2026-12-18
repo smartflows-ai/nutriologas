@@ -6,6 +6,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { CAPABILITIES, isPlanLockedInCatalog, toolStatus } from "@/lib/capabilities";
 import { capabilityContextForTenant } from "@/lib/capability-guard";
+import { isLineDisconnected } from "@/lib/whatsapp-line-keep";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +31,13 @@ export async function GET() {
       connectedAt: true,
       connectedByUserId: true,
       metadata: true, // needed to surface igBusinessAccountId for the Meta card
+      waStatus: true,
     },
   });
 
-  // Safe-expose only non-sensitive metadata fields to the client
-  const safeApps = apps.map(app => {
+  // Safe-expose only non-sensitive metadata fields to the client. A WhatsApp row kept by a disconnect (its prompt and
+  // settings stay) has no line: the App Store shows the card as not connected, with its "Conectar" button.
+  const safeApps = apps.filter((app) => !isLineDisconnected(app)).map(app => {
     const meta = app.metadata as Record<string, unknown> | null;
     return {
       provider: app.provider,

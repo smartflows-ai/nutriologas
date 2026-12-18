@@ -808,6 +808,8 @@ export interface Translations {
       title: string;
       connected: string;
       connectedNoNumber: string;
+      disconnected: string;
+      reconnect: string;
       showList: string;
       hideList: string;
       tabChats: string;

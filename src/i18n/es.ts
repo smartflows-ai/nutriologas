@@ -931,6 +931,8 @@ export const es: Translations = {
       title: "Gestión de WhatsApp",
       connected: "Conectado:",
       connectedNoNumber: "Conectado",
+      disconnected: "Desconectado",
+      reconnect: "Conectar de nuevo",
       showList: "Mostrar lista",
       hideList: "Ocultar lista",
       tabChats: "Conversaciones",

@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { MAX_QR_REFRESHES, QR_TTL_MS, fetchEvolutionQr, markQrExpired, qrMetaOf, storeQr } from "@/lib/whatsapp-qr";
 import { connectionState, evolutionConfigFromEnv, fetchInstanceInfo, instanceKeyOf } from "@/lib/messaging/evolution-adapter";
 import { readOwnerPhone } from "@/lib/whatsapp-phone";
+import { phoneLearnedPatch } from "@/lib/whatsapp-line-keep";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -77,7 +78,9 @@ export async function GET(req: NextRequest) {
 
   // Si ya conectó, actualizar base de datos y limpiar QR
   if (isConnected) {
-    if (app.waStatus !== "connected" || app.waQrCode !== null || (phoneNumber && !app.waPhoneNumber) || tokenToStore) {
+    // A line connected again after a disconnect: the owner's pause rule, once its number is known.
+    const learned = phoneLearnedPatch(app.metadata, phoneNumber || app.waPhoneNumber);
+    if (app.waStatus !== "connected" || app.waQrCode !== null || (phoneNumber && !app.waPhoneNumber) || tokenToStore || learned) {
       await prisma.connectedApp.update({
         where: { tenantId_provider: { tenantId, provider: "WHATSAPP" } },
         data: {
@@ -85,6 +88,7 @@ export async function GET(req: NextRequest) {
           waQrCode: null, // limpiar QR
           waPhoneNumber: phoneNumber || app.waPhoneNumber,
           ...(tokenToStore ? { accessToken: tokenToStore } : {}),
+          ...(learned ?? {}),
         },
       });
 

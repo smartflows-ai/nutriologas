@@ -33,7 +33,8 @@ test("the config route fills a missing number from Evolution and never returns t
   const route = readFileSync("src/app/api/apps/whatsapp/config/route.ts", "utf8");
   assert.match(route, /needsPhoneBackfill\(app\)/);
   assert.match(route, /fetchInstanceInfo\(cfg, app\.waInstanceId/);
-  assert.match(route, /const \{ waInstanceId: _instance, \.\.\.visible \} = app/);
+  // The instance id and the metadata (whatsapp-line-keep: the previous number) stay on the server.
+  assert.match(route, /const \{ waInstanceId: _instance, metadata: _metadata, \.\.\.visible \} = app/);
 });
 
 test("an open connection event saves the number Evolution sends with it", () => {

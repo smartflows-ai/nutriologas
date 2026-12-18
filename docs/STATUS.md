@@ -2,6 +2,12 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: a disconnected WhatsApp line keeps the business's setup (2026-12-17, branch `feat/whatsapp-keep-config`, not merged)
+- Plan `.claude/plans/whatsapp-reconectar-conservar.plan.md` v7, part B (owner's decisions in the chat on 2026-12-17: same row, never deleted; same number keeps the risk pause, another number clears it; the menu stays and the screen says "Desconectado"). Part A (the 15-minute watcher, starting in "only notes" mode) is a later branch, after Evolution 2.3.8 has run well for a few days and the measurement on newy.
+- Code: `src/lib/whatsapp-line-keep.ts` (pure), the disconnect service, `connect/whatsapp`, `whatsapp/status`, `whatsapp/config`, the connection event route, `/api/apps` and the WhatsApp screen. No SQL: the columns exist. Details: `whatsapp-messaging.md`, "Disconnect keeps the row".
+- Not tried yet with a real line: disconnect and connect again on newy (same number), then check that the prompt is still there.
+- Not this change: the line that stays "open" but stops receiving (doctorgcenter, 16 and 17-dic; a WhatsApp Status stanza never acked, a "stream errored out" every ~50 min, then a 401 logout) is fixed upstream by Evolution 2.3.8 (released 2026-11-23, "Baileys Status Stanzas"). The server ran 2.3.7; the owner updates the image to `v2.3.8`, pinned instead of `latest` (plan section 1.2).
+
 ### Pending: the bot offers free times before shared ones (2026-12-16, branch `fix/bot-free-slots-first`, draft PR #237, main merged in on 2026-12-17; deploy only with the developer's yes)
 - Plan `.claude/plans/bot-libres-primero.plan.md` (approved 2026-12-16). Found at doctorgcenter: on Saturday 19-dic the bot booked a Check Up at 10:30 over a Colposcopía (10:00-11:00) while 09:00 was empty. Two causes: its space "consultorio" had 2 places and held services of the same doctor, and the bot offered shared times like empty ones.
 - The business fixed its configuration on 2026-12-16 (checked read-only): "consultorio" with 1 place and every service of the doctor; the vaccine in its own space "vacunas". Two visits that already overlapped stay as they are (19-dic 10:30, handled by the assistant; 16-ene 10:00, two imported consultations); the owner watches new overlaps these days.

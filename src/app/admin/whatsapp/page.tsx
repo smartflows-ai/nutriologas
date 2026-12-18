@@ -28,6 +28,7 @@ import HelpSettingsCard from "@/components/admin/whatsapp/HelpSettingsCard";
 import { HELP_BAR_CLASS, HELP_COUNT_CLASS, HELP_TEXT_CLASS } from "@/components/admin/whatsapp/helpTone";
 import { customerWroteAgain, helpTone, needsHelp } from "@/lib/help-view";
 import { pausesBot, isHelpReason } from "@/lib/help-reasons";
+import { isLineDisconnected } from "@/lib/whatsapp-line-keep";
 
 // WhatsApp text formatting normalizer to Standard Markdown
 const parseWhatsAppToMarkdown = (text: string) => {
@@ -430,7 +431,17 @@ function WhatsAppPageContent() {
           <MessageSquare className="text-primary shrink-0" size={26} />
           <div>
             <h1 className="text-xl font-semibold text-gray-900 dark:text-white leading-none">{t.crm.whatsapp.title}</h1>
-            <p className="text-sm text-primary font-medium mt-1">● {config.waPhoneNumber ? `${t.crm.whatsapp.connected} ${config.waPhoneNumber}` : t.crm.whatsapp.connectedNoNumber}</p>
+            {isLineDisconnected(config) ? (
+              // The line is gone but its setup stays (prompt, temperature): it can be edited until the business connects again.
+              <p className="text-sm text-gray-500 dark:text-gray-400 font-medium mt-1">
+                ● {t.crm.whatsapp.disconnected}
+                {canOpenApps && (
+                  <a href="/admin/apps" className="ml-2 text-primary underline hover:no-underline">{t.crm.whatsapp.reconnect}</a>
+                )}
+              </p>
+            ) : (
+              <p className="text-sm text-primary font-medium mt-1">● {config.waPhoneNumber ? `${t.crm.whatsapp.connected} ${config.waPhoneNumber}` : t.crm.whatsapp.connectedNoNumber}</p>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2">
