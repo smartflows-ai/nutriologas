@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { buildGreetingReply, greetingText, ownGreetingText } from "../src/lib/greeting";
 import { saveIssues, templateIssues, unfilledFields } from "../src/lib/reminder-template-rules";
+import { firstCustomerTextProblem } from "../src/lib/customer-text-validation";
 
 const URL = "https://consultorio-sol.example/privacidad";
 const base = { language: "es", businessName: "Consultorio Sol", ownerName: "Dra. Luz Pérez", privacyUrl: URL };
@@ -119,10 +120,11 @@ test("length: the greeting has the same 600-character limit as the other texts (
   const text = greetingText({ ...base, stored: long, onFallback: (r) => reasons.push(r) });
   assert.ok(text.startsWith("Hola, soy el asistente de WhatsApp de *Consultorio Sol*."), text);
   assert.deepEqual(reasons, ["template_too_long"]);
-  // The save route checks the greeting with the other texts (schema max and validateTemplateLength over allTexts).
+  // The save route checks the greeting with the other texts through the shared firstCustomerTextProblem
+  // (src/lib/customer-text-validation.ts, since 99af82d): a long greeting is refused there, before anything is saved.
+  assert.equal(firstCustomerTextProblem({ greetingTemplate: long }), "template_too_long");
   const settings = readFileSync("src/app/api/tenants/reminders/route.ts", "utf8");
-  assert.match(settings, /const allTexts = \[[^\]]*data\.greetingTemplate[^\]]*\]/);
-  assert.match(settings, /for \(const text of allTexts\) \{\n\s+if \(text\) \{\n\s+const tooLong = validateTemplateLength\(text\)/);
+  assert.match(settings, /const problem = firstCustomerTextProblem\(data\);\s*if \(problem\) return apiError\(/);
 });
 
 test("the fixed reply to 'hola' is the business's greeting, or today's when it wrote none", () => {
