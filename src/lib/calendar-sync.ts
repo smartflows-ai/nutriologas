@@ -20,7 +20,8 @@ import { getTenantTimeZone } from "@/lib/tenant-time-zone";
 import { hiddenImportEvents, isImported } from "@/lib/calendar-import-rule";
 import { mirroredEventIds, withoutMirroredEvents } from "@/lib/calendar-mirror-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
-import { cancelSettingFor, eventLinkStatesFor } from "@/lib/calendar-cancel-data";
+import { calendarColorsFor, cancelSettingFor, eventLinkStatesFor } from "@/lib/calendar-cancel-data";
+import { confirmedColorExclusions } from "@/lib/calendar-event-color";
 import { freedEventIds } from "@/lib/calendar-cancel-rule";
 import type { BusySpan } from "@/lib/slot-capacity";
 
@@ -267,6 +268,8 @@ export async function syncCalendarCreate(
 
     if (provider === "GOOGLE") {
       const timeZone = await getTenantTimeZone(tenantId);
+      // The visits' color chosen by the admin (plan §C): new, restored and rebuilt events all pass here.
+      const { eventColorId } = await calendarColorsFor(tenantId);
       const event = await createCalendarEvent(token, {
         summary: input.summary,
         description: input.description,
@@ -276,6 +279,7 @@ export async function syncCalendarCreate(
         withMeet: input.modality !== "IN_PERSON",
         location: input.modality === "IN_PERSON" ? input.location ?? undefined : undefined,
         timeZone,
+        colorId: eventColorId,
       });
       return { externalProvider: "GOOGLE", externalEventId: event.id, meetLink: event.hangoutLink ?? null };
     }
@@ -378,7 +382,10 @@ export async function syncCalendarConfirmed(
     if (!token) return;
     if (link.externalProvider === "GOOGLE") {
       const current = await getCalendarEventColor(token, link.externalEventId);
-      const next = googleColorChange(current, googleColorIdFor(mark.primaryColor), mark.confirmed);
+      // The confirmed color skips the cancel and visits' colors (owner, fb-215); unconfirmed, back to the visits' color.
+      const colors = await calendarColorsFor(tenantId);
+      const ours = googleColorIdFor(mark.primaryColor, confirmedColorExclusions(colors));
+      const next = googleColorChange(current, ours, mark.confirmed, colors.eventColorId);
       if (next) await setCalendarEventColor(token, link.externalEventId, next);
     } else {
       const current = await getMicrosoftEventCategories(token, link.externalEventId);

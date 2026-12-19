@@ -4,21 +4,30 @@
 // and calendar-cancel-rule.ts.
 import type { AppProvider } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { cancelSettingOf, DELETE_SETTING, type CancelSetting } from "@/lib/calendar-cancel-mode";
+import type { CancelSetting } from "@/lib/calendar-cancel-mode";
+import { calendarColorsOf, NO_COLORS, type CalendarColors } from "@/lib/calendar-event-color";
 import type { EventLinkState } from "@/lib/calendar-cancel-rule";
 
-/** The business's choice. No Google connection, or it cannot be read: delete, as today. */
-export async function cancelSettingFor(tenantId: string): Promise<CancelSetting> {
+/**
+ * The business's calendar colors: the cancel setting and the visits' color (plan §C). No Google connection, or it
+ * cannot be read: delete and no color, as today; a confirm or a create is never blocked by it.
+ */
+export async function calendarColorsFor(tenantId: string): Promise<CalendarColors> {
   try {
     const row = await prisma.connectedApp.findUnique({
       where: { tenantId_provider: { tenantId, provider: "GOOGLE" } },
       select: { metadata: true },
     });
-    return cancelSettingOf(row?.metadata ?? null);
+    return calendarColorsOf(row?.metadata ?? null);
   } catch (err) {
-    console.error("[calendar-cancel] Could not read the cancel setting; using delete:", err instanceof Error ? err.message : "error");
-    return DELETE_SETTING;
+    console.error("[calendar-cancel] Could not read the calendar colors; using none:", err instanceof Error ? err.message : "error");
+    return NO_COLORS;
   }
+}
+
+/** The business's choice. No Google connection, or it cannot be read: delete, as today. */
+export async function cancelSettingFor(tenantId: string): Promise<CancelSetting> {
+  return (await calendarColorsFor(tenantId)).cancel;
 }
 
 /** The visits (not deleted, any channel) linked to these events, with their status. */

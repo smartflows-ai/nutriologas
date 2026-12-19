@@ -82,6 +82,8 @@ export async function createCalendarEvent(
     location?: string;
     /** The business zone (IANA), so the event shows in the business's hours. */
     timeZone: string;
+    /** The visits' color chosen by the admin (plan §C); none: the calendar's own color. */
+    colorId?: string | null;
   }
 ): Promise<any> {
   const withMeet = event.withMeet !== false;
@@ -104,6 +106,7 @@ export async function createCalendarEvent(
         start: { dateTime: event.startDateTime, timeZone: event.timeZone },
         end: { dateTime: event.endDateTime, timeZone: event.timeZone },
         attendees: event.attendeeEmail ? [{ email: event.attendeeEmail }] : undefined,
+        ...(event.colorId ? { colorId: event.colorId } : {}),
         conferenceData: withMeet
           ? {
               createRequest: {

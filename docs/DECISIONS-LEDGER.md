@@ -1047,3 +1047,11 @@ Decision: `WhatsAppChat.unreadCount` counts the customer's new written messages,
 Why: the owner asked to see, as in WhatsApp, how many messages arrived and when; the assistants answer from WhatsApp Web, so a reply must count as seen. One count per chat needs no SQL; one per person would.
 
 Consequences: when an assistant opens a chat, the badge clears for the doctor too. The count starts at zero on release. The "new" test is the insert itself, so the same message delivered twice counts once.
+
+## 2026-12-19 — Claude — The visits' color in Google; the confirmed color moves aside (branch feat/cancel-color-and-whatsapp-dates, commit 4)
+
+Decision: the admin picks one of Google's colors for the visits the app puts in the calendar, or none (the calendar's own, the default). It is used on every create and on reopen, and an unconfirmed visit returns to it. Q27 is superseded by fb-215: the confirmed color is no longer blocked as a cancel color and there is no clash warning. Instead the confirmed color skips the cancel color and the visits' color and takes the next nearest tone.
+
+Why: in the local test a reopened visit showed the calendar's purple; the owner asked to choose the color. Then the owner saw that a red brand would paint confirmed visits like cancelled ones. Moving the confirmed color removes the clash at its source, for any brand, also after a brand change; a warning only showed it.
+
+Consequences: no SQL (`eventColorId` in the Google connection's metadata). Events already in Google are not repainted. An older visit reopened or unconfirmed after a change of settings takes the current color, on purpose. A hand-painted color is never replaced. Imported events and Outlook are never painted.

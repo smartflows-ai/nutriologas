@@ -22,7 +22,7 @@ function isCancelColorId(value: unknown): value is CancelColorId {
   return typeof value === "string" && (CANCEL_COLOR_IDS as readonly string[]).includes(value);
 }
 
-function objectOf(value: unknown): Readonly<Record<string, unknown>> {
+export function objectOf(value: unknown): Readonly<Record<string, unknown>> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
@@ -33,28 +33,30 @@ export function cancelSettingOf(metadata: unknown): CancelSetting {
   return { mode: "keep", colorId: meta[CANCEL_COLOR_KEY] };
 }
 
-/** The colors offered: the three, minus the one the business already uses for confirmed visits. */
-export function cancelColorChoices(confirmedColorId: string | null): CancelColorId[] {
-  return CANCEL_COLOR_IDS.filter((id) => id !== confirmedColorId);
-}
-
-/** The brand changed and "confirmed" now uses the cancel color: the screen warns (owner, Q27). Visual only. */
-export function cancelColorClash(setting: CancelSetting, confirmedColorId: string | null): boolean {
-  return setting.mode === "keep" && setting.colorId === confirmedColorId;
+/**
+ * The colors offered: the three, minus the one chosen for the visits (plan §C). The confirmed color no longer counts:
+ * it moves aside by itself (owner fb-215, which replaced Q27's block).
+ */
+export function cancelColorChoices(eventColorId: string | null): CancelColorId[] {
+  return CANCEL_COLOR_IDS.filter((id) => id !== eventColorId);
 }
 
 export type CancelSettingInput =
   | { readonly ok: true; readonly setting: CancelSetting }
-  | { readonly ok: false; readonly error: "invalid_mode" | "invalid_color" | "confirmed_color" };
+  | { readonly ok: false; readonly error: "invalid_mode" | "invalid_color" };
 
-/** Validates what the settings window sends. The confirmed color is never accepted as the cancel color. */
-export function cancelSettingInput(body: unknown, confirmedColorId: string | null): CancelSettingInput {
+/** Validates the cancel part of what the settings window sends (the clash with the visits' color: calendar-event-color.ts). */
+export function cancelSettingInput(body: unknown): CancelSettingInput {
   const input = objectOf(body);
   if (input.mode === "delete") return { ok: true, setting: DELETE_SETTING };
   if (input.mode !== "keep") return { ok: false, error: "invalid_mode" };
   if (!isCancelColorId(input.colorId)) return { ok: false, error: "invalid_color" };
-  if (input.colorId === confirmedColorId) return { ok: false, error: "confirmed_color" };
   return { ok: true, setting: { mode: "keep", colorId: input.colorId } };
+}
+
+/** Whether two settings are the same choice (saving only the visits' color must not move the cancel time). */
+export function sameCancelSetting(a: CancelSetting, b: CancelSetting): boolean {
+  return a.mode === b.mode && (a.mode === "delete" || (b.mode === "keep" && a.colorId === b.colorId));
 }
 
 /** A new metadata object with the setting and its time; every other key is kept. The input is not changed. */

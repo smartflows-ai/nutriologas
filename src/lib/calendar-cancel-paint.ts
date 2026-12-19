@@ -42,12 +42,14 @@ export function cancelPaintPatch(state: PaintState, colorId: string, removeEmail
 }
 
 /** The PATCH that undoes our paint on reopen (and invites the patient again); null when the event carries no mark of ours. */
-export function reopenPaintPatch(state: PaintState, addEmail: string | null): EventPatch | null {
+export function reopenPaintPatch(state: PaintState, addEmail: string | null, eventColorId: string | null = null): EventPatch | null {
   if (!state.cancelMark) return null;
   const ourColorStill = state.colorId === state.cancelMark;
   const missing = !!addEmail && !state.attendees.some((a) => sameEmail(a.email, addEmail));
+  // The visits' color chosen by the admin (plan §C) wins over the color it had; none chosen: the color it had, as before.
+  const back = eventColorId ?? (state.colorBefore ? state.colorBefore : null);
   return {
-    ...(ourColorStill ? { colorId: state.colorBefore ? state.colorBefore : null } : {}),
+    ...(ourColorStill ? { colorId: back } : {}),
     extendedProperties: { private: { [CANCEL_MARK]: null, [COLOR_BEFORE_MARK]: null } },
     ...(missing && addEmail ? { attendees: [...state.attendees, { email: addEmail }] } : {}),
   };

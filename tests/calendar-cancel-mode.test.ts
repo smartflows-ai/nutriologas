@@ -6,7 +6,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CANCEL_COLOR_IDS,
-  cancelColorClash,
   cancelColorChoices,
   cancelSettingInput,
   cancelSettingOf,
@@ -35,29 +34,22 @@ test("the three colors are tomato, graphite and tangerine", () => {
   assert.deepEqual([...CANCEL_COLOR_IDS], ["11", "8", "6"]);
 });
 
-test("the color the business uses for confirmed visits is not offered", () => {
-  assert.deepEqual(cancelColorChoices("11"), ["8", "6"]);
+test("the color chosen for the visits is not offered as the cancel color (§C)", () => {
+  assert.deepEqual(cancelColorChoices("11"), ["8", "6"]); // "11" is the event color
   assert.deepEqual(cancelColorChoices("2"), ["11", "8", "6"]);
   assert.deepEqual(cancelColorChoices(null), ["11", "8", "6"]);
 });
 
-test("a clash: keep mode whose color is now the confirmed color", () => {
-  assert.equal(cancelColorClash({ mode: "keep", colorId: "6" }, "6"), true);
-  assert.equal(cancelColorClash({ mode: "keep", colorId: "6" }, "11"), false);
-  assert.equal(cancelColorClash({ mode: "delete" }, "6"), false);
-});
-
 test("input: delete, or keep with an offered color", () => {
-  assert.deepEqual(cancelSettingInput({ mode: "delete" }, "11"), { ok: true, setting: { mode: "delete" } });
-  assert.deepEqual(cancelSettingInput({ mode: "keep", colorId: "8" }, "11"), { ok: true, setting: { mode: "keep", colorId: "8" } });
+  assert.deepEqual(cancelSettingInput({ mode: "delete" }), { ok: true, setting: { mode: "delete" } });
+  assert.deepEqual(cancelSettingInput({ mode: "keep", colorId: "8" }), { ok: true, setting: { mode: "keep", colorId: "8" } });
 });
 
-test("input: a color outside the three, the confirmed color, or a bad mode is refused", () => {
-  assert.deepEqual(cancelSettingInput({ mode: "keep", colorId: "3" }, "11"), { ok: false, error: "invalid_color" });
-  assert.deepEqual(cancelSettingInput({ mode: "keep", colorId: "11" }, "11"), { ok: false, error: "confirmed_color" });
-  assert.deepEqual(cancelSettingInput({ mode: "keep" }, "11"), { ok: false, error: "invalid_color" });
-  assert.deepEqual(cancelSettingInput({ mode: "paint" }, "11"), { ok: false, error: "invalid_mode" });
-  assert.deepEqual(cancelSettingInput(null, "11"), { ok: false, error: "invalid_mode" });
+test("input: a color outside the three or a bad mode is refused", () => {
+  assert.deepEqual(cancelSettingInput({ mode: "keep", colorId: "3" }), { ok: false, error: "invalid_color" });
+  assert.deepEqual(cancelSettingInput({ mode: "keep" }), { ok: false, error: "invalid_color" });
+  assert.deepEqual(cancelSettingInput({ mode: "paint" }), { ok: false, error: "invalid_mode" });
+  assert.deepEqual(cancelSettingInput(null), { ok: false, error: "invalid_mode" });
 });
 
 test("saving keeps every other key of the connection's metadata and stamps the change", () => {

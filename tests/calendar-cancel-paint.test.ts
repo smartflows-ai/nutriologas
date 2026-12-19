@@ -98,3 +98,15 @@ test("reading a raw Google event: color, our marks and guests; nothing of ours o
   const raw = { colorId: "6", attendees: [{ email: "a@b.test" }], extendedProperties: { private: { naCancelledColor: "6", naColorBefore: "", other: "x" } } };
   assert.deepEqual(paintStateOf(raw), { colorId: "6", cancelMark: "6", colorBefore: "", attendees: [{ email: "a@b.test" }] });
 });
+
+test("reopen with an event color: our cancel paint gives way to the chosen color (owner, §C)", () => {
+  const patch = reopenPaintPatch({ colorId: "6", cancelMark: "6", colorBefore: "2", attendees: [] }, null, "7");
+  assert.equal(patch?.colorId, "7");
+  // No event color chosen: the color it had before, as today.
+  assert.equal(reopenPaintPatch({ colorId: "6", cancelMark: "6", colorBefore: "2", attendees: [] }, null, null)?.colorId, "2");
+});
+
+test("reopen with an event color: a color painted by hand after cancelling stays", () => {
+  const patch = reopenPaintPatch({ colorId: "9", cancelMark: "6", colorBefore: "2", attendees: [] }, null, "7");
+  assert.equal(patch && "colorId" in patch, false);
+});

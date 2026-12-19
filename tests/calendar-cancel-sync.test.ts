@@ -17,10 +17,16 @@ const KEEP: CancelSetting = { mode: "keep", colorId: "6" };
 const DELETE: CancelSetting = { mode: "delete" };
 const PATIENT = "paciente@example.test";
 
-function fakes(setting: CancelSetting, event: any | null = { colorId: "2", attendees: [{ email: PATIENT }] }, fail = false) {
+function fakes(
+  setting: CancelSetting,
+  event: any | null = { colorId: "2", attendees: [{ email: PATIENT }] },
+  fail = false,
+  eventColor: string | null = null,
+) {
   const calls: string[] = [];
   const deps: CancelSyncDeps = {
     setting: async () => setting,
+    eventColor: async () => eventColor,
     googleToken: async () => "tok",
     readEvent: async () => {
       if (fail) throw new Error("503");
@@ -99,6 +105,12 @@ test("reopen, native and painted: color back and the patient invited again", asy
   assert.match(calls[0], /^patch e1 all /);
   assert.match(calls[0], /"colorId":"2"/);
   assert.match(calls[0], new RegExp(`"email":"${PATIENT}"`));
+});
+
+test("reopen with a visits' color chosen: the event takes that color (plan §C)", async () => {
+  const { deps, calls } = fakes(KEEP, painted, false, "7");
+  assert.equal(await reopenCalendarEventCore(deps, "t1", NATIVE), "restored");
+  assert.match(calls[0], /"colorId":"7"/);
 });
 
 test("reopen, imported and painted: color back quietly, no guest added", async () => {

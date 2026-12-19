@@ -841,8 +841,11 @@ export interface Translations {
         keepLabel: string;
         keepDesc: string;
         colorLabel: string;
-        colors: Record<"11" | "8" | "6", string>;
-        clash: string;
+        colors: Record<"1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11", string>;
+        cancelTitle: string;
+        eventColorTitle: string;
+        eventColorDesc: string;
+        eventColorNone: string;
         previewLoading: string;
         previewNone: string;
         previewOne: string;
@@ -2392,7 +2395,8 @@ export interface Translations {
     calendar_not_connected: string;
     cancel_mode_invalid: string;
     cancel_color_invalid: string;
-    cancel_color_is_confirmed: string;
+    event_color_invalid: string;
+    calendar_colors_same: string;
   };
   authUi: {
     consentBefore: string;

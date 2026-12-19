@@ -16,6 +16,8 @@ export interface CancelVisit {
 
 export interface CancelSyncDeps {
   setting(tenantId: string): Promise<CancelSetting>;
+  /** The visits' color chosen by the admin (plan §C); null: none, the event gets back the color it had. */
+  eventColor(tenantId: string): Promise<string | null>;
   googleToken(tenantId: string): Promise<string | null>;
   /** The raw Google event, or null when it is gone (404, 410). Other failures throw. */
   readEvent(token: string, eventId: string): Promise<any | null>;
@@ -87,7 +89,7 @@ export async function reopenCalendarEventCore(deps: CancelSyncDeps, tenantId: st
       return "gone";
     }
     const addEmail = imported ? null : await deps.patientEmail(tenantId, visit.id);
-    const patch = reopenPaintPatch(paintStateOf(event), addEmail);
+    const patch = reopenPaintPatch(paintStateOf(event), addEmail, await deps.eventColor(tenantId));
     if (!patch) return "unmarked";
     await deps.patchEvent(token, visit.externalEventId, patch, sendUpdatesFor(patch));
     return "restored";

@@ -1,22 +1,34 @@
 "use client";
 // src/components/admin/apps/CalendarCancelSettings.tsx
-// The window "Al cancelar una cita" (plan importadas-mover-google, P12): delete the Google event, or keep it painted
-// in one of three colors. Before saving a color it counts the events of the next four weeks that already use it.
-// Admin only (the routes check it). Text from i18n (t.crm.apps.cancelSettings).
+// The window "Ajustes del calendario" (plan importadas-mover-google): the color of the visits the app puts in Google
+// (§C, none by default), and what cancelling does (P12): delete the event, or keep it painted in one of three colors.
+// The two colors are never the same. Before saving a cancel color it counts the events of the next four weeks that
+// already use it. Admin only (the routes check it). Text from i18n (t.crm.apps.cancelSettings).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Loader2, X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { fill } from "@/lib/utils";
 import { toast } from "@/hooks/useToast";
 import RadioOption from "@/components/ui/RadioOption";
 import { GOOGLE_EVENT_COLORS } from "@/lib/calendar-color";
-import type { CancelColorId, CancelSetting } from "@/lib/calendar-cancel-mode";
+import { cancelColorChoices, type CancelColorId, type CancelSetting } from "@/lib/calendar-cancel-mode";
+import { eventColorChoices } from "@/lib/calendar-event-color";
 
 interface SettingsReply {
   setting: CancelSetting;
-  choices: CancelColorId[];
-  clash: boolean;
+  eventColorId: string | null;
+}
+
+type ColorName = keyof ReturnType<typeof useTranslation>["t"]["crm"]["apps"]["cancelSettings"]["colors"];
+
+function Swatch({ id }: { id: string | null }) {
+  // Google's own palette tone: the color the event will have in the calendar. None: an empty ring.
+  return id ? (
+    <span className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: GOOGLE_EVENT_COLORS[id] }} aria-hidden="true" />
+  ) : (
+    <span className="h-3 w-3 rounded-full shrink-0 border border-dashed border-gray-400 dark:border-gray-500" aria-hidden="true" />
+  );
 }
 
 type Preview = { state: "idle" } | { state: "loading" } | { state: "ready"; count: number } | { state: "error" };
@@ -30,6 +42,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
   const [loadFailed, setLoadFailed] = useState(false);
   const [mode, setMode] = useState<CancelSetting["mode"]>("delete");
   const [colorId, setColorId] = useState<CancelColorId | null>(null);
+  const [eventColorId, setEventColorId] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview>({ state: "idle" });
   const [saving, setSaving] = useState(false);
 
@@ -52,7 +65,8 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
         if (!alive) return;
         setLoaded(reply);
         setMode(reply.setting.mode);
-        setColorId(reply.setting.mode === "keep" ? reply.setting.colorId : reply.choices[0] ?? null);
+        setEventColorId(reply.eventColorId);
+        setColorId(reply.setting.mode === "keep" ? reply.setting.colorId : cancelColorChoices(reply.eventColorId)[0] ?? null);
       })
       .catch(() => alive && setLoadFailed(true));
     return () => {
@@ -86,7 +100,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
       const res = await fetch(SETTINGS_URL, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(mode === "keep" ? { mode, colorId } : { mode }),
+        body: JSON.stringify(mode === "keep" ? { mode, colorId, eventColorId } : { mode, eventColorId }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -110,11 +124,16 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
     return preview.count === 1 ? copy.previewOne : fill(copy.previewMany, { count: preview.count });
   })();
 
-  // The color already stored stays visible even if it is now the confirmed color, so the clash can be fixed.
-  const shownColors: CancelColorId[] = loaded
-    ? Array.from(new Set([...loaded.choices, ...(loaded.setting.mode === "keep" ? [loaded.setting.colorId] : [])]))
-    : [];
-  const canSave = !!loaded && !saving && (mode === "delete" || (!!colorId && loaded.choices.includes(colorId)));
+  // The two colors are never the same: each list leaves out the color chosen in the other.
+  const cancelChoices = cancelColorChoices(eventColorId);
+  const eventChoices = eventColorChoices(mode === "keep" && colorId ? { mode, colorId } : { mode: "delete" });
+  const chooseEventColor = (id: string | null) => {
+    setEventColorId(id);
+    // The cancel color it would clash with moves to the next one offered.
+    if (id && colorId === id) setColorId(cancelColorChoices(id)[0] ?? null);
+  };
+  const colorName = (id: string) => copy.colors[id as ColorName];
+  const canSave = !!loaded && !saving && (mode === "delete" || (!!colorId && cancelChoices.includes(colorId)));
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -142,12 +161,29 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
 
         {loaded && (
           <div className="space-y-4">
-            {loaded.clash && (
-              <p className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200 p-2.5 rounded-lg border border-gray-200 dark:border-gray-700">
-                <AlertTriangle size={14} className="shrink-0 mt-0.5 text-primary" aria-hidden="true" />
-                {copy.clash}
-              </p>
-            )}
+            <fieldset>
+              <legend className="text-sm font-semibold text-gray-900 dark:text-white">{copy.eventColorTitle}</legend>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">{copy.eventColorDesc}</p>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                {[null, ...eventChoices].map((id) => (
+                  <RadioOption
+                    key={id ?? "none"}
+                    name="event-color"
+                    value={id ?? "none"}
+                    checked={eventColorId === id}
+                    onChange={() => chooseEventColor(id)}
+                    label={
+                      <span className="flex items-center gap-2">
+                        <Swatch id={id} />
+                        {id ? colorName(id) : copy.eventColorNone}
+                      </span>
+                    }
+                  />
+                ))}
+              </div>
+            </fieldset>
+
+            <h3 className="text-sm font-semibold text-gray-900 dark:text-white pt-2 border-t border-gray-100 dark:border-gray-800">{copy.cancelTitle}</h3>
 
             <div>
               <RadioOption name="cancel-mode" value="delete" checked={mode === "delete"} onChange={() => setMode("delete")} label={copy.deleteLabel} />
@@ -162,7 +198,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
             {mode === "keep" && (
               <fieldset className="ml-7 space-y-2">
                 <legend className="text-xs font-medium text-gray-700 dark:text-gray-200 mb-1">{copy.colorLabel}</legend>
-                {shownColors.map((id) => (
+                {cancelChoices.map((id) => (
                   <RadioOption
                     key={id}
                     name="cancel-color"
@@ -171,9 +207,8 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
                     onChange={() => setColorId(id)}
                     label={
                       <span className="flex items-center gap-2">
-                        {/* Google's own palette tone: the color the event will have in the calendar. */}
-                        <span className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: GOOGLE_EVENT_COLORS[id] }} aria-hidden="true" />
-                        {copy.colors[id]}
+                        <Swatch id={id} />
+                        {colorName(id)}
                       </span>
                     }
                   />

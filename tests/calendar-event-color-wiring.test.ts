@@ -1,0 +1,62 @@
+// tests/calendar-event-color-wiring.test.ts
+// The event color reaches every place that writes a color in Google (plan importadas-mover-google §C). These paths call
+// Google and the database, so this test reads the source, like the other wiring tests. Rules: calendar-event-color.test.ts.
+// Run with: npx tsx --test tests/calendar-event-color-wiring.test.ts
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+const ROOT = path.join(__dirname, "..");
+const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(path.join(ROOT, dir)).flatMap((name) => {
+    const rel = path.join(dir, name);
+    if (statSync(path.join(ROOT, rel)).isDirectory()) return sourceFiles(rel);
+    return /\.(ts|tsx)$/.test(name) ? [rel] : [];
+  });
+}
+const SRC = sourceFiles("src").map((file) => ({ file, code: read(file) }));
+const callersOf = (name: string) =>
+  SRC.filter(({ code }) => new RegExp(`\\b${name}\\(`).test(code.replace(new RegExp(`export (async )?function ${name}\\(`, "g"), "")))
+    .map(({ file }) => file)
+    .sort();
+
+const SYNC = read("src/lib/calendar-sync.ts");
+const GOOGLE = read("src/lib/google-calendar.ts");
+const CORE = read("src/lib/calendar-cancel-sync-core.ts");
+const ROUTE = read("src/app/api/apps/calendar/settings/route.ts");
+
+test("create: Google gets the chosen color; every new event goes through syncCalendarCreate", () => {
+  assert.match(GOOGLE, /\.\.\.\(event\.colorId \? \{ colorId: event\.colorId \} : \{\}\)/);
+  assert.match(SYNC, /const \{ eventColorId \} = await calendarColorsFor\(tenantId\);[\s\S]{0,700}colorId: eventColorId,/);
+  // New visit, restore after a delete, and an event rebuilt on a change of modality or email.
+  assert.deepEqual(callersOf("syncCalendarCreate"), [
+    "src/lib/appointments-panel-service.ts",
+    "src/lib/appointments-service.ts",
+  ]);
+  assert.equal((read("src/lib/appointments-service.ts").match(/syncCalendarCreate\(/g) ?? []).length, 2);
+  // The old n8n route is the known gap (plan §0, "Conocido").
+  assert.deepEqual(callersOf("createCalendarEvent"), [
+    "src/app/api/internal/calendar/create-event/route.ts",
+    "src/lib/calendar-sync.ts",
+  ]);
+});
+
+test("confirmed: one computation, skipping the cancel and event colors; unconfirm returns to the event color", () => {
+  assert.deepEqual(callersOf("googleColorIdFor"), ["src/lib/calendar-sync.ts"]);
+  assert.match(SYNC, /googleColorIdFor\(mark\.primaryColor, confirmedColorExclusions\(colors\)\)/);
+  assert.match(SYNC, /googleColorChange\(current, ours, mark\.confirmed, colors\.eventColorId\)/);
+});
+
+test("reopen: the chosen color replaces our cancel paint", () => {
+  assert.match(CORE, /reopenPaintPatch\(paintStateOf\(event\), addEmail, await deps\.eventColor\(tenantId\)\)/);
+});
+
+test("settings: both colors saved together; the cancel time only moves when the cancel setting changes", () => {
+  assert.match(ROUTE, /calendarSettingsInput\(body, stored\.eventColorId\)/);
+  assert.match(ROUTE, /sameCancelSetting\(stored\.cancel, input\.setting\)/);
+  assert.match(ROUTE, /withEventColor\(/);
+  assert.doesNotMatch(ROUTE, /cancelColorClash|confirmedColorId|googleColorIdFor/);
+});
