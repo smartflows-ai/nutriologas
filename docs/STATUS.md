@@ -2,10 +2,11 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending: marking a chat handled brought the same alert back (2026-12-18, branch `fix/help-resolve-no-repeat`, not pushed, no PR)
+### Pending: marking a chat handled brought the same alert back (2026-12-18, branch `fix/help-resolve-no-repeat`, pushed at `c1fc11d` with main merged in; PR to main next)
 - Found in the executions of "NewAigent - Appointment Reminders" (read-only): the runs of 20:06 and 21:51 UTC raised 6 "unanswered" requests each, the runs in between 0. Marking a chat handled without writing a reply reset its help state, and the next run raised it again because the customer's message was still the last one.
 - Fix: nullable `WhatsAppChat.helpResolvedAt` (`prisma/sql/44-help-resolved-at`), stamped by `resolvePatch`, read by `detectUnanswered`. Tests first (4 failed, then passed); the SQL equals the `prisma migrate diff` output and ran up, down, up on a throwaway local copy; end to end on the local QA app: 10 of 10 (alert once, no alert after marking handled over three runs, a new customer message opens a request again, another chat unaffected). Full suite: the same 31 failures as before, none about help; `tsc` clean. Numbered 44 because 43 is `43-reminders-resumed-at` on main.
-- **Do not deploy before `prisma/sql/44-help-resolved-at/up.sql` is applied to production** (database first, after a verified backup and approval). Without the column the chat select fails.
+- **Do not deploy before `prisma/sql/44-help-resolved-at/up.sql` is applied to production** (database first, after a verified backup and approval). Without the column the chat select fails. Order when merging to main: 1) apply 44 to production, 2) verify the column exists and `migrate diff` is empty, 3) deploy the code, 4) check on a chat that was marked handled that the alert does not return on the next reminders run.
+- After the merge with main, the help tests pass (49 of 49: `help-actions`, `help-requests`, `help-wiring`) and `tsc` is clean.
 - Not checked: why the same 6 chats have the customer's message as the last one (a "gracias"? a message type that needs no answer?), and a real run against production.
 
 ### Pending: reminders do not release a visit whose deadline passed while they were off (2026-12-18, branch `fix/record-sent-messages-in-chat`, commits `3e0911c` schema and `b8af1f9` code)
