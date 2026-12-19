@@ -5,11 +5,13 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/permission-guard";
 import { apiError } from "@/lib/api-errors";
-import { unfilledFields, validatePunctuation } from "@/lib/reminder-template-rules";
+import { unfilledFields } from "@/lib/reminder-template-rules";
+import { firstCustomerTextProblem } from "@/lib/customer-text-validation";
 import { parseBusinessHours } from "@/lib/business-hours";
+import { getVerticalProfile } from "@/lib/vertical-profile";
 import { reminderQuietConflict } from "@/lib/reminder-quiet-hours";
 import { DEFAULT_QUIET_END_MIN, DEFAULT_QUIET_START_MIN } from "@/lib/wa-pacing";
-import { templateProblem, validateConfirmationTemplate, validateReminderNoConfirmation, validateKindTags, validateKnownTags, validateNoDeadlineTag, validateNoLocationTag, validateTemplateLength } from "@/lib/reminder-messages";
+import { templateProblem } from "@/lib/reminder-messages";
 
 const SELECT = {
   remindersEnabled: true,
@@ -22,6 +24,18 @@ const SELECT = {
   messageLanguage: true,
   // The WhatsApp assistant's greeting (plan saludo-responsable), edited with the other customer texts.
   greetingTemplate: true,
+  // The other texts of "Mensajes personalizados" and the thanks switch (prisma/sql/42-customer-texts).
+  deadlineNoticeTemplate: true,
+  confirmedTemplate: true,
+  movedTemplate: true,
+  cancelledTemplate: true,
+  completionTemplate: true,
+  completionMessageEnabled: true,
+  // Release at the deadline and the panel's notices (prisma/sql/42-customer-texts).
+  autoReleaseEnabled: true,
+  confirmedNoticeEnabled: true,
+  movedNoticeEnabled: true,
+  cancelledNoticeEnabled: true,
   // Ban prevention: consent-gate mode and quiet hours (feat/whatsapp-ban-prevention).
   messagingPolicyMode: true,
   messagingEnforcedAt: true,
@@ -32,6 +46,9 @@ const SELECT = {
   address: true,
   // Read to check that no reminder lands inside the quiet hours (QA 2026-11-20); edited in /admin/negocio.
   businessHours: true,
+  // Which messages the screen shows: the ones about visits need bookings, [Mascota] needs a pet business.
+  vertical: true,
+  isBookingEnabled: true,
 } as const;
 
 // Fields a text can use that the business must fill in before the text is saved.
@@ -51,6 +68,17 @@ const reminderSettingsSchema = z.object({
   confirmationTemplate: templateField,
   cancellationTemplate: templateField,
   greetingTemplate: templateField,
+  deadlineNoticeTemplate: templateField,
+  confirmedTemplate: templateField,
+  movedTemplate: templateField,
+  cancelledTemplate: templateField,
+  completionTemplate: templateField,
+  // Sends the thanks message when a visit is marked "Atendida". Off by default.
+  completionMessageEnabled: z.boolean().optional(),
+  autoReleaseEnabled: z.boolean().optional(),
+  confirmedNoticeEnabled: z.boolean().optional(),
+  movedNoticeEnabled: z.boolean().optional(),
+  cancelledNoticeEnabled: z.boolean().optional(),
   // SHADOW only measures; ENFORCE blocks reminders without consent (src/lib/wa-consent.ts).
   messagingPolicyMode: z.enum(["SHADOW", "ENFORCE"]).optional(),
   // Quiet-hours window, minutes from local midnight. start === end disables it. null = the default (21:00/08:00).
@@ -78,13 +106,20 @@ export async function GET() {
       ["confirmation", tenant.confirmationTemplate],
       ["cancellation", tenant.cancellationTemplate],
       ["greeting", tenant.greetingTemplate],
+      ["deadlineNotice", tenant.deadlineNoticeTemplate],
+      ["confirmed", tenant.confirmedTemplate],
+      ["moved", tenant.movedTemplate],
+      ["cancelled", tenant.cancelledTemplate],
+      ["completion", tenant.completionTemplate],
     ] as const
   )
     .filter(([kind, text]) => text && templateProblem(text, kind))
     .map(([kind]) => kind);
-  const { ownerName, hasPhysicalLocation, address, businessHours, ...rest } = tenant;
+  const { ownerName, hasPhysicalLocation, address, businessHours, vertical, isBookingEnabled, ...rest } = tenant;
   return NextResponse.json({
     ...rest,
+    bookingEnabled: Boolean(isBookingEnabled),
+    usesPets: getVerticalProfile(vertical, Boolean(isBookingEnabled)).usesPets,
     businessHours: parseBusinessHours(businessHours),
     invalidTemplates,
     ownerName,
@@ -105,47 +140,20 @@ export async function PATCH(req: Request) {
     confirmationTemplate: normalizeTemplate(parsed.data.confirmationTemplate),
     cancellationTemplate: normalizeTemplate(parsed.data.cancellationTemplate),
     greetingTemplate: normalizeTemplate(parsed.data.greetingTemplate),
+    deadlineNoticeTemplate: normalizeTemplate(parsed.data.deadlineNoticeTemplate),
+    confirmedTemplate: normalizeTemplate(parsed.data.confirmedTemplate),
+    movedTemplate: normalizeTemplate(parsed.data.movedTemplate),
+    cancelledTemplate: normalizeTemplate(parsed.data.cancelledTemplate),
+    completionTemplate: normalizeTemplate(parsed.data.completionTemplate),
   };
-  const allTexts = [data.reminderTemplate, data.confirmationTemplate, data.cancellationTemplate, data.greetingTemplate];
+  const allTexts = [
+    data.reminderTemplate, data.confirmationTemplate, data.cancellationTemplate, data.greetingTemplate,
+    data.deadlineNoticeTemplate, data.confirmedTemplate, data.movedTemplate, data.cancelledTemplate, data.completionTemplate,
+  ];
 
-  for (const text of allTexts) {
-    if (text) {
-      const tooLong = validateTemplateLength(text);
-      if (tooLong) return apiError(tooLong as "template_too_long", 400);
-    }
-  }
-  for (const text of allTexts) {
-    const unknown = text ? validateKnownTags(text) : null;
-    if (unknown) return apiError(unknown as "template_unknown_tag", 400);
-  }
-  // The privacy link only in the greeting, and only business data in the greeting (plan saludo-responsable).
-  const byKind = [
-    ["reminder", data.reminderTemplate],
-    ["confirmation", data.confirmationTemplate],
-    ["cancellation", data.cancellationTemplate],
-    ["greeting", data.greetingTemplate],
-  ] as const;
-  for (const [kind, text] of byKind) {
-    const misplaced = text ? validateKindTags(text, kind) : null;
-    if (misplaced) return apiError(misplaced as "template_tag_not_in_greeting", 400);
-  }
-  for (const text of [data.reminderTemplate, data.cancellationTemplate]) {
-    const problem = text ? validateNoDeadlineTag(text) : null;
-    if (problem) return apiError(problem as "template_deadline_not_allowed", 400);
-  }
-  const placeInCancellation = data.cancellationTemplate ? validateNoLocationTag(data.cancellationTemplate) : null;
-  if (placeInCancellation) return apiError(placeInCancellation as "template_location_not_allowed", 400);
-  const repeats = data.reminderTemplate ? validateReminderNoConfirmation(data.reminderTemplate) : null;
-  if (repeats) return apiError(repeats as "template_repeats_confirmation", 400);
-  // Ticket #74: two periods after a tag read "a.m.." to the customer; checked on save only (not at send time).
-  for (const text of allTexts) {
-    const punctuation = text ? validatePunctuation(text) : null;
-    if (punctuation) return apiError(punctuation as "template_double_period", 400);
-  }
-  if (data.confirmationTemplate) {
-    const problem = validateConfirmationTemplate(data.confirmationTemplate);
-    if (problem) return apiError(problem as "confirmation_missing_si", 400);
-  }
+  // Every rule a text must pass before it can be sent, in one tested module (src/lib/customer-text-validation.ts).
+  const problem = firstCustomerTextProblem(data);
+  if (problem) return apiError(problem as "template_too_long", 400);
   // A text that uses the owner's name or the location cannot be saved until the business fills that field in.
   const texts = allTexts.filter((t): t is string => Boolean(t));
   if (texts.length) {
@@ -159,15 +167,17 @@ export async function PATCH(req: Request) {
   }
 
   // The answer window (lead minus deadline) must be wide enough to answer: check it against the stored values too.
-  if (data.reminderLeadMinutes !== undefined || data.confirmationDeadlineMinutes !== undefined) {
+  // With the release off no deadline is ever stated, so the stored deadline is not checked.
+  if (data.reminderLeadMinutes !== undefined || data.confirmationDeadlineMinutes !== undefined || data.autoReleaseEnabled === true) {
     const current = await prisma.tenant.findUnique({
       where: { id: access.tenantId },
-      select: { reminderLeadMinutes: true, confirmationDeadlineMinutes: true },
+      select: { reminderLeadMinutes: true, confirmationDeadlineMinutes: true, autoReleaseEnabled: true },
     });
     if (!current) return apiError("tenant_not_found", 404);
     const lead = data.reminderLeadMinutes ?? current.reminderLeadMinutes;
     const deadline = data.confirmationDeadlineMinutes ?? current.confirmationDeadlineMinutes;
-    if (deadline >= lead) return apiError("reminder_window_invalid", 400);
+    const releases = data.autoReleaseEnabled ?? current.autoReleaseEnabled;
+    if (releases && deadline >= lead) return apiError("reminder_window_invalid", 400);
   }
 
   // No reminder may go out inside the quiet hours (QA 2026-11-20): with the weekly hours, the lead and the quiet
@@ -179,12 +189,15 @@ export async function PATCH(req: Request) {
     data.reminderLeadMinutes !== undefined ||
     data.quietHoursStartMin !== undefined ||
     data.quietHoursEndMin !== undefined;
+  // Turning the reminders back on stores the moment (prisma/sql/43): deadlines that passed while they were off are not released.
+  let resumedAt: Date | undefined;
   if (touchesTiming) {
     const current = await prisma.tenant.findUnique({
       where: { id: access.tenantId },
       select: { remindersEnabled: true, reminderLeadMinutes: true, quietHoursStartMin: true, quietHoursEndMin: true, businessHours: true },
     });
     if (!current) return apiError("tenant_not_found", 404);
+    if (data.remindersEnabled === true && !current.remindersEnabled) resumedAt = new Date();
     const enabled = data.remindersEnabled ?? current.remindersEnabled;
     const lead = data.reminderLeadMinutes ?? current.reminderLeadMinutes;
     const quietStart = (data.quietHoursStartMin !== undefined ? data.quietHoursStartMin : current.quietHoursStartMin) ?? DEFAULT_QUIET_START_MIN;
@@ -203,9 +216,9 @@ export async function PATCH(req: Request) {
 
   const updated = await prisma.tenant.update({
     where: { id: access.tenantId },
-    data: { ...data, ...(enforcedAt ? { messagingEnforcedAt: enforcedAt } : {}) },
+    data: { ...data, ...(enforcedAt ? { messagingEnforcedAt: enforcedAt } : {}), ...(resumedAt ? { remindersResumedAt: resumedAt } : {}) },
     select: SELECT,
   });
-  const { businessHours: savedHours, ...saved } = updated;
+  const { businessHours: savedHours, vertical: _vertical, isBookingEnabled: _booking, ...saved } = updated;
   return NextResponse.json({ ...saved, businessHours: parseBusinessHours(savedHours) });
 }

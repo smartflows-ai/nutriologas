@@ -6,7 +6,7 @@
 import { formatSlotTime } from "@/lib/bot";
 import { es } from "@/i18n/es";
 import { en } from "@/i18n/en";
-import { LABEL_TO_KEY, lastDetailLine, templateProblem, type TemplateKind } from "@/lib/reminder-template-rules";
+import { LABEL_TO_KEY, hasDeadlineTag, hasVisitDetailTags, lastDetailLine, templateProblem, type TemplateKind } from "@/lib/reminder-template-rules";
 import { fill } from "@/lib/utils";
 import { minorsPolicyOf, needsGeneralMinorsLine } from "@/lib/minors-policy";
 
@@ -16,6 +16,7 @@ export {
   templateIssues,
   templateProblem,
   validateConfirmationTemplate,
+  validateDeadlineNotice,
   validateKindTags,
   validateKnownTags,
   validateNoDeadlineTag,
@@ -47,6 +48,10 @@ export interface ReminderValues {
   zona?: string;
   /** The business's privacy notice link, for the greeting only (src/lib/greeting.ts). */
   privacidad?: string;
+  /** The visit's pet. Blank or missing when the visit has none: the tag then disappears and the gap closes. */
+  mascota?: string | null;
+  /** The link to book again, for the thanks message only. */
+  agendar?: string;
 }
 
 /** First name only: "Hola [Nombre]" reads naturally, a full name with two surnames does not. */
@@ -96,6 +101,7 @@ export function renderTemplate(template: string, values: ReminderValues): string
   let placeWasEmpty = false;
   let ownerWasEmpty = false;
   let zoneWasEmpty = false;
+  let petWasEmpty = false;
   const filled = template.replace(/\[([^\[\]]+)\]/g, (match, label: string, offset: number, whole: string) => {
     const key = LABEL_TO_KEY.get(label.trim().toLowerCase());
     if (!key) return match;
@@ -108,6 +114,12 @@ export function renderTemplate(template: string, values: ReminderValues): string
       const name = firstName(values.nombre);
       if (!name) nameWasEmpty = true;
       return name;
+    }
+    if (key === "mascota") {
+      // A caller that does not know the pet drops the tag, like the zone: a bracket must never reach the customer.
+      const pet = (values.mascota ?? "").trim();
+      if (!pet) petWasEmpty = true;
+      return pet;
     }
     const value = values[key];
     // A caller that does not know the zone drops the tag: the default texts carry it since ticket #127, and a
@@ -129,7 +141,7 @@ export function renderTemplate(template: string, values: ReminderValues): string
   const unwrapped = zoneWasEmpty
     ? filled.replace(/[ \t]*\(\s*\)/g, "").replace(/([ap]\.\s?m\.)\.(?!\.)/gi, "$1")
     : filled;
-  return nameWasEmpty || placeWasEmpty || ownerWasEmpty || zoneWasEmpty
+  return nameWasEmpty || placeWasEmpty || ownerWasEmpty || zoneWasEmpty || petWasEmpty
     ? unwrapped.replace(/[ \t]+([,.;:!?])/g, "$1").replace(/[ \t]{2,}/g, " ")
     : unwrapped;
 }
@@ -272,6 +284,42 @@ export function usableTemplate(
   if (!problem) return stored;
   onFallback?.(problem);
   return fallback;
+}
+
+/**
+ * The confirmation request the reminder sends when it states a deadline (the visit is released if it is not confirmed).
+ * Two texts the business can write on its own: the request to reply (`confirmationTemplate`) and the notice of the
+ * release (`deadlineNoticeTemplate`, which carries [Hora límite]). Joined by one space they are exactly the default
+ * confirmation text. A saved confirmation text that already has the deadline tag is a whole message (it was written
+ * before the notice was a text of its own): it is sent as written and no notice is added, because that would say the
+ * same twice. `namesVisit`: the request names the visit itself, so it can be sent without the reminder above it.
+ */
+export function confirmationSource(
+  storedRequest: string | null | undefined,
+  storedNotice: string | null | undefined,
+  language: string,
+  onFallback?: (kind: "confirmation" | "deadlineNotice", problem: string) => void,
+): { source: string; namesVisit: boolean } {
+  const texts = customerTexts(language);
+  const request = usableTemplate(storedRequest, "confirmation", texts.confirmationRequestTemplate, (p) => onFallback?.("confirmation", p));
+  const namesVisit = hasVisitDetailTags(request);
+  if (hasDeadlineTag(request)) return { source: request, namesVisit };
+  const notice = usableTemplate(storedNotice, "deadlineNotice", texts.deadlineNoticeTemplate, (p) => onFallback?.("deadlineNotice", p));
+  return { source: `${request} ${notice}`, namesVisit };
+}
+
+/**
+ * The request that states no deadline (the "Pedir confirmación" button and the visits imported from a calendar). The
+ * business's own request when it has one without a deadline; otherwise the default short request. A saved text that
+ * carries the deadline is a whole message written for the reminder, so it is never reused here or cut: the default goes.
+ */
+export function softConfirmRequest(
+  storedRequest: string | null | undefined,
+  language: string,
+  onFallback?: (problem: string) => void,
+): string {
+  const own = usableTemplate(storedRequest, "confirmation", "", onFallback);
+  return own && !hasDeadlineTag(own) ? own : customerTexts(language).importConfirmRequest;
 }
 
 /** Cancellation notice: the business text when valid, the language default otherwise. */

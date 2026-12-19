@@ -48,6 +48,7 @@ model Tenant {
   botFailureAlertedAt DateTime? // Last time the owner was alerted that the WhatsApp bot's model cascade failed (throttles repeat alerts)
   helpEscalationMinutes Int @default(15) // Minutes an assistant has to take a chat that needs help before the owner is told (15 to 240, multiples of 15)
   remindersEnabled       Boolean @default(true)   // Recordatorios de cita por WhatsApp
+  remindersResumedAt     DateTime?              // Cuándo se volvieron a encender (prisma/sql/43): el job no libera citas cuyo plazo venció antes
   reminderOffsetsMinutes Int[]   @default([1440, 120]) // Legacy: ya no se usa (reemplazado por reminderMode)
   reminderLeadMinutes       Int     @default(1440) // Minutos antes de la cita en que sale el recordatorio (múltiplos de 30)
   reminderLeadHours         Int     @default(24) // Legacy: reemplazado por reminderLeadMinutes
@@ -62,6 +63,20 @@ model Tenant {
   // The WhatsApp assistant's greeting, written in "Mensajes al cliente" (prisma/sql/41-greeting-template). Null =
   // the default of the message language. Tags: business, person in charge, privacy link (src/lib/greeting.ts).
   greetingTemplate          String?
+  // The other texts a patient gets from the app, written in "Mensajes personalizados" (prisma/sql/42-customer-texts).
+  // Null = the default of the message language, which is exactly today's text.
+  deadlineNoticeTemplate    String? // the sentence that says the visit is released at [Hora límite] if not confirmed
+  confirmedTemplate         String? // "cita confirmada": Confirmar button, Confirmaciones tab, the bot's reply to "sí"
+  movedTemplate             String? // the visit moved to another time, from the panel
+  cancelledTemplate         String? // the visit cancelled by the business or by the patient (not the release)
+  completionTemplate        String? // thanks after "Atendida", with the link to book again
+  completionMessageEnabled  Boolean @default(false) // sends completionTemplate when a visit is marked "Atendida"
+  // Switches of the notices and of the release (prisma/sql/42-customer-texts). All default to true: today's behavior.
+  autoReleaseEnabled        Boolean @default(true) // with confirmation asked: release the visit at the deadline. Off: ask to confirm with no deadline, never release
+  confirmedNoticeEnabled    Boolean @default(true) // tells the patient their visit was confirmed from the panel (Confirmar, Confirmaciones). Not the bot's reply to "sí"
+  movedNoticeEnabled        Boolean @default(true) // tells the patient their visit moved, from the panel
+  cancelledNoticeEnabled    Boolean @default(true) // tells the patient their visit was cancelled by the business or by them (not the release)
+
   // Prevención de baneos (feat/whatsapp-ban-prevention, prisma/sql/30). Consentimiento estricto y horas de silencio.
   messagingPolicyMode       String  @default("SHADOW") // SHADOW (solo registra) | ENFORCE (bloquea sin consentimiento). src/lib/wa-consent.ts
   messagingEnforcedAt       DateTime? // cuándo pasó a ENFORCE; las citas creadas antes se respetan (grandfather)

@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { WA_INVALID_NUMBER, WA_NOT_AVAILABLE } from "@/lib/whatsapp-reasons";
 import { sendOutbound, type SendOutcome } from "@/lib/messaging/service";
 import { prismaGateway, prismaOutboxStore } from "@/lib/messaging/gateway";
+import { prismaChatLog } from "@/lib/messaging/chat-log-data";
 import type { ConsentState, MessagePurpose } from "@/lib/messaging/policy";
 
 export function formatWhatsAppNumber(phone: string): string {
@@ -87,7 +88,8 @@ export async function sendWhatsAppMessage({
         recipientIsTeam,
         typing,
       },
-      { store: prismaOutboxStore, gateway: prismaGateway, now: () => new Date() },
+      // What the app sends on its own (reminders, notices) is also written into the chat history.
+      { store: prismaOutboxStore, gateway: prismaGateway, now: () => new Date(), chatLog: prismaChatLog },
     );
     return resultOf(outcome);
   } catch (error: unknown) {

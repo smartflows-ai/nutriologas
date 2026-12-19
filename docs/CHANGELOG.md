@@ -6,6 +6,40 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 > Note of 2026-12-06: the six sections below that name a pull request are merged and in production. The older sections keep the "[Unreleased]" label they were written with; it is a label of this file, not their state.
 
+## 2026-12-17 — Every message to the patient is the business's own (branch fix/record-sent-messages-in-chat)
+
+### Fixed
+- With the release off, the Confirmaciones rows no longer promise a deadline (the row's time comes from `deadlineShown`, never a stale stored one), the Mensajes preview and the customized count leave out the deadline sentence, and the reminders section description no longer says the slot is released.
+
+### Added
+- The business chooses whether an unconfirmed visit is released: "Liberar la cita si no confirma" under "Pedir confirmación". Off: the reminder asks to confirm with no deadline and nothing is cancelled by itself (the team confirms or releases by hand in Confirmaciones).
+- A switch per notice the panel sends (visit confirmed, moved, cancelled), under each message in "Mensajes personalizados"; the bot's reply to the patient's own "sí" is always sent.
+- SQL 42 now adds ten columns (the four switches default to true, so every business behaves as today).
+- New tab "Mensajes personalizados" (`/admin/whatsapp`, next to "Configuración IA"): a timeline of the messages the patient receives and a side panel to edit one text, with tags, live preview, one-click fixes and "restore default". Replaces the "Mensajes al cliente" card.
+- Five new customizable texts: the confirmation notice (`confirmedTemplate`), the moved notice (`movedTemplate`), the neutral cancellation notice (`cancelledTemplate`), the deadline sentence of the confirmation (`deadlineNoticeTemplate`) and a thank-you after "Atendida" (`completionTemplate`, switch `completionMessageEnabled`, off by default). New tags `[Mascota]` and `[Enlace para agendar]` (the latter only in the thank-you).
+- Thank-you message (`src/lib/thanks-message.ts`, `notifyThanksFromPanel`): sent once, as a transactional message, within 24 h of the visit, skipped when the patient has a future active visit, no phone, or opted out.
+- `prisma/sql/42-customer-texts` (six nullable/default columns on `tenants`). NOT applied to production.
+
+### Fixed
+- The thank-you skip for a patient with a future visit looked the visit up by `patientKey` only; a visit with none stored ignored it. It now uses the key of the phone (found testing on the demo environment).
+- The reply to a customer's SI (`bot/confirm`) never filled the customer's first name, so a business's own "cita confirmada" text with the name tag lost it without notice. It now fills it. Found by the five-vertical matrix that imitates the chat workflow's call order (149 checks, local environment with a fake WhatsApp; no real n8n run).
+
+### Changed
+- The request to confirm is separate from the deadline sentence; a confirmation text no longer needs `[Hora límite]`. A saved text that carries it is still sent whole (compatibility).
+- "Pedir confirmación" uses the business's own reminder text when valid (default otherwise) plus the short request.
+- Every notice (confirmed, moved, cancelled) uses the business's own text when it can be sent; otherwise the default.
+
+## 2026-12-17 — What the app sends to a patient shows in the conversation (branch fix/record-sent-messages-in-chat)
+
+### Fixed
+- "Pedir confirmación", the automatic reminder, Confirmar, the confirmations of the Confirmaciones tab and the moved and cancelled notices reached the patient but never appeared in the chat of `/admin/whatsapp`. They are now written into the history when they are delivered (`src/lib/messaging/chat-log.ts`), also the ones held for quiet hours and sent later. The bot is not paused and nothing is duplicated when the provider's copy arrives.
+
+- "Pedir confirmación" ignored the business's own reminder text and always sent the language default. It now sends the business's text when it has a valid one (default otherwise), then the short request to reply, with no deadline (`requestConfirmationText`, `src/lib/reminder-actions.ts`). A text with `[Ubicación]` is filled in once, with no second place line; a text that renders to nothing falls back to the default. Without an own text the message is identical to the old one (3240 combinations compared: languages, modalities, zones, minors, with and without address).
+
+### Tests
+- New: `request-confirmation-text` (11 cases). Checked on a local copy with a fake WhatsApp in five verticals (health, veterinary, services, tourism, store): default, own text, own text with the place tag and an invalid saved text, 100 checks.
+- New: `messaging-chat-log` (what is and is not recorded, the held message, a repeated key, a failing history, the 52 and 521 chat, the bot left untouched). Checked on a local copy with a fake WhatsApp: the button, the echo of the provider's copy, a chat stored under the 52 form, Confirmar and a failed send.
+
 ## 2026-12-16 — Confirmation is read from facts, not from the visit status (PR #238, not merged)
 
 The bot books a visit as `CONFIRMED` before the customer answers, so the panel said "Confirmada" for visits nobody had confirmed.

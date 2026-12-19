@@ -100,9 +100,11 @@ test("wiring: one text for both introductions, saved in 'Mensajes al cliente'", 
   assert.match(route, /tenantName: bot\.tenantName,/);
   const settings = readFileSync("src/app/api/tenants/reminders/route.ts", "utf8");
   assert.match(settings, /greetingTemplate: templateField,/);
-  const card = readFileSync("src/components/admin/ReminderMessagesCard.tsx", "utf8");
-  assert.match(card, /kind="greeting"/);
-  assert.match(card, /greetingTemplate: settings\.greetingTemplate/);
+  // The screen edits the greeting like any other text: one piece of the model, saved on its own through the same route.
+  const model = readFileSync("src/components/admin/whatsapp/messages/messages-model.ts", "utf8");
+  assert.match(model, /field: "greetingTemplate", kind: "greeting"/);
+  const tab = readFileSync("src/components/admin/whatsapp/messages/MessagesTab.tsx", "utf8");
+  assert.match(tab, /\[field\]: value/);
   // The two-option version is gone.
   assert.equal(existsSync("src/lib/bot-intro.ts"), false);
   assert.doesNotMatch(readFileSync("prisma/schema.prisma", "utf8"), /BotIntroName/);
@@ -119,7 +121,7 @@ test("length: the greeting has the same 600-character limit as the other texts (
   assert.deepEqual(reasons, ["template_too_long"]);
   // The save route checks the greeting with the other texts (schema max and validateTemplateLength over allTexts).
   const settings = readFileSync("src/app/api/tenants/reminders/route.ts", "utf8");
-  assert.match(settings, /const allTexts = \[[^\]]*data\.greetingTemplate\]/);
+  assert.match(settings, /const allTexts = \[[^\]]*data\.greetingTemplate[^\]]*\]/);
   assert.match(settings, /for \(const text of allTexts\) \{\n\s+if \(text\) \{\n\s+const tooLong = validateTemplateLength\(text\)/);
 });
 

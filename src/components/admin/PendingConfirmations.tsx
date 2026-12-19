@@ -142,7 +142,7 @@ export default function PendingConfirmations() {
                   </p>
                 ) : (
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {visit.note === "no_deadline" ? tx.confirmationsNoDeadline : tx.confirmationsImported}
+                    {visit.note === "no_deadline" || visit.note === "expired_while_paused" ? tx.confirmationsNoDeadline : tx.confirmationsImported}
                   </p>
                 )}
                 {visit.note === "imported_plain" && (
@@ -150,6 +150,9 @@ export default function PendingConfirmations() {
                 )}
                 {visit.note === "imported_no_message" && (
                   <p className="text-xs font-medium text-gray-700 dark:text-gray-300">{tx.confirmationsNoMessage}</p>
+                )}
+                {visit.note === "expired_while_paused" && (
+                  <p className="text-xs font-medium text-gray-700 dark:text-gray-300">{tx.confirmationsExpiredWhilePaused}</p>
                 )}
                 {visit.customerPhone && (
                   <p className="text-xs text-gray-500 dark:text-gray-400 inline-flex items-center gap-1">

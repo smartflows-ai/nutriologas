@@ -3,7 +3,7 @@
 // Tenant.cancellationTemplate (and its default) says the visit was released "por falta de confirmación": it belongs
 // only to the automatic release. A cancellation by the business (panel) or by the patient (Mis citas) gets a neutral
 // text that gives no reason and does not say who cancelled. Pure rule, no I/O.
-import { cancellationText, customerTexts, renderTemplate, type ReminderValues } from "@/lib/reminder-messages";
+import { cancellationText, customerTexts, renderTemplate, usableTemplate, type ReminderValues } from "@/lib/reminder-messages";
 
 /** Who cancelled the visit. */
 export type CancelOrigin =
@@ -29,8 +29,9 @@ export function cancelNoticeKind(origin: CancelOrigin): CancelNoticeKind {
 }
 
 /**
- * The text to send, or null when the app sends none. The business's stored text is only read for a release; the
- * neutral text comes from the language dictionary and never changes what a business saved.
+ * The text to send, or null when the app sends none. `stored` is the business's release text and is only read for a
+ * release. The neutral text (a cancellation by the business or the patient) is the business's own `ownNeutral` text
+ * when it wrote one and it can be sent, otherwise the language default; it never reads the release text.
  */
 export function cancelNoticeText(
   origin: CancelOrigin,
@@ -38,9 +39,10 @@ export function cancelNoticeText(
   values: ReminderValues,
   language: string,
   onFallback?: (problem: string) => void,
+  ownNeutral?: string | null,
 ): string | null {
   const kind = cancelNoticeKind(origin);
   if (kind === "none") return null;
   if (kind === "release") return cancellationText(stored, values, language, onFallback);
-  return renderTemplate(customerTexts(language).cancelledNoticeTemplate, values);
+  return renderTemplate(usableTemplate(ownNeutral, "cancelled", customerTexts(language).cancelledNoticeTemplate, onFallback), values);
 }

@@ -204,9 +204,9 @@ test("templateIssues points at the SI request inside a reminder", () => {
   assert.match(issues[0].fragments[0], /SI/);
 });
 
-test("templateIssues reports a confirmation that lacks the deadline and the SI request", () => {
+test("templateIssues reports a confirmation that lacks the SI request (the deadline is optional there)", () => {
   const codes = templateIssues("Te esperamos el [Fecha].", "confirmation").map((i) => i.code);
-  assert.deepEqual(codes, ["confirmation_missing_deadline", "confirmation_missing_si"]);
+  assert.deepEqual(codes, ["confirmation_missing_si"]);
 });
 
 test("templateIssues reports a text that is too long", () => {

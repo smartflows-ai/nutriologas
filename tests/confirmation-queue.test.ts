@@ -40,6 +40,11 @@ test("a visit that is not imported: listed only once its reminder went out, with
   }
 });
 
+test("with the confirmation off, a visit that was asked cannot be released, not even by hand", () => {
+  const OFF = { ...ASKS, confirmationRequired: false };
+  assert.equal(queueEntry(v({ asked: SENT, deadline: null }), OFF)?.canRelease, false);
+});
+
 test("a visit asked by hand has no deadline and says so; a plain reminder alone is not a request", () => {
   assert.deepEqual(queueEntry(v({ asked: SENT, deadline: null }), ASKS), { imported: false, note: "no_deadline", canRelease: true });
   assert.equal(queueEntry(v({ reminderSentAt: SENT, asked: null }), ASKS), null);
@@ -84,4 +89,15 @@ test("the list asks the database for the visits of today's rule plus the importe
     autoReleasedAt: null,
   });
   assert.deepEqual(CONFIRMATION_QUEUE, { OR: [AWAITING_CONFIRMATION, IMPORTED_NOT_MESSAGED] });
+});
+
+test("a deadline that passed before the reminders came back on: the row says the team decides, manual release stays", () => {
+  const deadline = new Date(APPT.getTime() - HOUR);
+  const on = { ...ASKS, autoReleaseEnabled: true };
+  assert.deepEqual(queueEntry(v({ asked: SENT, deadline }), { ...on, remindersResumedAt: new Date(APPT.getTime() - 30 * 60000) }), {
+    imported: false,
+    note: "expired_while_paused",
+    canRelease: true,
+  });
+  assert.equal(queueEntry(v({ asked: SENT, deadline }), { ...on, remindersResumedAt: new Date(APPT.getTime() - 2 * HOUR) })?.note, "deadline");
 });

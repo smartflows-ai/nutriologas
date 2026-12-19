@@ -18,6 +18,10 @@ export const TOKEN_FIELDS = [
   { key: "zona", labelKey: "tokenTimeZone" },
   // The business's privacy notice link: only in the WhatsApp assistant's greeting (plan saludo-responsable).
   { key: "privacidad", labelKey: "tokenPrivacyLink" },
+  // The pet of the visit: valid in every text but the greeting; empty (and the gap closed) when the visit has none.
+  { key: "mascota", labelKey: "tokenPet" },
+  // The link to book again: only in the thanks message sent when a visit is marked "Atendida".
+  { key: "agendar", labelKey: "tokenBookingLink" },
 ] as const;
 
 export type TokenKey = (typeof TOKEN_FIELDS)[number]["key"];
@@ -36,8 +40,26 @@ const LOCATION_LABELS = DICTIONARIES.map((dict) => dict.crm.business.tokenLocati
 
 export const MAX_TEMPLATE_LENGTH = 600;
 
-/** "greeting": the WhatsApp assistant's introduction (src/lib/greeting.ts), written in "Mensajes al cliente". */
-export type TemplateKind = "reminder" | "confirmation" | "cancellation" | "greeting";
+/**
+ * Which text of "Mensajes personalizados" it is.
+ * - "reminder", "confirmation" (the request to reply), "cancellation" (the release for lack of confirmation), "greeting".
+ * - "deadlineNotice": the sentence that says the visit is released at [Hora límite] when it is not confirmed.
+ * - "confirmed" (cita confirmada), "moved" (cita movida), "cancelled" (cancelada por el negocio o el paciente),
+ *   "completion" (gracias al marcar "Atendida").
+ */
+export type TemplateKind =
+  | "reminder"
+  | "confirmation"
+  | "cancellation"
+  | "greeting"
+  | "deadlineNotice"
+  | "confirmed"
+  | "moved"
+  | "cancelled"
+  | "completion";
+
+/** Kinds that are a cancelled or finished visit: there is no place to go to. */
+const NO_PLACE_KINDS: ReadonlySet<TemplateKind> = new Set<TemplateKind>(["cancellation", "cancelled", "completion"]);
 
 /** The only tags the greeting can use: it is sent before any visit exists, so only business data is known. */
 const GREETING_KEYS: ReadonlySet<TokenKey> = new Set<TokenKey>(["negocio", "responsable", "privacidad"]);
@@ -50,6 +72,14 @@ function misplacedTags(template: string, kind: TemplateKind): string[] {
       if (key === undefined) return false;
       return kind === "greeting" ? !GREETING_KEYS.has(key) : key === "privacidad";
     })
+    .map((tag) => tag.text);
+}
+
+/** The booking link exists only in the thanks message: any other text that uses it cannot be sent as written. */
+function misplacedBookingLink(template: string, kind: TemplateKind): string[] {
+  if (kind === "completion" || kind === "greeting") return [];
+  return allTags(template)
+    .filter((tag) => LABEL_TO_KEY.get(tag.label) === "agendar")
     .map((tag) => tag.text);
 }
 
@@ -149,16 +179,24 @@ export function templateIssues(template: string, kind: TemplateKind): TemplateIs
   }
   if (misplaced.length > 0) issues.push({ code: "template_privacy_link_greeting_only", fragments: misplaced });
 
+  const bookingLink = misplacedBookingLink(template, kind);
+  if (bookingLink.length > 0) issues.push({ code: "template_booking_link_completion_only", fragments: bookingLink });
+
   const deadline = deadlineTags(template);
   if (kind === "confirmation") {
-    if (deadline.length === 0) issues.push({ code: "confirmation_missing_deadline", fragments: [] });
+    // The request only has to ask for a confirming reply. The deadline is optional: a text that has it is a whole
+    // message (request and notice together, as written before the notice was a text of its own).
     if (siRequests(template).length === 0) issues.push({ code: "confirmation_missing_si", fragments: [] });
+    return issues;
+  }
+  if (kind === "deadlineNotice") {
+    if (deadline.length === 0) issues.push({ code: "deadline_notice_missing_deadline", fragments: [] });
     return issues;
   }
 
   if (deadline.length > 0) issues.push({ code: "template_deadline_not_allowed", fragments: deadline });
-  // The visit is cancelled: there is no place to go to.
-  if (kind === "cancellation" && hasLocationTag(template)) {
+  // The visit is cancelled or over: there is no place to go to.
+  if (NO_PLACE_KINDS.has(kind) && hasLocationTag(template)) {
     issues.push({ code: "template_location_not_allowed", fragments: locationTags(template) });
   }
   if (kind === "reminder") {
@@ -208,8 +246,10 @@ export function validateKnownTags(template: string): string | null {
 
 /** Save-time check for the API: a tag that exists but not in this kind of text, or null. */
 export function validateKindTags(template: string, kind: TemplateKind): string | null {
-  if (misplacedTags(template, kind).length === 0) return null;
-  return kind === "greeting" ? "template_tag_not_in_greeting" : "template_privacy_link_greeting_only";
+  if (misplacedTags(template, kind).length > 0) {
+    return kind === "greeting" ? "template_tag_not_in_greeting" : "template_privacy_link_greeting_only";
+  }
+  return misplacedBookingLink(template, kind).length > 0 ? "template_booking_link_completion_only" : null;
 }
 
 /** The deadline time only exists in the confirmation text. */
@@ -227,10 +267,19 @@ export function validateReminderNoConfirmation(template: string): string | null 
   return siRequests(template).length > 0 ? "template_repeats_confirmation" : null;
 }
 
-/** A confirmation text must include the deadline and the request to reply SI. */
+/** A confirmation text must include the request to reply SI (the deadline lives in the notice, or is optional here). */
 export function validateConfirmationTemplate(template: string): string | null {
-  if (deadlineTags(template).length === 0) return "confirmation_missing_deadline";
   return siRequests(template).length === 0 ? "confirmation_missing_si" : null;
+}
+
+/** The notice that the visit is released must say when: the deadline tag is what makes it safe to send. */
+export function validateDeadlineNotice(template: string): string | null {
+  return deadlineTags(template).length === 0 ? "deadline_notice_missing_deadline" : null;
+}
+
+/** True when the text carries the deadline itself: it is a whole message, request and notice together. */
+export function hasDeadlineTag(template: string): boolean {
+  return deadlineTags(template).length > 0;
 }
 
 export type FixAction = "replace_time" | "remove_paragraph" | "remove_fragment" | "fix_punctuation";
@@ -267,7 +316,7 @@ export function suggestFix(template: string, issue: TemplateIssue, kind: Templat
     return { action: "fix_punctuation", text };
   }
 
-  if (issue.code === "template_deadline_not_allowed" && kind === "cancellation") {
+  if (issue.code === "template_deadline_not_allowed" && (kind === "cancellation" || kind === "cancelled")) {
     const text = issue.fragments.reduce((current, fragment) => current.split(fragment).join(`[${timeLabel}]`), template);
     return { action: "replace_time", text };
   }
