@@ -1201,6 +1201,7 @@ export const es: Translations = {
         muted: "Sonido de mensajes nuevos silenciado en esta computadora. Toca para activar",
         waiting: "Sonido en espera: haz clic en la página para que pueda sonar. Toca para silenciar",
       },
+      backToChats: "Volver a los chats",
       dayToday: "Hoy",
       dayYesterday: "Ayer",
       unreadDividerOne: "1 mensaje no leído",

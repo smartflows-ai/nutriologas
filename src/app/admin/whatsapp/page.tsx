@@ -429,7 +429,7 @@ function WhatsAppPageContent() {
   if (!config) {
     return (
       <div className="p-8 max-w-2xl mx-auto text-center">
-        <div className="bg-white dark:bg-gray-900 rounded-xl p-12 shadow-sm border border-gray-100">
+        <div className="bg-white dark:bg-gray-900 rounded-xl p-6 md:p-12 shadow-sm border border-gray-100 dark:border-gray-800">
           <MessageSquare className="w-16 h-16 text-primary mx-auto mb-6 opacity-20" />
           <h1 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4">{t.crm.whatsapp.notConnected}</h1>
           <p className="text-gray-600 dark:text-gray-400 mb-8">{t.crm.whatsapp.notConnectedDesc}</p>
@@ -446,22 +446,28 @@ function WhatsAppPageContent() {
   }
 
   return (
-    <div className="h-[calc(100vh-140px)] flex flex-col bg-gray-50 dark:bg-gray-950 rounded-xl overflow-hidden border border-gray-200">
-      {/* Header */}
-      <div className="bg-white dark:bg-gray-900 border-b border-gray-200 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <MessageSquare className="text-primary shrink-0" size={26} />
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900 dark:text-white leading-none">{t.crm.whatsapp.title}</h1>
-            <p className="text-sm text-primary font-medium mt-1">● {config.waPhoneNumber ? `${t.crm.whatsapp.connected} ${config.waPhoneNumber}` : t.crm.whatsapp.connectedNoNumber}</p>
+    // Height: the dynamic viewport (100dvh leaves out a phone browser's bars, so the composer stays on screen) minus the
+    // admin frame around it (trial notice, and the taller top padding on phones under the menu button). Browsers without
+    // dvh keep the 100vh value.
+    <div className="h-[calc(100vh-9.5rem)] supports-[height:100dvh]:h-[calc(100dvh-9.5rem)] md:h-[calc(100vh-8.75rem)] md:supports-[height:100dvh]:h-[calc(100dvh-8.75rem)] min-h-[28rem] flex flex-col bg-gray-50 dark:bg-gray-950 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-800">
+      {/* Header: title on its own line on phones; the tabs scroll sideways there and show only their icon. */}
+      <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3 md:px-6 md:py-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center gap-3 min-w-0">
+          <MessageSquare className="text-primary shrink-0" size={24} aria-hidden="true" />
+          <div className="min-w-0">
+            <h1 className="text-lg md:text-xl font-semibold text-gray-900 dark:text-white leading-tight truncate">{t.crm.whatsapp.title}</h1>
+            <p className="text-xs md:text-sm text-primary font-medium mt-0.5 flex items-center gap-1.5 min-w-0">
+              <span className="h-2 w-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
+              <span className="truncate">{config.waPhoneNumber ? `${t.crm.whatsapp.connected} ${config.waPhoneNumber}` : t.crm.whatsapp.connectedNoNumber}</span>
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 md:gap-2 -mx-1 px-1 overflow-x-auto scrollbar-slim">
           {activeTab === "chats" && (
             <button
               onClick={() => setChatListCollapsed(c => !c)}
               aria-label={chatListCollapsed ? t.crm.whatsapp.showList : t.crm.whatsapp.hideList}
-              className="p-2 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              className="hidden md:inline-flex p-2 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
               title={chatListCollapsed ? t.crm.whatsapp.showList : t.crm.whatsapp.hideList}
             >
               {chatListCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
@@ -476,9 +482,12 @@ function WhatsAppPageContent() {
             <button
               key={id}
               onClick={() => { setActiveTab(id); if (id === "chats" || id === "confirmations") setSelectedChat(null); }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === id ? 'bg-gray-100 dark:bg-gray-800 text-primary' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100'}`}
+              aria-label={label}
+              aria-current={activeTab === id ? "page" : undefined}
+              title={label}
+              className={`shrink-0 flex items-center justify-center gap-2 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 px-3 md:px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${activeTab === id ? 'bg-gray-100 dark:bg-gray-800 text-primary' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
             >
-              <Icon className="w-4 h-4" /> {label}
+              <Icon className="w-4 h-4 shrink-0" aria-hidden="true" /> <span className="hidden sm:inline">{label}</span>
             </button>
           ))}
         </div>
@@ -487,16 +496,16 @@ function WhatsAppPageContent() {
       {activeTab === "chats" ? (
         <div className="flex-1 flex overflow-hidden">
           {/* Chat List */}
-          <div className={`w-full md:w-80 bg-white dark:bg-gray-900 border-r border-gray-200 flex-col flex-shrink-0
-            ${chatListCollapsed ? 'hidden' : selectedChat ? 'hidden md:flex' : 'flex'}
+          <div className={`w-full md:w-80 bg-white dark:bg-gray-900 md:border-r border-gray-200 dark:border-gray-800 flex-col flex-shrink-0
+            ${chatListCollapsed ? (selectedChat ? 'hidden' : 'flex md:hidden') : selectedChat ? 'hidden md:flex' : 'flex'}
           `}>
-            <div className="p-4 border-b border-gray-100 flex items-center gap-2">
-              <button onClick={fetchData} className="flex-1 flex items-center justify-center gap-2 text-xs text-gray-400 hover:text-secondary transition-colors">
-                <RefreshCw className="w-3 h-3" /> {t.crm.whatsapp.updateList}
+            <div className="px-4 py-2 md:py-3 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2">
+              <button onClick={fetchData} className="flex-1 flex items-center justify-center gap-2 min-h-11 sm:min-h-0 text-xs text-gray-500 dark:text-gray-400 hover:text-primary transition-colors">
+                <RefreshCw className="w-3 h-3" aria-hidden="true" /> {t.crm.whatsapp.updateList}
               </button>
               <SoundToggle sound={sound} />
             </div>
-            <div className="px-4 py-2 border-b border-gray-100 flex flex-wrap gap-2">
+            <div className="px-4 py-2 border-b border-gray-100 dark:border-gray-800 flex flex-wrap gap-2">
               <FilterChip active={helpFilter === "all"} onClick={() => setHelpFilter("all")}>
                 {t.crm.whatsapp.help.filterAll}
               </FilterChip>
@@ -507,7 +516,7 @@ function WhatsAppPageContent() {
                 {t.crm.whatsapp.help.filterMine} ({chats.filter((c) => viewerId && c.assignedToId === viewerId).length})
               </FilterChip>
             </div>
-            <div className="px-4 py-2 border-b border-gray-100">
+            <div className="px-4 py-2 border-b border-gray-100 dark:border-gray-800">
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" aria-hidden="true" />
                 <input
@@ -516,7 +525,7 @@ function WhatsAppPageContent() {
                   onChange={(e) => setChatQuery(e.target.value)}
                   placeholder={t.crm.whatsapp.searchChats}
                   aria-label={t.crm.whatsapp.searchChats}
-                  className="w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 pl-8 pr-3 py-1.5 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 pl-8 pr-3 py-2 sm:py-1.5 text-base sm:text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>
             </div>
@@ -535,16 +544,16 @@ function WhatsAppPageContent() {
                 <div className="p-8 text-center text-gray-400 text-sm">{t.crm.whatsapp.noChatsMatch}</div>
               ) : (
                 listedChats.slice(0, visibleChatCount).map(chat => (
-                  <div key={chat.id} className="relative group border-b border-gray-50">
+                  <div key={chat.id} className="relative group border-b border-gray-100 dark:border-gray-800">
                     {needsHelp(chat) && (
                       <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${HELP_BAR_CLASS[helpTone(chat.helpPriority)]}`} />
                     )}
                     <button
                       onClick={() => setSelectedChat(chat)}
-                      className={`w-full p-4 pr-12 flex items-center gap-3 hover:bg-gray-50 dark:bg-gray-950 transition-colors text-left ${selectedChat?.id === chat.id ? 'bg-gray-100 dark:bg-gray-800' : ''}`}
+                      className={`w-full p-4 pr-12 flex items-center gap-3 transition-colors text-left ${selectedChat?.id === chat.id ? 'bg-gray-100 dark:bg-gray-800' : 'hover:bg-gray-50 dark:hover:bg-gray-800/60'}`}
                     >
                       <div className="relative flex-shrink-0">
-                        <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center text-gray-400">
+                        <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center text-gray-400 dark:text-gray-500">
                           <User className="w-6 h-6" />
                         </div>
                         {customerWroteAgain(chat) && (
@@ -602,7 +611,7 @@ function WhatsAppPageContent() {
                       onClick={(e) => { e.stopPropagation(); requestDeleteChat(chat); }}
                       aria-label={t.crm.whatsapp.deleteChat}
                       title={t.crm.whatsapp.deleteChat}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full text-gray-600 dark:text-gray-300 hover:text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full text-gray-600 dark:text-gray-300 hover:text-red-600 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>}
@@ -617,18 +626,22 @@ function WhatsAppPageContent() {
             {selectedChat ? (
               <>
                 {/* Chat Header */}
-                <div className="p-4 border-b border-gray-100 flex items-center gap-3">
-                  <button onClick={() => setSelectedChat(null)} className="md:hidden p-2 text-gray-400">
-                    <ChevronLeft className="w-6 h-6" />
+                <div className="px-2 py-2 md:p-4 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2 md:gap-3">
+                  <button
+                    onClick={() => setSelectedChat(null)}
+                    aria-label={t.crm.whatsapp.backToChats}
+                    className="md:hidden min-h-11 min-w-11 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 shrink-0"
+                  >
+                    <ChevronLeft className="w-6 h-6" aria-hidden="true" />
                   </button>
-                  <div className="w-10 h-10 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center text-primary">
-                    <User className="w-5 h-5" />
+                  <div className="hidden sm:flex w-10 h-10 bg-gray-100 dark:bg-gray-800 rounded-full items-center justify-center text-primary shrink-0">
+                    <User className="w-5 h-5" aria-hidden="true" />
                   </div>
-                  <div>
-                    <p className="font-semibold text-gray-900 dark:text-white">{selectedChat.pushName || t.whatsappUi.client}</p>
-                    <p className="text-xs text-gray-500">{selectedChat.remoteJid.split('@')[0]}</p>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-gray-900 dark:text-white truncate">{selectedChat.pushName || t.whatsappUi.client}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{selectedChat.remoteJid.split('@')[0]}</p>
                   </div>
-                  <div className="ml-auto flex items-center gap-3">
+                  <div className="ml-auto flex items-center gap-2 md:gap-3 shrink-0">
                     {isBookingEnabled && canBook && (
                       <button
                         type="button"
@@ -640,12 +653,13 @@ function WhatsAppPageContent() {
                         <span className="hidden sm:inline">{t.agenda.newAppointment}</span>
                       </button>
                     )}
-                    <span className="text-xs text-gray-500">{botOn ? t.crm.whatsapp.botOnState : t.crm.whatsapp.botOffState}</span>
+                    <span className="hidden sm:inline text-xs text-gray-500 dark:text-gray-400">{botOn ? t.crm.whatsapp.botOnState : t.crm.whatsapp.botOffState}</span>
                     <button
                       type="button"
                       role="switch"
                       aria-checked={botOn}
                       aria-label={t.crm.whatsapp.botToggleLabel}
+                      title={botOn ? t.crm.whatsapp.botOnState : t.crm.whatsapp.botOffState}
                       onClick={toggleBot}
                       disabled={botBusy}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${botOn ? 'bg-primary' : 'bg-gray-300 dark:bg-gray-700'}`}
@@ -710,14 +724,14 @@ function WhatsAppPageContent() {
                 <div
                   ref={messagesContainerRef}
                   onScroll={handleMessagesScroll}
-                  className="flex-1 overflow-y-auto p-6 space-y-4 bg-gray-50 dark:bg-gray-950"
+                  className="flex-1 overflow-y-auto scrollbar-slim px-3 py-4 md:p-6 space-y-3 md:space-y-4 bg-gray-50 dark:bg-gray-950"
                 >
                   {shownMessages.map((msg, i) => (
                     <Fragment key={msg.id || i}>
                     {dayStarts.has(i) && <DaySeparator label={dayLabelOf(msg.timestamp, now, zone, lang, dayWords)} />}
                     {i === dividerAt && <UnreadDivider count={dividerCount} />}
                     <div className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-[85%] md:max-w-[75%] px-4 py-2 rounded-xl text-sm shadow-sm ${msg.fromMe ? 'bg-primary text-[color:var(--on-primary)] rounded-tr-none' : 'bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100 rounded-tl-none border border-gray-100'}`}>
+                      <div className={`max-w-[85%] md:max-w-[75%] px-4 py-2 rounded-xl text-sm shadow-sm ${msg.fromMe ? 'bg-primary text-[color:var(--on-primary)] rounded-tr-none' : 'bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100 rounded-tl-none border border-gray-100 dark:border-gray-800'}`}>
                         {msg.media && <MediaBubble media={msg.media} onChanged={() => selectedChat && void fetchMessages(selectedChat.id)} />}
                         {/* With a file, its caption shows and the marker ("[Imagen]") never does (#182, bubbleTextOf). */}
                         {bubbleTextOf(msg.content, msg.media ?? null) !== null && (
@@ -766,11 +780,11 @@ function WhatsAppPageContent() {
                 </div>
                 
                 {/* Composer: the owner can write to the contact; sending pauses the bot */}
-                <div className="p-3 bg-gray-50 dark:bg-gray-950 border-t border-gray-100 space-y-2">
+                <div className="p-2 md:p-3 bg-gray-50 dark:bg-gray-950 border-t border-gray-100 dark:border-gray-800 space-y-2">
                   {!botOn && (
-                    <div className="flex items-center justify-between gap-3 text-xs text-gray-500">
-                      <span className="flex items-center gap-1.5">
-                        <BotOff size={12} aria-hidden="true" />
+                    <div className="flex items-center justify-between gap-3 text-xs text-gray-500 dark:text-gray-400">
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <BotOff size={12} className="shrink-0" aria-hidden="true" />
                         {selectedChat.botPausedReason === "opted_out"
                           ? t.crm.whatsapp.help.reason.optedOut
                           : selectedChat.botPausedReason === "owner_reply"
@@ -787,7 +801,7 @@ function WhatsAppPageContent() {
                           type="button"
                           onClick={toggleBot}
                           disabled={botBusy}
-                          className="text-primary underline underline-offset-2 disabled:opacity-50"
+                          className="shrink-0 min-h-11 sm:min-h-0 text-primary underline underline-offset-2 disabled:opacity-50"
                         >
                           {t.crm.whatsapp.resumeBot}
                         </button>
@@ -809,41 +823,41 @@ function WhatsAppPageContent() {
                       ref={composerRef}
                       placeholder={t.crm.whatsapp.composerPlaceholder}
                       aria-label={t.crm.whatsapp.composerPlaceholder}
-                      className="flex-1 resize-none rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
+                      className="flex-1 resize-none rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2.5 sm:py-2 text-base sm:text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
                     />
                     <button
                       type="submit"
                       disabled={!draft.trim()}
                       aria-label={t.crm.whatsapp.sendMessage}
                       title={t.crm.whatsapp.sendMessage}
-                      className="p-2.5 rounded-lg bg-primary text-[color:var(--on-primary)] disabled:opacity-50"
+                      className="shrink-0 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-2.5 flex items-center justify-center rounded-lg bg-primary text-[color:var(--on-primary)] hover:opacity-90 transition-opacity disabled:opacity-50"
                     >
-                      <Send className="w-4 h-4" />
+                      <Send className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </form>
-                  <p className="text-[11px] text-gray-400">{t.crm.whatsapp.composerHint}</p>
+                  <p className="hidden sm:block text-[11px] text-gray-500 dark:text-gray-400">{t.crm.whatsapp.composerHint}</p>
                 </div>
               </>
             ) : (
               <div className="text-center p-12">
-                <MessageSquare className="w-16 h-16 text-gray-100 mx-auto mb-4" />
-                <p className="text-gray-400 text-sm italic">{t.crm.whatsapp.selectChat}</p>
+                <MessageSquare className="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4" aria-hidden="true" />
+                <p className="text-gray-500 dark:text-gray-400 text-sm">{t.crm.whatsapp.selectChat}</p>
               </div>
             )}
           </div>
         </div>
       ) : activeTab === "confirmations" ? (
-        <div className="flex-1 overflow-y-auto scrollbar-slim p-8 max-w-5xl mx-auto w-full">
+        <div className="flex-1 overflow-y-auto scrollbar-slim p-4 md:p-8 max-w-5xl mx-auto w-full">
           <PendingConfirmations />
         </div>
       ) : activeTab === "messages" ? (
-        <div className="flex-1 overflow-y-auto scrollbar-slim p-8 max-w-5xl mx-auto w-full">
+        <div className="flex-1 overflow-y-auto scrollbar-slim p-4 md:p-8 max-w-5xl mx-auto w-full">
           <MessagesTab />
         </div>
       ) : (
         /* Settings Tab */
-        <div className="flex-1 overflow-y-auto scrollbar-slim p-8 max-w-5xl mx-auto w-full">
-          <form onSubmit={handleSaveConfig} className="bg-white dark:bg-gray-950 p-8 md:p-10 rounded-xl border border-gray-100 dark:border-gray-800 space-y-10">
+        <div className="flex-1 overflow-y-auto scrollbar-slim p-4 md:p-8 max-w-5xl mx-auto w-full">
+          <form onSubmit={handleSaveConfig} className="bg-white dark:bg-gray-950 p-5 md:p-10 rounded-xl border border-gray-100 dark:border-gray-800 space-y-10">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
               {/* Left Side: Parameters */}
               <div className="space-y-8">

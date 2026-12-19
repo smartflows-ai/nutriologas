@@ -1200,6 +1200,7 @@ export const en: Translations = {
         muted: "New message sound muted on this computer. Tap to turn on",
         waiting: "Sound waiting: click on the page so it can play. Tap to mute",
       },
+      backToChats: "Back to chats",
       dayToday: "Today",
       dayYesterday: "Yesterday",
       unreadDividerOne: "1 unread message",

@@ -1048,6 +1048,7 @@ export interface Translations {
         muted: string;
         waiting: string;
       };
+      backToChats: string;
       dayToday: string;
       dayYesterday: string;
       unreadDividerOne: string;
