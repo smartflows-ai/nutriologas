@@ -7,7 +7,8 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { isInternalKeyValid, resolveBotTenant, ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { patientKeyOf } from "@/lib/patient-key";
-import { clinicLongDate, clinicTime, customerTexts, renderTemplate, withLocation, withMeetingLink } from "@/lib/reminder-messages";
+import { clinicLongDate, clinicTime, customerTexts, placeText, renderTemplate, usableTemplate, withLocation, withMeetingLink } from "@/lib/reminder-messages";
+import { hasLocationTag } from "@/lib/reminder-template-rules";
 import { TENANT_PLACE_SELECT, markConfirmed, placeTextOf } from "@/lib/reminder-actions";
 import { confirmationState, pickVisitsToConfirm } from "@/lib/confirmation-state";
 import { isClearConfirmation } from "@/lib/confirmation-words";
@@ -55,6 +56,7 @@ export async function POST(req: NextRequest) {
     orderBy: { appointmentDate: "asc" },
     select: {
       id: true,
+      customerName: true,
       appointmentDate: true,
       modality: true,
       meetUrl: true,
@@ -84,7 +86,7 @@ export async function POST(req: NextRequest) {
   }
   if (confirmed.length === 0) return Response.json({ handled: false, awaiting: waiting.length > 0 });
 
-  const tenant = await prisma.tenant.findUnique({ where: { id: bot.tenantId }, select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true } });
+  const tenant = await prisma.tenant.findUnique({ where: { id: bot.tenantId }, select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, confirmedTemplate: true } });
   const language = tenant?.messageLanguage ?? "es";
   const texts = customerTexts(language);
 
@@ -94,20 +96,34 @@ export async function POST(req: NextRequest) {
   );
   const line = (v: (typeof forCustomer)[number]) =>
     `- ${clinicLongDate(v.appointmentDate, language, bot.timeZone)}, ${clinicTime(v.appointmentDate, language, bot.timeZone)}: ${v.product.name}${v.pet ? ` (${v.pet.name})` : ""}`;
+  // One visit: the business's own "cita confirmada" text when it wrote one that can be sent, the default reply otherwise.
+  // A text that places the address or the video link itself ([Ubicación]) gets it there, and nothing is added twice.
+  const one = forCustomer.length === 1 ? forCustomer[0] : null;
+  const ownSource = usableTemplate(tenant?.confirmedTemplate, "confirmed", texts.confirmedReply, (problem) =>
+    console.warn(`[confirm] stored confirmed text ignored (${problem}) for tenant ${bot.tenantId}; default used`),
+  );
+  const renderOne = (source: string): string =>
+    one
+      ? renderTemplate(source, {
+          servicio: one.product.name,
+          fecha: clinicLongDate(one.appointmentDate, language, bot.timeZone),
+          hora: clinicTime(one.appointmentDate, language, bot.timeZone),
+          zona: timeZoneLabel(bot.timeZone, language),
+          negocio: tenant?.name ?? "",
+          responsable: tenant?.ownerName,
+          nombre: one.customerName,
+          mascota: one.pet?.name,
+          ubicacion: placeText(one, tenant ? placeTextOf(tenant) : null),
+        })
+      : "";
+  const ownText = renderOne(ownSource);
+  const usesOwnPlace = one !== null && ownSource !== texts.confirmedReply && hasLocationTag(ownSource) && ownText.trim() !== "";
+  const singleText = one ? (ownText.trim() ? ownText : renderOne(texts.confirmedReply)) : "";
   const body =
-    forCustomer.length === 1
-      ? withMeetingLink(
-          renderTemplate(texts.confirmedReply, {
-            servicio: forCustomer[0].product.name,
-            fecha: clinicLongDate(forCustomer[0].appointmentDate, language, bot.timeZone),
-            hora: clinicTime(forCustomer[0].appointmentDate, language, bot.timeZone),
-            zona: timeZoneLabel(bot.timeZone, language),
-            negocio: tenant?.name ?? "",
-            responsable: tenant?.ownerName,
-          }),
-          forCustomer[0],
-          language,
-        )
+    one
+      ? usesOwnPlace
+        ? singleText
+        : withMeetingLink(singleText, one, language)
       : [
           texts.confirmedManyIntro.replace("{count}", String(forCustomer.length)),
           forCustomer.map((v) => withMeetingLink(line(v), v, language)).join("\n"),
@@ -115,7 +131,7 @@ export async function POST(req: NextRequest) {
         ].join("\n\n");
   // In person: the address with its directions link, like the reminder (ticket #74), once.
   const inPerson = forCustomer.find((v) => v.modality !== "ONLINE");
-  const reply = inPerson ? withLocation(body, inPerson, tenant ? placeTextOf(tenant) : null, language) : body;
+  const reply = inPerson && !usesOwnPlace ? withLocation(body, inPerson, tenant ? placeTextOf(tenant) : null, language) : body;
 
   return Response.json({
     handled: true,

@@ -45,6 +45,8 @@ export function planReminder(input: {
   leadMinutes: number;
   deadlineMinutes: number;
   confirmationRequired: boolean;
+  /** Release at the deadline (default true). Off: the request has no deadline, so no answer window is needed. */
+  autoRelease?: boolean;
 }): ReminderPlan {
   const scheduled = reminderSendAt(input.apptStart, input.leadMinutes);
   const bookedLate = input.createdAt.getTime() > scheduled.getTime();
@@ -52,14 +54,18 @@ export function planReminder(input: {
   const deadline = releaseAt(input.apptStart, input.deadlineMinutes);
   const windowMs = deadline.getTime() - sendAt.getTime();
 
-  if (input.confirmationRequired && windowMs >= MIN_ANSWER_MINUTES * MINUTE_MS) {
+  const timeLeftMs = input.apptStart.getTime() - sendAt.getTime();
+  // With the release off the request states no deadline: it only needs time before the visit, not an answer window.
+  if (input.confirmationRequired && input.autoRelease === false && timeLeftMs >= MIN_ANSWER_MINUTES * MINUTE_MS) {
+    return { requestConfirmation: true, sendPlain: false, sendAt, releaseAt: null };
+  }
+  if (input.confirmationRequired && input.autoRelease !== false && windowMs >= MIN_ANSWER_MINUTES * MINUTE_MS) {
     return { requestConfirmation: true, sendPlain: false, sendAt, releaseAt: deadline };
   }
 
   // No usable window (or confirmation off). A visit just booked late is never reminded.
   if (bookedLate) return { requestConfirmation: false, sendPlain: false, sendAt, releaseAt: null };
 
-  const timeLeftMs = input.apptStart.getTime() - sendAt.getTime();
   const sendPlain = timeLeftMs >= MIN_ANSWER_MINUTES * MINUTE_MS;
   return { requestConfirmation: false, sendPlain, sendAt, releaseAt: null };
 }

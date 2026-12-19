@@ -1,4 +1,4 @@
--- 43-help-resolved-at: remember when a person marked a chat as handled (src/lib/help-actions.ts resolvePatch).
+-- 44-help-resolved-at: remember when a person marked a chat as handled (src/lib/help-actions.ts resolvePatch).
 -- The unanswered-customer check (src/lib/help-requests.ts detectUnanswered, run every 15 minutes) ignores a customer
 -- message sent before that moment, so marking a chat handled without writing a reply no longer raises the same alert
 -- again. Only a message written after it can reopen the request.

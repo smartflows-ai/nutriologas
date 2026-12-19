@@ -78,6 +78,9 @@ export interface Translations {
     plainFooter: string;
     /** #219: the soft request under the reminder of an imported visit. No deadline, no warning of cancellation. */
     importConfirmRequest: string;
+    confirmationRequestTemplate: string;
+    deadlineNoticeTemplate: string;
+    completionTemplate: string;
     confirmedReply: string;
     ownerConfirmedText: string;
     movedText: string;
@@ -618,6 +621,72 @@ export interface Translations {
       hidden: string;
       editSave: string;
     };
+    customMessages: {
+      title: string;
+      subtitle: string;
+      statusAllDefault: string;
+      statusSome: string;
+      sectionBefore: string;
+      sectionConfirmed: string;
+      sectionChange: string;
+      sectionAfter: string;
+      sectionFirst: string;
+      sampleNote: string;
+      badgeCustom: string;
+      badgeDefault: string;
+      badgeInvalid: string;
+      edit: string;
+      editAria: string;
+      pieceNote: string;
+      legacyNote: string;
+      remindersOff: string;
+      timingTitle: string;
+      timingHelp: string;
+      leadLine: string;
+      summaryOff: string;
+      summaryOn: string;
+      summaryConfirm: string;
+      summaryNoConfirm: string;
+      summaryRelease: string;
+      timingSaved: string;
+      confirmRelease: string;
+      confirmEnforce: string;
+      confirmLeadUp: string;
+      confirmYes: string;
+      confirmNo: string;
+      thanksToggle: string;
+      thanksHelp: string;
+      thanksOn: string;
+      thanksOff: string;
+      noticeToggle: string;
+      noticeOn: string;
+      noticeOff: string;
+      confirmedNoticeHelp: string;
+      movedNoticeHelp: string;
+      cancelledNoticeHelp: string;
+      releaseOff: string;
+      editorTitle: string;
+      usedIn: string;
+      previewTitle: string;
+      previewTitleFallback: string;
+      previewFallbackNotice: string;
+      previewNote: string;
+      textLabel: string;
+      defaultHint: string;
+      defaultTitle: string;
+      restoreDefault: string;
+      save: string;
+      saving: string;
+      cancel: string;
+      close: string;
+      saved: string;
+      cannotSave: string;
+      cannotSaveFields: string;
+      loadError: string;
+      saveError: string;
+      items: Record<"reminder" | "confirmed" | "moved" | "cancelled" | "released" | "completion" | "greeting", { title: string; when: string; usedIn: string }>;
+      pieces: Record<"reminderTemplate" | "confirmationTemplate" | "deadlineNoticeTemplate" | "confirmedTemplate" | "movedTemplate" | "cancelledTemplate" | "cancellationTemplate" | "completionTemplate" | "greetingTemplate", string>;
+    };
     business: {
       security: {
         title: string;
@@ -687,6 +756,9 @@ export interface Translations {
       strictConsentHint: string;
       confirmationRequiredLabel: string;
       confirmationRequiredHint: string;
+      autoReleaseLabel: string;
+      autoReleaseHint: string;
+      autoReleaseOffHint: string;
       deadlineHoursLabel: string;
       reminderTemplateLabel: string;
       confirmationTemplateLabel: string;
@@ -706,6 +778,8 @@ export interface Translations {
       tokenLocation: string;
       tokenTimeZone: string;
       tokenPrivacyLink: string;
+      tokenPet: string;
+      tokenBookingLink: string;
       addConfirmationRequest: string;
       confirmationRequestSnippet: string;
       messageLanguageLabel: string;
@@ -812,6 +886,7 @@ export interface Translations {
       hideList: string;
       tabChats: string;
       tabSettings: string;
+      tabMessages: string;
       tabConfirmations: string;
       confirmationsDesc: string;
       confirmationsEmpty: string;
@@ -821,6 +896,8 @@ export interface Translations {
       confirmationsNoDeadline: string;
       confirmationsPlainReminder: string;
       confirmationsNoMessage: string;
+      /** Note for assistants: the deadline passed while the reminders were off, so the job did not release it. */
+      confirmationsExpiredWhilePaused: string;
       confirmationsConfirm: string;
       confirmationsRelease: string;
       confirmationsReleaseHint: string;
@@ -2239,6 +2316,8 @@ export interface Translations {
     template_double_period: string;
     template_tag_not_in_greeting: string;
     template_privacy_link_greeting_only: string;
+    template_booking_link_completion_only: string;
+    deadline_notice_missing_deadline: string;
     template_unknown_tag: string;
     template_too_long: string;
     reminder_settings_invalid: string;

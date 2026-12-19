@@ -108,9 +108,9 @@ test("the help escalation setting is owner only: the route and the card both req
 
 test("marking handled is remembered: schema, SQL, select and the sources of the detection agree", () => {
   assert.ok(/helpResolvedAt\s+DateTime\?/.test(read("prisma/schema.prisma")), "schema");
-  const up = read("prisma/sql/43-help-resolved-at/up.sql");
+  const up = read("prisma/sql/44-help-resolved-at/up.sql");
   assert.ok(/ADD COLUMN "helpResolvedAt" TIMESTAMP\(3\)/.test(up) && !/NOT NULL/.test(up), "nullable column, no rewrite");
-  assert.ok(/DROP COLUMN "helpResolvedAt"/.test(read("prisma/sql/43-help-resolved-at/down.sql")), "down");
+  assert.ok(/DROP COLUMN "helpResolvedAt"/.test(read("prisma/sql/44-help-resolved-at/down.sql")), "down");
   assert.ok(read("src/lib/help-data.ts").includes("helpResolvedAt: true"), "the chat select reads it");
   assert.ok(read("src/lib/help-requests.ts").includes("helpResolvedAt"), "the detection checks it");
 });

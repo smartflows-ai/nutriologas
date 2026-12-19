@@ -22,7 +22,7 @@ export interface HelpChatRow {
   helpOwnerNotifiedAt: Date | null;
   helpTakenAt: Date | null;
   helpAssignedAt?: Date | null;
-  /** When a person marked the chat handled (prisma/sql/43-help-resolved-at). Null: never. */
+  /** When a person marked the chat handled (prisma/sql/44-help-resolved-at). Null: never. */
   helpResolvedAt?: Date | null;
 }
 

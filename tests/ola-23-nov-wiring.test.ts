@@ -59,10 +59,11 @@ test("every confirmation the customer gets carries the place of an in person vis
 });
 
 test("two periods after a tag are checked on save, not at send time (#74)", () => {
-  const card = read("src/components/admin/ReminderMessagesCard.tsx");
-  assert.match(card, /saveIssues\(settings\.confirmationTemplate\.trim\(\), "confirmation"\)/);
+  const card = read("src/components/admin/whatsapp/messages/MessageEditor.tsx");
+  assert.match(card, /saveIssues\(trimmed, piece\.kind\)/);
   assert.doesNotMatch(card, /templateIssues\(/);
-  assert.match(read("src/app/api/tenants/reminders/route.ts"), /validatePunctuation\(text\)/);
+  assert.match(read("src/lib/customer-text-validation.ts"), /validatePunctuation\(text\)/);
+  assert.match(read("src/app/api/tenants/reminders/route.ts"), /firstCustomerTextProblem\(data\)/);
   assert.doesNotMatch(read("src/lib/reminder-messages.ts"), /punctuationIssues|saveIssues/);
 });
 

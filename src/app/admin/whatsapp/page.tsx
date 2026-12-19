@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { MessageSquare, Settings, Send, User, Bot, BotOff, Bell, BellOff, RefreshCw, ChevronLeft, X, Check, PanelLeftClose, PanelLeftOpen, Trash2, Lightbulb, UserCheck, MessageCircle, CalendarPlus, Search, Clock, AlertTriangle } from "lucide-react";
+import { MessageSquare, Settings, Send, User, Bot, BotOff, Bell, BellOff, RefreshCw, ChevronLeft, X, Check, PanelLeftClose, PanelLeftOpen, Trash2, Lightbulb, UserCheck, MessageCircle, CalendarPlus, Search, Clock, AlertTriangle, PenLine } from "lucide-react";
 import { uniqueById, visibleMessages } from "@/lib/chat-pending-messages";
 import { CHAT_PAGE_SIZE, matchesChatQuery, nextVisibleCount } from "@/lib/chat-list-view";
 import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFormPanel";
@@ -15,8 +15,7 @@ import { MediaBubble } from "@/components/admin/whatsapp/media/MediaBubble";
 import { bubbleTextOf } from "@/components/admin/whatsapp/media/media-view";
 import { translateApiError } from "@/i18n/validation";
 import PendingConfirmations from "@/components/admin/PendingConfirmations";
-import ReminderMessagesCard from "@/components/admin/ReminderMessagesCard";
-import ReminderSettingsCard from "@/components/admin/ReminderSettingsCard";
+import MessagesTab from "@/components/admin/whatsapp/messages/MessagesTab";
 import WhatsAppRiskCard from "@/components/admin/WhatsAppRiskCard";
 import { useCan, useCanOpen, useTenantMeta } from "@/components/admin/TenantMeta";
 import { toast } from "@/hooks/useToast";
@@ -64,7 +63,7 @@ function WhatsAppPageContent() {
   const canOpenApps = useCanOpen("/admin/apps");
   // Assigning a chat to an assistant is owner only (the same permission as managing the team).
   const canAssignHelpChats = useCan("users.manage");
-  const [activeTab, setActiveTab] = useState<"chats" | "confirmations" | "settings">("chats");
+  const [activeTab, setActiveTab] = useState<"chats" | "confirmations" | "settings" | "messages">("chats");
   const [selectedChat, setSelectedChat] = useState<any>(null);
   const [chats, setChats] = useState<any[]>([]);
   const [messages, setMessages] = useState<any[]>([]);
@@ -444,24 +443,20 @@ function WhatsAppPageContent() {
               {chatListCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
             </button>
           )}
-          <button
-            onClick={() => { setActiveTab("chats"); setSelectedChat(null); }}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'chats' ? 'bg-gray-100 dark:bg-gray-800 text-primary' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100'}`}
-          >
-            <MessageSquare className="w-4 h-4" /> {t.crm.whatsapp.tabChats}
-          </button>
-          <button
-            onClick={() => { setActiveTab("confirmations"); setSelectedChat(null); }}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'confirmations' ? 'bg-gray-100 dark:bg-gray-800 text-primary' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100'}`}
-          >
-            <Check className="w-4 h-4" /> {t.crm.whatsapp.tabConfirmations}
-          </button>
-          <button
-            onClick={() => setActiveTab("settings")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'settings' ? 'bg-gray-100 dark:bg-gray-800 text-primary' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100'}`}
-          >
-            <Settings className="w-4 h-4" /> {t.crm.whatsapp.tabSettings}
-          </button>
+          {([
+            { id: "chats", icon: MessageSquare, label: t.crm.whatsapp.tabChats },
+            { id: "confirmations", icon: Check, label: t.crm.whatsapp.tabConfirmations },
+            { id: "messages", icon: PenLine, label: t.crm.whatsapp.tabMessages },
+            { id: "settings", icon: Settings, label: t.crm.whatsapp.tabSettings },
+          ] as const).map(({ id, icon: Icon, label }) => (
+            <button
+              key={id}
+              onClick={() => { setActiveTab(id); if (id === "chats" || id === "confirmations") setSelectedChat(null); }}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === id ? 'bg-gray-100 dark:bg-gray-800 text-primary' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100'}`}
+            >
+              <Icon className="w-4 h-4" /> {label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -804,6 +799,10 @@ function WhatsAppPageContent() {
         <div className="flex-1 overflow-y-auto scrollbar-slim p-8 max-w-5xl mx-auto w-full">
           <PendingConfirmations />
         </div>
+      ) : activeTab === "messages" ? (
+        <div className="flex-1 overflow-y-auto scrollbar-slim p-8 max-w-5xl mx-auto w-full">
+          <MessagesTab />
+        </div>
       ) : (
         /* Settings Tab */
         <div className="flex-1 overflow-y-auto scrollbar-slim p-8 max-w-5xl mx-auto w-full">
@@ -889,8 +888,6 @@ function WhatsAppPageContent() {
           <div className="mt-8 space-y-8">
             {canAssignHelpChats && <HelpSettingsCard />}
             <WhatsAppRiskCard />
-            <ReminderSettingsCard />
-            <ReminderMessagesCard />
           </div>
         </div>
       )}

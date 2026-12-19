@@ -6,9 +6,10 @@ import { prisma } from "@/lib/db";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { apiError } from "@/lib/api-errors";
 import { removeMirrorEvent, softDeleteAppointment, syncVisitColor } from "@/lib/appointments-service";
+import { noticeEnabled } from "@/lib/notice-switches";
 import { findNonEditableField, parseNotesField, shouldSendConfirmation, trailRoleOf } from "@/lib/appointment-admin-rules";
 import { editFromPanel, isPanelEdit, reopenFromPanel } from "@/lib/panel-appointments";
-import { TENANT_PLACE_SELECT, notifyCancelledFromPanel, notifyMovedFromPanel, ownerConfirmationText, placeTextOf } from "@/lib/reminder-actions";
+import { TENANT_PLACE_SELECT, notifyCancelledFromPanel, notifyMovedFromPanel, notifyThanksFromPanel, ownerConfirmationText, placeTextOf } from "@/lib/reminder-actions";
 import { saveVisitNote } from "@/lib/appointment-notes";
 import { can, omitClinicalNotes } from "@/lib/permissions";
 import { requirePermission } from "@/lib/permission-guard";
@@ -133,6 +134,7 @@ export async function PATCH(
             include: {
               product: { select: { name: true, durationMinutes: true, price: true, priceMode: true } },
               user: { select: { name: true, email: true } },
+              pet: { select: { name: true } },
             },
           })
         : null;
@@ -157,6 +159,14 @@ export async function PATCH(
       );
     }
     if (status === "CONFIRMED") followUps.push(syncVisitColor(tenantId, params.id));
+    // Marked attended by the team: the business's thanks message, when it turned it on (rules in thanks-message.ts).
+    if (status === "COMPLETED" && managesAgenda) {
+      followUps.push(
+        notifyThanksFromPanel(params.id, tenantId, String(appointment.status), now).catch((error: unknown) =>
+          console.error("[panel] thanks message failed", error instanceof Error ? error.name : "error"),
+        ),
+      );
+    }
     await Promise.all(followUps);
 
     // The visit's note also goes into the patient's history (one row per visit).
@@ -178,11 +188,12 @@ export async function PATCH(
       const tenant = patientPhone
         ? await prisma.tenant.findUnique({
             where: { id: tenantId },
-            select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, minorsPolicy: true },
+            select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, confirmedTemplate: true, confirmedNoticeEnabled: true, minorsPolicy: true },
           })
         : null;
 
-      if (patientPhone && tenant) {
+      // The business may turn this notice off (Tenant.confirmedNoticeEnabled): the visit is confirmed all the same.
+      if (patientPhone && tenant && noticeEnabled(tenant, "confirmed")) {
         // Same text as the Confirmaciones tab (ticket #103, D9): business time, the business language, no emojis,
         // and the short video link of an online visit. A visit booked for someone else says who booked it.
         const message = withBookedBy(
@@ -200,6 +211,8 @@ export async function PATCH(
             messageLanguage: tenant.messageLanguage,
             timeZone: usableTimeZone(tenant.timeZone),
             cancellationTemplate: tenant.cancellationTemplate,
+            confirmedTemplate: tenant.confirmedTemplate,
+            petName: updated.pet?.name ?? null,
             modality: updated.modality,
             meetUrl: customerMeetUrl({ meetUrl: updated.meetUrl, meetShortCode: updated.meetShortCode }, tenant) || null,
             // In person: the address with its directions link (ticket #74).

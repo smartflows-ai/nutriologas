@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-17 — Claude — Release and panel notices as separate business switches
+
+- Decision (owner): confirming and releasing are separate choices; each panel notice can be turned off. Added to the open PR and to SQL 42 (not applied to production yet), all defaulting to today's behavior.
+- The release off reuses the soft request (no deadline), as "Pedir confirmación" and imported visits already do, so no new message was invented.
+- The bot's reply to the patient's own "sí" has no switch: n8n sends whatever `bot/confirm` returns, and an empty reply would be sent as an empty message. Turning it off needs an n8n change; left out on purpose.
+- Lesson: a notice dimmed with its own switch inside made the switch unreadable; only the message is dimmed now.
+
+
 ## 2026-12-08 — Claude — #219: imported visits enter waiting for confirmation, and complete rows tick themselves
 
 Decisions of the owner (2026-12-08, recorded in ticket #219): D1 a visit to come that is imported enters waiting for confirmation, its reminder asks to confirm, and the app never cancels it by itself; D2 one imported after its reminder moment gets no message and waits until the team confirms it; D3 a complete row ticks itself, an untick by hand holds until that row is edited; D4 visits already imported stay as they are; D5 the "ready" circle becomes a check; D6 the imported visit's request is soft (no deadline, no warning, never the business's confirmation text); D7 "waiting for confirmation" applies to every business, also the ones that do not ask to confirm; D8 the automatic tick is for visits to come only; D9 new texts do not write the confirming word in capitals; D10 only the rows of the page the person has open tick themselves: rows ticked on earlier pages stay ticked, and a row of a page nobody opened never enters (name and phone come from the event title and can be read wrong, so a wrong phone would get a real reminder).
@@ -999,3 +1007,19 @@ Decision: `status` keeps meaning "the time is taken" (the bot still books `CONFI
 Why: the status, `reminderSentAt` and the current settings were each read as "confirmed" or "asked". Changing the status the bot writes would have touched availability, the counters and the n8n flow.
 
 Consequences: a new screen or counter must not read `status === "CONFIRMED"` as a confirmation. Visits asked before the SQL get no deadline, so they are never released automatically. An unconfirmed future visit booked by the bot still offers Atendida and No vino.
+
+## 2026-12-17 — Claude — The history is written where the app sends, not where the provider echoes (branch fix/record-sent-messages-in-chat)
+
+Decision: every delivered `TRANSACTIONAL` message is written into the chat from `sendOutbound` (one place), not by each caller and not by waiting for the provider's copy through `whatsapp/sync`.
+
+Why: the provider does not send its copy of a message sent through the API to the sync workflow, so the history had a hole for every automatic message. One caller at a time would miss the next one. Writing under the provider's own id keeps the sync echo rule working: it reads the message as already stored and does not pause the bot.
+
+Consequences: a new send path gets the history for free if its purpose is `TRANSACTIONAL`. The bot's and the panel's replies keep their own writers, so they are not duplicated.
+
+## 2026-12-17 — Every patient message is customizable; the thank-you is transactional
+
+Decision: nine texts, edited in their own tab; the request to confirm is separate from the deadline sentence and from the cancellation notice; the thank-you after "Atendida" is off by default, sent once as TRANSACTIONAL (needs consent, held in quiet hours), skipped within a future active visit or after 24 h.
+
+Why: a business's own wording must win everywhere the patient reads the business; a thank-you that invites to book again is useful but must never read as marketing or reach someone who opted out.
+
+Consequences: a saved confirmation text that carries the deadline stays a whole message (compatibility). SQL 42 must reach production before the code.
