@@ -18,9 +18,15 @@ export function takePatch(userId: string, now: Date, botEnabled: boolean) {
   return botEnabled ? { ...base, botEnabled: false, botPausedReason: TAKEN_PAUSE } : base;
 }
 
-/** Clears the help state. Who is in charge of the chat stays, so the next request goes to the same person. */
-export function resolvePatch() {
+/**
+ * Clears the help state and remembers when. Who is in charge of the chat stays, so the next request goes to the same
+ * person. Without the time, a chat marked handled with no reply (the customer's message still the last one) was
+ * flagged "unanswered" again by the next 15-minute run, and the alert came back every time.
+ */
+export function resolvePatch(now: Date = new Date()) {
   return {
+    // The detection of an unanswered customer ignores any message sent before this time.
+    helpResolvedAt: now,
     helpReason: null,
     helpPriority: 0,
     helpRequestedAt: null,

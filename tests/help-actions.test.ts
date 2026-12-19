@@ -15,7 +15,9 @@ test("taking a chat the bot already stopped answering keeps the reason it was pa
 });
 
 test("marking handled clears the whole help state but keeps who is in charge", () => {
-  assert.deepEqual(resolvePatch(), {
+  const at = new Date("2026-12-18T22:00:00Z");
+  assert.deepEqual(resolvePatch(at), {
+    helpResolvedAt: at,
     helpReason: null,
     helpPriority: 0,
     helpRequestedAt: null,
@@ -26,6 +28,12 @@ test("marking handled clears the whole help state but keeps who is in charge", (
     helpProductId: null,
   });
   assert.equal("assignedToId" in resolvePatch(), false);
+});
+
+test("marking handled stamps the time, so a message the customer sent before it never reopens the request", () => {
+  const at = new Date("2026-12-18T22:00:00Z");
+  assert.equal(resolvePatch(at).helpResolvedAt, at);
+  assert.ok(resolvePatch().helpResolvedAt instanceof Date, "the time defaults to now");
 });
 
 test("answering stops the escalation only: the request, its reason and the person in charge stay until marked handled", () => {

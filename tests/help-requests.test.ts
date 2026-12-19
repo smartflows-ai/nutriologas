@@ -203,6 +203,24 @@ test("a customer who waits the limit without an answer opens an 'unanswered' req
   assert.equal(f.saved[0].data.helpReason, "unanswered");
 });
 
+test("a chat marked handled stays quiet until the customer writes again (no new alert for the same message)", async () => {
+  const f = fakeDeps([assistant("a")]);
+  const source = (lastInboundAt: Date, helpResolvedAt: Date | null) => ({
+    loadCandidates: async () => [{ chat: chat({ helpResolvedAt }), tenant: TENANT, lastInboundAt }],
+  });
+  // The customer's last message is older than the moment it was marked handled: nothing to answer.
+  const quiet = await detectUnanswered(f.deps, source(minutesAgo(40), minutesAgo(20)), NOW);
+  assert.deepEqual(quiet, { checked: 1, raised: 0 });
+  assert.equal(f.saved.length, 0);
+  assert.equal(f.toAssistant.length + f.toOwner.length, 0);
+  // Written after it was marked handled and waiting the limit: a real new request.
+  const again = await detectUnanswered(f.deps, source(minutesAgo(15), minutesAgo(30)), NOW);
+  assert.deepEqual(again, { checked: 1, raised: 1 });
+  // Never marked handled: as before.
+  const never = await detectUnanswered(f.deps, source(minutesAgo(15), null), NOW);
+  assert.deepEqual(never, { checked: 1, raised: 1 });
+});
+
 test("twice the limit makes it high priority", async () => {
   const f = fakeDeps([assistant("a")]);
   await detectUnanswered(f.deps, { loadCandidates: async () => [{ chat: chat(), tenant: TENANT, lastInboundAt: minutesAgo(25) }] }, NOW);
