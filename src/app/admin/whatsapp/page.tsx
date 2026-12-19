@@ -847,16 +847,22 @@ function WhatsAppPageContent() {
           </div>
         </div>
       ) : activeTab === "confirmations" ? (
-        <div className="flex-1 overflow-y-auto scrollbar-slim p-4 md:p-8 max-w-5xl mx-auto w-full">
-          <PendingConfirmations />
+        <div className="flex-1 overflow-y-auto scrollbar-slim">
+          <div className="p-4 md:p-8 max-w-5xl mx-auto w-full">
+            <PendingConfirmations />
+          </div>
         </div>
       ) : activeTab === "messages" ? (
-        <div className="flex-1 overflow-y-auto scrollbar-slim p-4 md:p-8 max-w-5xl mx-auto w-full">
-          <MessagesTab />
+        // Wide screens: the frame does not scroll; each column of the tab scrolls on its own (owner, 2026-12-19).
+        <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim lg:overflow-hidden">
+          <div className="p-3 sm:p-4 md:p-8 max-w-6xl mx-auto w-full lg:h-full">
+            <MessagesTab />
+          </div>
         </div>
       ) : (
         /* Settings Tab */
-        <div className="flex-1 overflow-y-auto scrollbar-slim p-4 md:p-8 max-w-5xl mx-auto w-full">
+        <div className="flex-1 overflow-y-auto scrollbar-slim">
+          <div className="p-4 md:p-8 max-w-5xl mx-auto w-full">
           <form onSubmit={handleSaveConfig} className="bg-white dark:bg-gray-950 p-5 md:p-10 rounded-xl border border-gray-100 dark:border-gray-800 space-y-10">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
               {/* Left Side: Parameters */}
@@ -939,6 +945,7 @@ function WhatsAppPageContent() {
           <div className="mt-8 space-y-8">
             {canAssignHelpChats && <HelpSettingsCard />}
             <WhatsAppRiskCard />
+          </div>
           </div>
         </div>
       )}

@@ -7,13 +7,16 @@
 // unconfirmed visits, the strict consent mode, and a later reminder (more visits fall inside the new window). Only the
 // fields that changed are sent.
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, BellRing, Check, Loader2 } from "lucide-react";
+import { AlertCircle, BellRing, Check, ChevronDown, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { fill } from "@/lib/utils";
 import NumberField from "@/components/ui/NumberField";
 import type { BusinessHours } from "@/lib/business-hours";
 import { clockOf, reminderQuietConflict } from "@/lib/reminder-quiet-hours";
+
+/** Below Tailwind's sm: a phone. */
+const PHONE_QUERY = "(max-width: 639px)";
 
 export interface TimingSettings {
   remindersEnabled: boolean;
@@ -68,6 +71,10 @@ interface Props {
 }
 
 export default function ReminderTimingBlock({ settings, onSaved }: Props) {
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (detailsRef.current && window.matchMedia(PHONE_QUERY).matches) detailsRef.current.open = false;
+  }, []);
   const { t } = useTranslation();
   const tx = t.crm.business;
   const cm = t.crm.customMessages;
@@ -197,14 +204,17 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
     : null;
 
   // Flat, like the message sections below it: no card and no own divider; the next section heading draws the line.
+  // Phones first (owner, 2026-12-19): closed when it opens on a phone, so the messages are in view sooner; one tap
+  // opens it. Open everywhere else. The server renders it open; the phone check runs once in the browser.
   return (
-    <details open className="group">
-      <summary className="flex cursor-pointer list-none items-start gap-3 pb-5 [&::-webkit-details-marker]:hidden">
+    <details ref={detailsRef} open className="group">
+      <summary className="flex cursor-pointer list-none items-start gap-3 pb-5 min-h-11 [&::-webkit-details-marker]:hidden">
         <BellRing size={20} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
         <span className="min-w-0 flex-1 space-y-1">
           <span className="block text-sm font-semibold text-gray-900 dark:text-white">{cm.timingTitle}</span>
           <span className="block text-xs text-gray-600 dark:text-gray-400">{summary}</span>
         </span>
+        <ChevronDown size={18} className="mt-0.5 shrink-0 text-gray-400 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
       </summary>
 
       <div className="space-y-5">

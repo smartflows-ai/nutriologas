@@ -40,3 +40,25 @@ test("dark mode: every gray border and the avatar circle have a dark variant", (
 test("a list hidden on a wide screen still shows on a phone when no chat is open (no blank screen)", () => {
   assert.match(PAGE, /chatListCollapsed \? \(selectedChat \? 'hidden' : 'flex md:hidden'\)/);
 });
+
+test("tabs: the scrollbar sits at the frame's edge; the content is centred inside it", () => {
+  assert.doesNotMatch(PAGE, /overflow-y-auto scrollbar-slim p-4 md:p-8 max-w-/);
+  assert.match(PAGE, /<div className="p-3 sm:p-4 md:p-8 max-w-6xl mx-auto w-full lg:h-full">\s*<MessagesTab \/>/);
+});
+
+test("custom messages: two columns on wide screens (settings left, messages right), one column on phones", () => {
+  const TAB = readFileSync("src/components/admin/whatsapp/messages/MessagesTab.tsx", "utf8");
+  assert.match(TAB, /grid gap-4 sm:gap-6 lg:grid-cols-\[minmax\(0,22rem\)_minmax\(0,1fr\)\]/);
+  assert.match(TAB, /<aside className="[^"]*">[\s\S]*<ReminderTimingBlock[\s\S]*<\/aside>/);
+  assert.doesNotMatch(TAB, /max-w-3xl/);
+});
+
+test("custom messages on wide screens: each column scrolls on its own; on phones the timing block starts closed", () => {
+  const TAB = readFileSync("src/components/admin/whatsapp/messages/MessagesTab.tsx", "utf8");
+  assert.match(PAGE, /overflow-y-auto scrollbar-slim lg:overflow-hidden/);
+  assert.equal((TAB.match(/lg:max-h-full lg:overflow-y-auto scrollbar-slim/g) ?? []).length, 2);
+  const TIMING = readFileSync("src/components/admin/whatsapp/messages/ReminderTimingBlock.tsx", "utf8");
+  assert.match(TIMING, /window\.matchMedia\(PHONE_QUERY\)\.matches\) detailsRef\.current\.open = false;/);
+  assert.match(TIMING, /group-open:rotate-180/);
+});
+

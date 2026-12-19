@@ -147,15 +147,19 @@ export default function MessagesTab() {
   const language = settings.messageLanguage;
 
   return (
-    <section className="p-6 bg-white dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 space-y-6 max-w-3xl">
-      <div className="flex items-center gap-2.5 pb-4 border-b border-gray-100 dark:border-gray-800">
-        <MessageSquare size={20} className="text-primary" />
-        <div>
+    // Wide screens (owner, 2026-12-19, /impeccable): two columns, the settings on the left and the messages on the right
+    // in the order the customer receives them, each scrolling on its own. Phones: one column, settings first.
+    <section className="space-y-4 sm:space-y-6 lg:h-full lg:flex lg:flex-col lg:space-y-0 lg:gap-6">
+      <div className="flex items-start gap-2.5 shrink-0">
+        <MessageSquare size={20} className="text-primary shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white text-base">{cm.title}</h2>
-          <p className="text-xs text-gray-500 dark:text-gray-400">{cm.subtitle}</p>
+          <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">{cm.subtitle}</p>
         </div>
       </div>
 
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:flex-1 lg:min-h-0 items-start">
+      <aside className="p-4 sm:p-5 bg-white dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 space-y-6 min-w-0 lg:max-h-full lg:overflow-y-auto scrollbar-slim">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1 min-w-0 flex-1 basis-60">
           <p role="status" className="text-sm font-medium text-gray-900 dark:text-white">{status}</p>
@@ -169,7 +173,7 @@ export default function MessagesTab() {
             id="messages-language"
             value={language}
             onChange={(e) => changeLanguage(e.target.value as MessageLanguage)}
-            className="input select-themed pr-9 sm:w-52"
+            className="input select-themed pr-9 w-full sm:w-52 lg:w-full"
           >
             <option value="es">{es.customerMessages.confirmationLanguageName}</option>
             <option value="en">{en.customerMessages.confirmationLanguageName}</option>
@@ -181,13 +185,16 @@ export default function MessagesTab() {
         settings={settings}
         onSaved={(saved) => setSettings((current) => (current ? { ...current, ...saved } : current))}
       />
+      </aside>
+
+      <div className="p-4 sm:p-5 md:p-6 bg-white dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 space-y-9 min-w-0 lg:max-h-full lg:overflow-y-auto scrollbar-slim">
 
       {SECTION_ORDER.map((section) => {
         const inSection = shown.filter((m) => m.section === section);
         if (inSection.length === 0) return null;
         return (
           <div key={section} className="space-y-9">
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-white pt-2 border-t border-gray-100 dark:border-gray-800">
+            <h2 className="text-sm font-semibold text-gray-900 dark:text-white pt-5 border-t border-gray-100 dark:border-gray-800 first:pt-0 first:border-t-0">
               {cm[SECTION_KEY[section]]}
             </h2>
             {inSection.map((def) => {
@@ -248,6 +255,8 @@ export default function MessagesTab() {
       })}
 
       <div aria-live="polite" className="min-h-5 text-xs font-semibold text-gray-700 dark:text-gray-300">{notice}</div>
+      </div>
+      </div>
 
       {editing && (
         <MessageEditor
