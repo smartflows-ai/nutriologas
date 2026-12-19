@@ -69,7 +69,13 @@ test("window (v11): saves on selection, no Save button; one save at a time; a st
   assert.match(WINDOW, /const decision = saveDecision\(before, next, count\);/);
   // A failed save goes back to the stored value and says why, in the window.
   assert.match(WINDOW, /setShown\(stored\.current\);\s*setStatus\(\{ kind: "error", message: result\.message \}\);/);
-  assert.match(WINDOW, /aria-live="polite">\{statusText\}/);
+  assert.match(WINDOW, /aria-live="polite"\s*>\s*\{statusIcon\}\s*<span>\{statusText\}<\/span>/);
+  // Look (/impeccable): swatches are real radios with the color's name; the chosen card and swatch use the primary.
+  assert.match(WINDOW, /aria-label=\{label\}\s*className="peer sr-only"/);
+  assert.match(WINDOW, /checked \? "border-primary"/);
+  // Theme tokens only: no palette color (red is kept for errors) and no hex in a class.
+  assert.doesNotMatch(WINDOW, /\b(green|blue|amber|purple|emerald|indigo|pink)-\d{2,3}\b/);
+  assert.doesNotMatch(WINDOW, /className="[^"]*#[0-9a-fA-F]{3,6}/);
   // The next choice and "No" start from what the server will hold once the saves in flight land.
   assert.match(WINDOW, /const before = expected\.current;/);
   assert.match(WINDOW, /setShown\(expected\.current\);/);

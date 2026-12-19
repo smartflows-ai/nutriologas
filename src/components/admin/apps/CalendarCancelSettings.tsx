@@ -5,14 +5,16 @@
 // The two colors are never the same. Every choice saves at once, with no Save button (§C v11, owner 2026-12-19); only a
 // new cancel color that events of the next four weeks already use, or that could not be counted, asks first.
 // Saves go one after another and the last choice wins. Admin only (the routes check it). Text from i18n.
+// Look (owner, 2026-12-19, /impeccable): colors are a row of swatches with a check on the chosen one and its name
+// below; the two cancel choices are cards; header, scrolling body and a footer with the save status, like FormPanel.
 import { useEffect, useRef, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { CalendarCog, Check, CircleAlert, Loader2, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { fill } from "@/lib/utils";
-import RadioOption from "@/components/ui/RadioOption";
 import { GOOGLE_EVENT_COLORS } from "@/lib/calendar-color";
-import { cancelColorChoices } from "@/lib/calendar-cancel-mode";
+import { hexToRgbChannels, readableTextOn } from "@/lib/theme-vars";
+import { cancelColorChoices, type CancelColorId, type CancelSetting } from "@/lib/calendar-cancel-mode";
 import { eventColorChoices } from "@/lib/calendar-event-color";
 import {
   isLatestReply,
@@ -38,12 +40,96 @@ type SaveResult = { ok: true; saved: SavedSettings } | { ok: false; message: str
 
 const SETTINGS_URL = "/api/apps/calendar/settings";
 
-function Swatch({ id }: { id: string | null }) {
-  // Google's own palette tone: the color the event will have in the calendar. None: an empty ring.
-  return id ? (
-    <span className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: GOOGLE_EVENT_COLORS[id] }} aria-hidden="true" />
-  ) : (
-    <span className="h-3 w-3 rounded-full shrink-0 border border-dashed border-gray-400 dark:border-gray-500" aria-hidden="true" />
+// The same radio dot as RadioOption, for the cards below.
+const RADIO_DOT =
+  "mt-0.5 h-4 w-4 shrink-0 appearance-none rounded-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 checked:border-[5px] checked:border-primary focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 cursor-pointer";
+
+/**
+ * A row of color swatches that behaves as one radio group. Google's own palette tones (data, not theme): the color the
+ * event will have in the calendar. None is an empty dashed ring. The chosen one carries a check and a ring in the
+ * tenant's primary color; its name is written below. Each swatch is a 44 px tap target.
+ */
+function SwatchPicker({
+  name,
+  legend,
+  description,
+  choices,
+  value,
+  labelOf,
+  onChoose,
+}: {
+  name: string;
+  legend: string;
+  description?: string;
+  choices: readonly (string | null)[];
+  value: string | null;
+  labelOf: (id: string | null) => string;
+  onChoose: (id: string | null) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold text-gray-900 dark:text-white">{legend}</legend>
+      {description && <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">{description}</p>}
+      <div className="mt-3 flex flex-wrap gap-0.5 -ml-1.5">
+        {choices.map((id) => {
+          const hex = id ? GOOGLE_EVENT_COLORS[id] : null;
+          const checked = value === id;
+          const label = labelOf(id);
+          return (
+            <label key={id ?? "none"} className="relative h-11 w-11 flex items-center justify-center cursor-pointer" title={label}>
+              <input
+                type="radio"
+                name={name}
+                value={id ?? "none"}
+                checked={checked}
+                onChange={() => onChoose(id)}
+                aria-label={label}
+                className="peer sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className={`h-8 w-8 rounded-full flex items-center justify-center transition-shadow duration-150 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 peer-focus-visible:ring-2 peer-focus-visible:ring-primary ${
+                  checked ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-gray-300 dark:hover:ring-gray-600"
+                } ${hex ? "" : "border-2 border-dashed border-gray-300 dark:border-gray-600"}`}
+                style={hex ? { backgroundColor: hex, color: readableTextOn(hexToRgbChannels(hex)) } : undefined}
+              >
+                {checked && <Check size={16} strokeWidth={3} className={hex ? "" : "text-gray-600 dark:text-gray-300"} />}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      <p className="mt-1 text-xs text-gray-600 dark:text-gray-300" aria-hidden="true">{labelOf(value)}</p>
+    </fieldset>
+  );
+}
+
+/** One of the two cancel choices: a card with its title and what it does; the chosen card has a primary border. */
+function ModeCard({
+  value,
+  checked,
+  title,
+  description,
+  onChoose,
+}: {
+  value: CancelSetting["mode"];
+  checked: boolean;
+  title: string;
+  description: string;
+  onChoose: () => void;
+}) {
+  return (
+    <label
+      className={`flex gap-3 rounded-lg border p-3 cursor-pointer transition-colors duration-150 ${
+        checked ? "border-primary" : "border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700"
+      }`}
+    >
+      <input type="radio" name="cancel-mode" value={value} checked={checked} onChange={onChoose} className={RADIO_DOT} />
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-gray-900 dark:text-white">{title}</span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-gray-500 dark:text-gray-400">{description}</span>
+      </span>
+    </label>
   );
 }
 
@@ -198,117 +284,141 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
   const mode = shown?.setting.mode ?? "delete";
   const cancelColorId = shown?.setting.mode === "keep" ? shown.setting.colorId : null;
 
+  const statusIcon = (() => {
+    if (status.kind === "checking" || status.kind === "saving") return <Loader2 size={14} className="animate-spin" aria-hidden="true" />;
+    if (status.kind === "saved") return <Check size={14} className="text-primary" aria-hidden="true" />;
+    if (status.kind === "error") return <CircleAlert size={14} className="text-red-600 dark:text-red-400" aria-hidden="true" />;
+    return null;
+  })();
+
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="calendar-cancel-title"
-        className="bg-white dark:bg-gray-900 rounded-xl shadow-lg w-full max-w-md p-6 relative max-h-[90vh] overflow-y-auto"
+        className="bg-white dark:bg-gray-950 rounded-xl shadow-lg border border-gray-200 dark:border-gray-800 w-full max-w-md max-h-[90vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-2">
-          <h2 id="calendar-cancel-title" className="font-semibold text-gray-900 dark:text-white">{copy.title}</h2>
-          <button type="button" onClick={onClose} aria-label={t.common.close} className="text-gray-400 hover:text-gray-600 dark:text-gray-400">
-            <X size={20} aria-hidden="true" />
-          </button>
-        </div>
-        <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">{copy.intro}</p>
-
-        {!shown && !loadFailed && (
-          <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-            {copy.previewLoading}
-          </p>
-        )}
-        {loadFailed && <p className="text-sm text-gray-600 dark:text-gray-300">{copy.loadError}</p>}
-
-        {shown && (
-          <div className="space-y-4">
-            <fieldset>
-              <legend className="text-sm font-semibold text-gray-900 dark:text-white">{copy.eventColorTitle}</legend>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">{copy.eventColorDesc}</p>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                {[null, ...eventChoices].map((id) => (
-                  <RadioOption
-                    key={id ?? "none"}
-                    name="event-color"
-                    value={id ?? "none"}
-                    checked={shown.eventColorId === id}
-                    onChange={() => void choose(withEventColorChoice(shown, id))}
-                    label={
-                      <span className="flex items-center gap-2">
-                        <Swatch id={id} />
-                        {id ? colorName(id) : copy.eventColorNone}
-                      </span>
-                    }
-                  />
-                ))}
-              </div>
-            </fieldset>
-
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-white pt-2 border-t border-gray-100 dark:border-gray-800">{copy.cancelTitle}</h3>
-
-            <div>
-              <RadioOption name="cancel-mode" value="delete" checked={mode === "delete"} onChange={() => void choose(withModeChoice(shown, "delete"))} label={copy.deleteLabel} />
-              <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">{copy.deleteDesc}</p>
-            </div>
-
-            <div>
-              <RadioOption name="cancel-mode" value="keep" checked={mode === "keep"} onChange={() => void choose(withModeChoice(shown, "keep"))} label={copy.keepLabel} />
-              <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">{copy.keepDesc}</p>
-            </div>
-
-            {mode === "keep" && (
-              <fieldset className="ml-7 space-y-2">
-                <legend className="text-xs font-medium text-gray-700 dark:text-gray-200 mb-1">{copy.colorLabel}</legend>
-                {cancelChoices.map((id) => (
-                  <RadioOption
-                    key={id}
-                    name="cancel-color"
-                    value={id}
-                    checked={cancelColorId === id}
-                    onChange={() => void choose(withCancelColorChoice(shown, id))}
-                    label={
-                      <span className="flex items-center gap-2">
-                        <Swatch id={id} />
-                        {colorName(id)}
-                      </span>
-                    }
-                  />
-                ))}
-              </fieldset>
-            )}
-
-            {ask && (
-              <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 space-y-2" role="alert">
-                <p className="text-sm text-gray-800 dark:text-gray-100">{askText}</p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => answer(true)}
-                    className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-primary text-[color:var(--on-primary)] hover:opacity-90"
-                  >
-                    {copy.yes}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => answer(false)}
-                    className="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
-                  >
-                    {copy.no}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between gap-2 mt-6">
-          <p className="text-xs text-gray-500 dark:text-gray-400" aria-live="polite">{statusText}</p>
+        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-gray-200 dark:border-gray-800">
+          <h2 id="calendar-cancel-title" className="flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
+            <CalendarCog size={18} className="text-primary shrink-0" aria-hidden="true" />
+            {copy.title}
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+            aria-label={t.common.close}
+            className="p-2 -mr-2 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="px-6 py-5 overflow-y-auto scrollbar-slim">
+          <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{copy.intro}</p>
+
+          {!shown && !loadFailed && (
+            <div className="mt-5 space-y-3 animate-pulse" aria-busy="true">
+              <span className="sr-only">{copy.previewLoading}</span>
+              <div className="h-4 w-1/3 rounded bg-gray-100 dark:bg-gray-800" />
+              <div className="h-11 w-full rounded bg-gray-100 dark:bg-gray-800" />
+              <div className="h-16 w-full rounded-lg bg-gray-100 dark:bg-gray-800" />
+              <div className="h-16 w-full rounded-lg bg-gray-100 dark:bg-gray-800" />
+            </div>
+          )}
+          {loadFailed && (
+            <p className="mt-5 flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200">
+              <CircleAlert size={16} className="mt-0.5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
+              {copy.loadError}
+            </p>
+          )}
+
+          {shown && (
+            <div className="mt-5 space-y-6">
+              <SwatchPicker
+                name="event-color"
+                legend={copy.eventColorTitle}
+                description={copy.eventColorDesc}
+                choices={[null, ...eventChoices]}
+                value={shown.eventColorId}
+                labelOf={(id) => (id ? colorName(id) : copy.eventColorNone)}
+                onChoose={(id) => void choose(withEventColorChoice(shown, id))}
+              />
+
+              <section className="pt-6 border-t border-gray-100 dark:border-gray-800" aria-labelledby="calendar-cancel-mode-title">
+                <h3 id="calendar-cancel-mode-title" className="text-sm font-semibold text-gray-900 dark:text-white">{copy.cancelTitle}</h3>
+                <div className="mt-3 space-y-2" role="radiogroup" aria-labelledby="calendar-cancel-mode-title">
+                  <ModeCard
+                    value="delete"
+                    checked={mode === "delete"}
+                    title={copy.deleteLabel}
+                    description={copy.deleteDesc}
+                    onChoose={() => void choose(withModeChoice(shown, "delete"))}
+                  />
+                  <ModeCard
+                    value="keep"
+                    checked={mode === "keep"}
+                    title={copy.keepLabel}
+                    description={copy.keepDesc}
+                    onChoose={() => void choose(withModeChoice(shown, "keep"))}
+                  />
+                </div>
+
+                {mode === "keep" && (
+                  <div className="mt-4 pl-7">
+                    <SwatchPicker
+                      name="cancel-color"
+                      legend={copy.colorLabel}
+                      choices={cancelChoices}
+                      value={cancelColorId}
+                      labelOf={(id) => (id ? colorName(id) : "")}
+                      onChoose={(id) => id && void choose(withCancelColorChoice(shown, id as CancelColorId))}
+                    />
+                  </div>
+                )}
+
+                {ask && (
+                  <div className="mt-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3" role="alert">
+                    <p className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-100">
+                      <CircleAlert size={16} className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true" />
+                      {askText}
+                    </p>
+                    <div className="mt-3 flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => answer(false)}
+                        className="px-3 py-1.5 min-h-11 sm:min-h-0 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                      >
+                        {copy.no}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => answer(true)}
+                        className="px-3 py-1.5 min-h-11 sm:min-h-0 text-sm font-semibold rounded-lg bg-primary text-[color:var(--on-primary)] hover:opacity-90 transition-opacity"
+                      >
+                        {copy.yes}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-6 py-3 border-t border-gray-200 dark:border-gray-800">
+          <p
+            className={`flex items-center gap-1.5 min-w-0 text-xs ${status.kind === "error" ? "text-red-600 dark:text-red-400" : "text-gray-500 dark:text-gray-400"}`}
+            aria-live="polite"
+          >
+            {statusIcon}
+            <span>{statusText}</span>
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
           >
             {t.common.close}
           </button>
