@@ -2,25 +2,41 @@
 // src/components/admin/apps/CalendarCancelSettings.tsx
 // The window "Ajustes del calendario" (plan importadas-mover-google): the color of the visits the app puts in Google
 // (§C, none by default), and what cancelling does (P12): delete the event, or keep it painted in one of three colors.
-// The two colors are never the same. Before saving a cancel color it counts the events of the next four weeks that
-// already use it. Admin only (the routes check it). Text from i18n (t.crm.apps.cancelSettings).
-import { useCallback, useEffect, useRef, useState } from "react";
+// The two colors are never the same. Every choice saves at once, with no Save button (§C v11, owner 2026-12-19); only a
+// new cancel color that events of the next four weeks already use, or that could not be counted, asks first.
+// Saves go one after another and the last choice wins. Admin only (the routes check it). Text from i18n.
+import { useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { fill } from "@/lib/utils";
-import { toast } from "@/hooks/useToast";
 import RadioOption from "@/components/ui/RadioOption";
 import { GOOGLE_EVENT_COLORS } from "@/lib/calendar-color";
-import { cancelColorChoices, type CancelColorId, type CancelSetting } from "@/lib/calendar-cancel-mode";
+import { cancelColorChoices } from "@/lib/calendar-cancel-mode";
 import { eventColorChoices } from "@/lib/calendar-event-color";
-
-interface SettingsReply {
-  setting: CancelSetting;
-  eventColorId: string | null;
-}
+import {
+  isLatestReply,
+  needsCount,
+  saveDecision,
+  withCancelColorChoice,
+  withEventColorChoice,
+  withModeChoice,
+  type CountResult,
+  type SavedSettings,
+} from "@/lib/calendar-settings-autosave";
 
 type ColorName = keyof ReturnType<typeof useTranslation>["t"]["crm"]["apps"]["cancelSettings"]["colors"];
+
+type Status =
+  | { kind: "idle" }
+  | { kind: "checking" }
+  | { kind: "saving" }
+  | { kind: "saved" }
+  | { kind: "error"; message: string };
+
+type SaveResult = { ok: true; saved: SavedSettings } | { ok: false; message: string };
+
+const SETTINGS_URL = "/api/apps/calendar/settings";
 
 function Swatch({ id }: { id: string | null }) {
   // Google's own palette tone: the color the event will have in the calendar. None: an empty ring.
@@ -31,20 +47,30 @@ function Swatch({ id }: { id: string | null }) {
   );
 }
 
-type Preview = { state: "idle" } | { state: "loading" } | { state: "ready"; count: number } | { state: "error" };
-
-const SETTINGS_URL = "/api/apps/calendar/settings";
+async function countEvents(colorId: string): Promise<CountResult> {
+  try {
+    const res = await fetch(`${SETTINGS_URL}/preview?colorId=${encodeURIComponent(colorId)}`);
+    const body = (await res.json()) as { available?: boolean; count?: number };
+    return res.ok && body.available ? { kind: "count", count: body.count ?? 0 } : { kind: "unknown" };
+  } catch {
+    return { kind: "unknown" };
+  }
+}
 
 export default function CalendarCancelSettings({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const copy = t.crm.apps.cancelSettings;
-  const [loaded, setLoaded] = useState<SettingsReply | null>(null);
+  const [shown, setShown] = useState<SavedSettings | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [mode, setMode] = useState<CancelSetting["mode"]>("delete");
-  const [colorId, setColorId] = useState<CancelColorId | null>(null);
-  const [eventColorId, setEventColorId] = useState<string | null>(null);
-  const [preview, setPreview] = useState<Preview>({ state: "idle" });
-  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const [ask, setAsk] = useState<{ next: SavedSettings; count: number | null } | null>(null);
+  // What the server holds now (the value to go back to), the latest choice, and the save queue.
+  const stored = useRef<SavedSettings | null>(null);
+  // What the server will hold once the saves in flight land: the base for the next choice and for "No".
+  const expected = useRef<SavedSettings | null>(null);
+  const latest = useRef(0);
+  const inFlight = useRef(false);
+  const queued = useRef<SavedSettings | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -59,14 +85,14 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
     fetch(SETTINGS_URL)
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
-        return (await res.json()) as SettingsReply;
+        return (await res.json()) as SavedSettings;
       })
       .then((reply) => {
         if (!alive) return;
-        setLoaded(reply);
-        setMode(reply.setting.mode);
-        setEventColorId(reply.eventColorId);
-        setColorId(reply.setting.mode === "keep" ? reply.setting.colorId : cancelColorChoices(reply.eventColorId)[0] ?? null);
+        const saved = { setting: reply.setting, eventColorId: reply.eventColorId };
+        stored.current = saved;
+        expected.current = saved;
+        setShown(saved);
       })
       .catch(() => alive && setLoadFailed(true));
     return () => {
@@ -74,66 +100,103 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
     };
   }, []);
 
-  // Only the answer for the color chosen last is shown: a slower answer for an earlier choice is dropped.
-  const latestPreview = useRef(0);
-  const loadPreview = useCallback(async (id: CancelColorId) => {
-    const request = ++latestPreview.current;
-    setPreview({ state: "loading" });
-    let next: Preview;
-    try {
-      const res = await fetch(`${SETTINGS_URL}/preview?colorId=${encodeURIComponent(id)}`);
-      const body = (await res.json()) as { available?: boolean; count?: number };
-      next = res.ok && body.available ? { state: "ready", count: body.count ?? 0 } : { state: "error" };
-    } catch {
-      next = { state: "error" };
-    }
-    if (request === latestPreview.current) setPreview(next);
-  }, []);
-
-  useEffect(() => {
-    if (mode === "keep" && colorId) void loadPreview(colorId);
-  }, [mode, colorId, loadPreview]);
-
-  const save = async () => {
-    setSaving(true);
+  const patch = async (next: SavedSettings): Promise<SaveResult> => {
+    const body =
+      next.setting.mode === "keep"
+        ? { mode: "keep", colorId: next.setting.colorId, eventColorId: next.eventColorId }
+        : { mode: "delete", eventColorId: next.eventColorId };
     try {
       const res = await fetch(SETTINGS_URL, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(mode === "keep" ? { mode, colorId, eventColorId } : { mode, eventColorId }),
+        body: JSON.stringify(body),
       });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast(translateApiError(t, body?.error) ?? copy.loadError);
-        return;
-      }
-      toast(copy.saved);
-      onClose();
+      const reply = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, message: translateApiError(t, reply?.error) ?? copy.loadError };
+      return { ok: true, saved: { setting: reply.setting, eventColorId: reply.eventColorId ?? null } };
     } catch {
-      toast(copy.loadError);
-    } finally {
-      setSaving(false);
+      return { ok: false, message: copy.loadError };
     }
   };
 
-  const previewText = (() => {
-    if (preview.state === "loading") return copy.previewLoading;
-    if (preview.state === "error") return copy.previewError;
-    if (preview.state !== "ready") return "";
-    if (preview.count === 0) return copy.previewNone;
-    return preview.count === 1 ? copy.previewOne : fill(copy.previewMany, { count: preview.count });
+  // One save at a time, in order; while one is in flight only the newest choice waits. A save keeps going if the
+  // window closes.
+  const send = async (next: SavedSettings) => {
+    expected.current = next;
+    if (inFlight.current) {
+      queued.current = next;
+      return;
+    }
+    inFlight.current = true;
+    setStatus({ kind: "saving" });
+    let current: SavedSettings | null = next;
+    while (current) {
+      queued.current = null;
+      const result = await patch(current);
+      if (result.ok) stored.current = result.saved;
+      const following: SavedSettings | null = queued.current;
+      if (!following) {
+        if (result.ok) setStatus({ kind: "saved" });
+        else {
+          expected.current = stored.current;
+          setAsk(null);
+          setShown(stored.current);
+          setStatus({ kind: "error", message: result.message });
+        }
+      }
+      current = following;
+    }
+    inFlight.current = false;
+  };
+
+  const choose = async (next: SavedSettings) => {
+    const request = ++latest.current;
+    const before = expected.current;
+    setAsk(null);
+    setShown(next);
+    if (!before || !needsCount(before, next) || next.setting.mode !== "keep") return void send(next);
+    setStatus({ kind: "checking" });
+    const count = await countEvents(next.setting.colorId);
+    // A slower count for an earlier choice never decides for the latest one.
+    if (!isLatestReply(request, latest.current)) return;
+    const decision = saveDecision(before, next, count);
+    if (decision.kind === "save") return void send(next);
+    setAsk({ next, count: decision.count });
+    setStatus({ kind: "idle" });
+  };
+
+  const answer = (useIt: boolean) => {
+    if (!ask) return;
+    ++latest.current;
+    if (useIt) {
+      setAsk(null);
+      void send(ask.next);
+      return;
+    }
+    setAsk(null);
+    setShown(expected.current);
+  };
+
+  const statusText = (() => {
+    if (status.kind === "checking") return copy.previewLoading;
+    if (status.kind === "saving") return copy.saving;
+    if (status.kind === "saved") return copy.saved;
+    if (status.kind === "error") return status.message;
+    return "";
   })();
 
-  // The two colors are never the same: each list leaves out the color chosen in the other.
-  const cancelChoices = cancelColorChoices(eventColorId);
-  const eventChoices = eventColorChoices(mode === "keep" && colorId ? { mode, colorId } : { mode: "delete" });
-  const chooseEventColor = (id: string | null) => {
-    setEventColorId(id);
-    // The cancel color it would clash with moves to the next one offered.
-    if (id && colorId === id) setColorId(cancelColorChoices(id)[0] ?? null);
-  };
+  const askText = (() => {
+    if (!ask) return "";
+    if (ask.count === null) return copy.confirmUnknown;
+    return ask.count === 1 ? copy.confirmOne : fill(copy.confirmMany, { count: ask.count });
+  })();
+
   const colorName = (id: string) => copy.colors[id as ColorName];
-  const canSave = !!loaded && !saving && (mode === "delete" || (!!colorId && cancelChoices.includes(colorId)));
+  // The two colors are never the same: each list leaves out the color chosen in the other.
+  const cancelChoices = shown ? cancelColorChoices(shown.eventColorId) : [];
+  const eventChoices = shown ? eventColorChoices(shown.setting) : [];
+  const mode = shown?.setting.mode ?? "delete";
+  const cancelColorId = shown?.setting.mode === "keep" ? shown.setting.colorId : null;
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -151,7 +214,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
         </div>
         <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">{copy.intro}</p>
 
-        {!loaded && !loadFailed && (
+        {!shown && !loadFailed && (
           <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
             <Loader2 size={14} className="animate-spin" aria-hidden="true" />
             {copy.previewLoading}
@@ -159,7 +222,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
         )}
         {loadFailed && <p className="text-sm text-gray-600 dark:text-gray-300">{copy.loadError}</p>}
 
-        {loaded && (
+        {shown && (
           <div className="space-y-4">
             <fieldset>
               <legend className="text-sm font-semibold text-gray-900 dark:text-white">{copy.eventColorTitle}</legend>
@@ -170,8 +233,8 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
                     key={id ?? "none"}
                     name="event-color"
                     value={id ?? "none"}
-                    checked={eventColorId === id}
-                    onChange={() => chooseEventColor(id)}
+                    checked={shown.eventColorId === id}
+                    onChange={() => void choose(withEventColorChoice(shown, id))}
                     label={
                       <span className="flex items-center gap-2">
                         <Swatch id={id} />
@@ -186,12 +249,12 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
             <h3 className="text-sm font-semibold text-gray-900 dark:text-white pt-2 border-t border-gray-100 dark:border-gray-800">{copy.cancelTitle}</h3>
 
             <div>
-              <RadioOption name="cancel-mode" value="delete" checked={mode === "delete"} onChange={() => setMode("delete")} label={copy.deleteLabel} />
+              <RadioOption name="cancel-mode" value="delete" checked={mode === "delete"} onChange={() => void choose(withModeChoice(shown, "delete"))} label={copy.deleteLabel} />
               <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">{copy.deleteDesc}</p>
             </div>
 
             <div>
-              <RadioOption name="cancel-mode" value="keep" checked={mode === "keep"} onChange={() => setMode("keep")} label={copy.keepLabel} />
+              <RadioOption name="cancel-mode" value="keep" checked={mode === "keep"} onChange={() => void choose(withModeChoice(shown, "keep"))} label={copy.keepLabel} />
               <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">{copy.keepDesc}</p>
             </div>
 
@@ -203,8 +266,8 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
                     key={id}
                     name="cancel-color"
                     value={id}
-                    checked={colorId === id}
-                    onChange={() => setColorId(id)}
+                    checked={cancelColorId === id}
+                    onChange={() => void choose(withCancelColorChoice(shown, id))}
                     label={
                       <span className="flex items-center gap-2">
                         <Swatch id={id} />
@@ -213,27 +276,41 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
                     }
                   />
                 ))}
-                {previewText && <p className="text-xs text-gray-600 dark:text-gray-300" aria-live="polite">{previewText}</p>}
               </fieldset>
+            )}
+
+            {ask && (
+              <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 space-y-2" role="alert">
+                <p className="text-sm text-gray-800 dark:text-gray-100">{askText}</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => answer(true)}
+                    className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-primary text-[color:var(--on-primary)] hover:opacity-90"
+                  >
+                    {copy.yes}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => answer(false)}
+                    className="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                  >
+                    {copy.no}
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         )}
 
-        <div className="flex justify-end gap-2 mt-6">
+        <div className="flex items-center justify-between gap-2 mt-6">
+          <p className="text-xs text-gray-500 dark:text-gray-400" aria-live="polite">{statusText}</p>
           <button
             type="button"
             onClick={onClose}
             className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
           >
-            {copy.cancel}
-          </button>
-          <button
-            type="button"
-            onClick={save}
-            disabled={!canSave}
-            className="px-4 py-2 text-sm font-semibold rounded-lg bg-primary text-[color:var(--on-primary)] hover:opacity-90 disabled:opacity-50"
-          >
-            {saving ? copy.saving : copy.save}
+            {t.common.close}
           </button>
         </div>
       </div>

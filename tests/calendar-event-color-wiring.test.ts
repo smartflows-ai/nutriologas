@@ -60,3 +60,17 @@ test("settings: both colors saved together; the cancel time only moves when the 
   assert.match(ROUTE, /withEventColor\(/);
   assert.doesNotMatch(ROUTE, /cancelColorClash|confirmedColorId|googleColorIdFor/);
 });
+
+test("window (v11): saves on selection, no Save button; one save at a time; a stale count never decides", () => {
+  const WINDOW = read("src/components/admin/apps/CalendarCancelSettings.tsx");
+  assert.doesNotMatch(WINDOW, /copy\.save\b/);
+  assert.match(WINDOW, /if \(!isLatestReply\(request, latest\.current\)\) return;/);
+  assert.match(WINDOW, /if \(inFlight\.current\) \{\s*queued\.current = next;/);
+  assert.match(WINDOW, /const decision = saveDecision\(before, next, count\);/);
+  // A failed save goes back to the stored value and says why, in the window.
+  assert.match(WINDOW, /setShown\(stored\.current\);\s*setStatus\(\{ kind: "error", message: result\.message \}\);/);
+  assert.match(WINDOW, /aria-live="polite">\{statusText\}/);
+  // The next choice and "No" start from what the server will hold once the saves in flight land.
+  assert.match(WINDOW, /const before = expected\.current;/);
+  assert.match(WINDOW, /setShown\(expected\.current\);/);
+});

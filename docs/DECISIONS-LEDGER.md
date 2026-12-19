@@ -1063,3 +1063,11 @@ Decision: the WhatsApp screen rings once when any chat's new-message count rises
 Why: the owner asked to hear new messages. The count already ignores reactions, the bot and the team, so rising counts are exactly the patient's messages.
 
 Consequences: it only rings while the WhatsApp screen is open in some tab (ringing anywhere in the panel would need polling from the layout; left to the owner). Browsers keep sound asleep until the first click or key, so the bell says it is waiting until then. Two tabs ring once, best effort.
+
+## 2026-12-19 — Claude — "Ajustes del calendario" saves on selection (branch feat/cancel-color-and-whatsapp-dates, commit 6)
+
+Decision: the window has no Save button; each choice is saved at once, one save at a time, the last choice winning. It asks first ("N eventos de ese color quedarán libres. ¿Usar este color?") only for a new cancel color that events already use, and also when they cannot be counted.
+
+Why: the owner asked for choices to save on their own. A cancel color frees the hours of every event painted with it, so that one choice still asks when it would change something, and never frees hours without a word.
+
+Consequences: no change to the route. Rapid changes of the cancel setting each move `cancelEventModeAt`, which only moves the clean-up floor forward (the safe side).

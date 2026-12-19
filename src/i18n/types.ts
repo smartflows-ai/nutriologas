@@ -847,13 +847,12 @@ export interface Translations {
         eventColorDesc: string;
         eventColorNone: string;
         previewLoading: string;
-        previewNone: string;
-        previewOne: string;
-        previewMany: string;
-        previewError: string;
-        save: string;
         saving: string;
-        cancel: string;
+        confirmOne: string;
+        confirmMany: string;
+        confirmUnknown: string;
+        yes: string;
+        no: string;
         saved: string;
         loadError: string;
         fromAgenda: string;
