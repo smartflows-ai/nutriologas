@@ -13,7 +13,7 @@ import { serviceNotFoundBody } from "@/lib/service-ref";
 import { findServiceForBot } from "@/lib/service-ref-data";
 import { modalityModeFor } from "@/lib/patient-intake";
 import { getBusyPeriods } from "@/lib/calendar-sync";
-import { slotChecker } from "@/lib/slot-check";
+import { slotCheckers } from "@/lib/slot-check";
 import { clinicDateKeyOf, clinicDateTime, clinicOffsetOf, isRealClinicTime } from "@/lib/clinic-time";
 import { availabilityMessage } from "@/lib/availability-message";
 import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
   const now = Date.now();
   const pastDate = date < clinicDateKeyOf(new Date(now), zone);
   const busy = await getBusyPeriods(bot.tenantId, date, zone);
-  const isFree = await slotChecker(prisma, bot.tenantId, product.id);
+  const { isFree, sharesSpace } = await slotCheckers(prisma, bot.tenantId, product.id);
 
   // Past times on today's date are left out of the grid: they are neither free nor offered.
   const grid = daySlots(bot.businessHours, date, duration).filter((time) => {
@@ -95,6 +95,12 @@ export async function POST(req: NextRequest) {
   const free = grid.filter((time) => {
     const slot = buildSlot(date, time, duration, bot.businessHours, zone);
     return slot !== null && isFree(busy, slot.start, slot.end);
+  });
+  // Free times that cross no other visit of the same space: offered before the shared ones (plan bot-libres-primero).
+  // A service with no space has only clear times, so only a service that shares a space sees a change.
+  const clear = free.filter((time) => {
+    const slot = buildSlot(date, time, duration, bot.businessHours, zone);
+    return slot !== null && !sharesSpace(busy, slot.start, slot.end);
   });
 
   // The status of the exact time asked, from its facts: not a grid lookup, so a time that is open but is not on the
@@ -116,6 +122,7 @@ export async function POST(req: NextRequest) {
   const query = slotQuery({
     grid,
     free,
+    clear,
     time: timeAsked,
     status,
     edge: edgeAsked,
