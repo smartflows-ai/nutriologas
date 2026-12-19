@@ -80,6 +80,8 @@ cancel:  apps/calendar/settings{,/preview} (ADMIN) -> calendar-cancel-mode + cal
            a cancelled visit's event, or one in the cancel color with no active visit, does not hold its hour (P12)
            cancel (panel, bot, release) -> calendar-cancel-sync -> calendar-cancel-sync-core: delete or paint per setting
            reopen -> reopenCore -> reopenEvent (undo the paint); reminders/run -> calendar-cancel-sweeper (locks)
+move:    panel syncEditedEvent + bot rescheduleAppointment -> calendar-import-move-sync -> calendar-import-move (imported only):
+           read the event first, write start/end only (primary, sendUpdates=none); agenda label importMismatch (plan v14)
 media:   whatsapp/sync -> wa-media-data.noteMediaFromSync -> fetchMediaAtArrival (<= 3 MiB, 6 s) | reminders/run round (wa-media-purge)
            -> wa-media-ingest (admit by wa-media-rules, download by key via wa-media-origin, store via wa-media-storage)
 webhook: reminders/run round -> wa-webhook-rev.decideWebhook per line -> /webhook/set + one restart (base64 off for a business that is on, #154)
@@ -99,7 +101,7 @@ lib/whatsapp.ts 118          lib/tenant.ts 75   lib/reminders.ts 63   lib/remind
 lib/reminder-run.ts 172       lib/reminder-data.ts 91   lib/reminder-state.ts 59   lib/reminder-badge.ts 21
 lib/reminder-messages.ts 122  lib/oauth-refresh.ts 58
 Team and access: tenant-host-guard.ts (+ -data), staff-users.ts, staff-users-data.ts, team-api.ts, user-limits.ts, temp-password.ts, account-state.ts, account-state-data.ts, password-change(-data).ts, password-hash.ts, sign-in-check.ts, permission-guard.ts (requireCrmSession)
-Import (#189, #201, #219): calendar-import-rule.ts (pure), calendar-import-data.ts, appointment-import(-data).ts, import-access.ts, import-rows.ts, import-view.ts, import-range.ts, import-row-state.ts, import-fill.ts, import-phone.ts, import-auto-tick.ts (pure), confirmation-queue.ts (pure), event-title-parse.ts, google-event-pages.ts
+Import (#189, #201, #219): calendar-import-rule.ts (pure), calendar-import-move.ts (pure + injected I/O), calendar-import-move-sync.ts, calendar-import-data.ts, appointment-import(-data).ts, import-access.ts, import-rows.ts, import-view.ts, import-range.ts, import-row-state.ts, import-fill.ts, import-phone.ts, import-auto-tick.ts (pure), confirmation-queue.ts (pure), event-title-parse.ts, google-event-pages.ts
 Agenda (#210): agenda-calendar-rows.ts (pure), external-calendar.ts
 Cancel setting (P12) and visits' color (§C): calendar-cancel-mode.ts (pure), calendar-event-color.ts (pure), calendar-cancel-rule.ts (pure), calendar-cancel-paint.ts (pure),
   calendar-cancel-data.ts, calendar-cancel-sync-core.ts (I/O injected), calendar-cancel-sync.ts, calendar-cancel-sweeper.ts

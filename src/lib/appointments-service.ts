@@ -12,6 +12,7 @@ import { slotChecker, slotConflictChecker } from "@/lib/slot-check";
 import type { SlotConflict } from "@/lib/slot-capacity";
 import { rescheduleResetState } from "@/lib/reminder-state";
 import { isImported, linkClearOnDelete } from "@/lib/calendar-import-rule";
+import { moveImportedEvent } from "@/lib/calendar-import-move-sync";
 import {
   CalendarLink,
   type SyncTarget,
@@ -261,7 +262,15 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
 
 export interface RescheduleInput {
   tenantId: string;
-  appointment: { id: string; durationMinutes: number; productId: string; patientKey?: string | null } & SyncTarget;
+  /** The visit as stored before the move; `appointmentDate` and `createdAt` let an imported visit's event follow. */
+  appointment: {
+    id: string;
+    appointmentDate: Date;
+    durationMinutes: number;
+    productId: string;
+    patientKey?: string | null;
+    createdAt?: Date;
+  } & SyncTarget;
   newStart: Date;
   /** Bot reschedules always check conflicts; admin edits may deliberately overbook. */
   checkConflicts: boolean;
@@ -296,7 +305,13 @@ export async function rescheduleAppointment(input: RescheduleInput) {
   });
   if (!updated) return { ok: false as const, reason: "slot_unavailable" as const };
 
-  await syncCalendarUpdate(input.tenantId, appointment, { start: input.newStart, end });
+  if (isImported(appointment)) {
+    // Its event follows, only the time, read first (plan importadas-mover-google part 1 v14). The bot has no screen:
+    // anything that did not reach the calendar is in the server log.
+    await moveImportedEvent(input.tenantId, appointment, { appointmentDate: input.newStart, durationMinutes: appointment.durationMinutes });
+  } else {
+    await syncCalendarUpdate(input.tenantId, appointment, { start: input.newStart, end });
+  }
   await syncVisitColor(input.tenantId, appointment.id, { clear: true });
   return { ok: true as const, appointment: updated };
 }

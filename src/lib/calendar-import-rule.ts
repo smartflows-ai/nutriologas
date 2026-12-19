@@ -1,8 +1,10 @@
 // src/lib/calendar-import-rule.ts
 // Ticket #189 part 1: a visit imported from the business's Google Calendar is a copy of an event the business owns.
-// The app never creates, moves or deletes that event, by any path (owner, 28-nov: "no quiero que google calendar se
-// toque"). The calendar rules (owner, 30-nov: "manda el calendario"): the event is hidden only while it is the exact
-// double of a live imported visit; any other event holds its hour and shows. Pure rules: no database, no network.
+// The app never creates that event (owner, 28-nov: "no quiero que google calendar se toque"). Exceptions decided
+// later: cancel deletes or paints it per the business's setting (P12, 18-dic), and moving the visit moves its time
+// (plan importadas-mover-google part 1 v14, owner 19-dic; calendar-import-move.ts). The calendar rules (owner, 30-nov:
+// "manda el calendario"): the event is hidden only while it is the exact double of a live imported visit; any other
+// event holds its hour and shows. Pure rules: no database, no network.
 import type { AppProvider, Prisma } from "@prisma/client";
 import { reminderSendAt } from "@/lib/reminders";
 
@@ -119,6 +121,20 @@ export function linkedImportEvents(provider: AppProvider, events: readonly any[]
 /** Keys of the imported events changed in Google after the import (a mark for the agenda and part 2's warning). */
 export function driftedImportEvents(provider: AppProvider, events: readonly any[], links: readonly ImportLink[]): Set<string> {
   return importEventKeys(provider, events, links, hasDrifted);
+}
+
+/**
+ * Keys of the events a live imported visit links at another time (owner, Q28 of plan v14): the move did not reach the
+ * calendar, or the event was changed there. The agenda labels them "No coincide con la cita". A deleted or cancelled
+ * visit, or an event cancelled in Google, gets no label.
+ */
+export function mismatchedImportEvents(provider: AppProvider, events: readonly any[], links: readonly ImportLink[]): Set<string> {
+  return importEventKeys(
+    provider,
+    events,
+    links,
+    (link, event) => link.deletedAt === null && link.status !== "CANCELLED" && event?.status !== "cancelled" && !isExactDouble(link, event)
+  );
 }
 
 /**

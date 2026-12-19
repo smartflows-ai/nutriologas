@@ -173,6 +173,17 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
             </span>
           )}
 
+          {/* A calendar event left at another time than its imported visit (plan v14, owner Q28): the app's time is the right one */}
+          {isExternal && appt.importMismatch && (
+            <span
+              title={t.agenda.importMismatchHint}
+              className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-gray-800"
+            >
+              <AlertTriangle size={12} strokeWidth={2} aria-hidden="true" />
+              {t.agenda.importMismatch}
+            </span>
+          )}
+
           {/* Reminder that failed to send: neutral style so it follows the tenant theme in light and dark */}
           {!isDeleted && reminderNotDelivered(appt) && (
             <span

@@ -2,7 +2,14 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending: a cancelled visit frees its hour; the window "Ajustes del calendario" (2026-12-19, branch `feat/cancel-color-and-whatsapp-dates`, commits 1 `a311590` to 13 `d6bed9a`, and 14, not pushed)
+### Pending: moving an imported visit moves its event (2026-12-19, branch `feat/move-imported-event` from main `21e5b21`, not committed yet)
+- Plan `importadas-mover-google` v14, part 1, approved by the owner in the canvas (fb-223) and by arch. Trigger: at a client business the bot moved an imported visit a week later; Google kept the old day and the assistants confirmed it from there.
+- Panel and bot moves write only the event's time (primary, `sendUpdates=none`), read first; never over a change made in Google; gone in Google clears the link (Q29); label "No coincide con la cita" (Q28). No SQL, no env, no n8n. Rules in `integrations.md`.
+- Tests: 2550, 2544 pass, 0 fail, 6 skipped; `tsc` clean.
+- Not touched on purpose: the two real out-of-step visits of that business and their events (the clinic or the owner fixes them by hand).
+- Next: build, review by arch, commit, PR (developer's yes for each), then a rehearsal on newy only with the owner's yes before any step that uses a phone.
+
+### Merged as PR #242 and deployed to production on 2026-12-19 (Vercel, main `21e5b21`, 10:04 UTC, automatic on merge): a cancelled visit frees its hour; the window "Ajustes del calendario" (branch `feat/cancel-color-and-whatsapp-dates`, commits 1 `a311590` to 15 `d28f8e1`)
 - Commit 14 (plan v13, Part 5): a missing service is created from the visit form ("+ Nuevo servicio", a panel from the right) by the owner and the team, with a name, a duration and a fixed, "Desde" or "según valoración" price (modality only when the business offers both); visible at once. New narrow route `POST /api/appointments/services` (`appointments.book`); Productos and it share `createProductRow`. No SQL. Commits 9 to 13 are the WhatsApp sound, the WhatsApp screen and the calendar window's look.
 - Plan `importadas-mover-google` v8, part 2 (P12), approved in the canvas on 2026-12-19. Parts 1 and 3 are paused; the old branch `feat/calendar-follow-and-whatsapp-dates` (`d9c1a4b`) stays local, not pushed.
 - Commit 1: the setting (Apps, Google card, ADMIN only), the count before saving, and the free-hour rule in the busy lookup and the agenda. Cancelling still behaves as before until commit 2 (a native event is deleted, an imported one is left as it is).
@@ -15,7 +22,7 @@
 - Commit 4 is `a2f9751`. Commit 5 (plan v10 §D): the WhatsApp screen rings once when a patient writes (a chat's count rose), never on load, muted per computer with the bell; only while the WhatsApp screen is open. No SQL, no package.
 - Commit 8 (plan v12): the confirmed color can be chosen in "Ajustes del calendario" (`confirmedColorId`, null = the brand tone as before); the three colors always differ, the last choice wins. Commit 7 `9d1391a` is the window's new look (swatches and cards). No SQL.
 - Commit 5 is `e810379`. Commit 6 `4eb068f` (plan v11): "Ajustes del calendario" saves on selection with no Save button; it asks "¿Usar este color?" only for a new cancel color that N events already use, or when they cannot be counted.
-- Next: local test round 2 (color, saving and sound), then the PR to main (with the developer's yes). Rehearsal on newy only, with the owner's yes before any step that uses a phone.
+- Next: the rehearsal on newy only, in production, with the owner's yes before any step that uses a phone.
 
 ### Pending: marking a chat handled brought the same alert back (2026-12-18, branch `fix/help-resolve-no-repeat`, pushed at `c1fc11d` with main merged in; PR to main next)
 - Found in the executions of "NewAigent - Appointment Reminders" (read-only): the runs of 20:06 and 21:51 UTC raised 6 "unanswered" requests each, the runs in between 0. Marking a chat handled without writing a reply reset its help state, and the next run raised it again because the customer's message was still the last one.

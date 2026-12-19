@@ -23,6 +23,7 @@ import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import FilterChip from "@/components/ui/FilterChip";
 import { toast } from "sonner";
 import Link from "next/link";
+import { calendarNoticeOf } from "@/lib/calendar-import-move";
 
 /** Mini-calendar for interactive date navigation */
 function MiniCalendar({
@@ -395,10 +396,12 @@ function CitasContent() {
     }
   };
 
-  const onFormSaved = (kind: "created" | "updated", calendarSynced: boolean) => {
+  const onFormSaved = (kind: "created" | "updated", calendarSynced: boolean, note?: "calendar_changed") => {
     setFormTarget(null);
     toast.success(kind === "created" ? t.agenda.toastCreated : t.agenda.toastUpdated);
-    if (!calendarSynced) toast.warning(t.agenda.toastCalendarNotUpdated);
+    const notice = calendarNoticeOf(calendarSynced, note);
+    if (notice === "changed_there") toast.warning(t.agenda.toastCalendarChangedThere);
+    else if (notice === "not_updated") toast.warning(t.agenda.toastCalendarNotUpdated);
     refresh();
   };
 

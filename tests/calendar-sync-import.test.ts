@@ -19,7 +19,9 @@ function countFetch(): { calls: () => number; restore: () => void } {
   return { calls: () => calls, restore: () => { globalThis.fetch = original; } };
 }
 
-test("move or edit an imported visit: nothing is sent to Google and the step counts as done", async () => {
+// Plan v14 (owner, 19-dic): a move of an imported visit goes through calendar-import-move.ts, never this helper,
+// which rewrites the title and the description. This helper still refuses an imported visit.
+test("the native update helper refuses an imported visit: nothing is sent to Google and the step counts as done", async () => {
   const probe = countFetch();
   try {
     assert.equal(await syncCalendarUpdate("t1", IMPORTED, RANGE, { summary: "x", description: "y" }), true);

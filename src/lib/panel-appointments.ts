@@ -14,6 +14,7 @@ import { nearestFreeSlots, type NearestFreeInput } from "@/lib/free-slots";
 import { guestEmailFor } from "@/lib/patient-intake";
 import { patientKeyOf } from "@/lib/patient-key";
 import { getKnownPatient } from "@/lib/patients";
+import { moveImportedEvent } from "@/lib/calendar-import-move-sync";
 import {
   createCore,
   editCore,
@@ -70,6 +71,7 @@ export const realPanelDeps: PanelDeps = {
     if (outcome === "restored") await syncVisitColor(tenantId, visit.id);
     return outcome;
   },
+  moveImportedEvent: (tenantId, before, after) => moveImportedEvent(tenantId, before, after),
   replaceEvent: (tenantId, visit, event) => replaceCalendarEvent(tenantId, visit, event),
   reloadVisit: (tenantId, id) =>
     prisma.appointment.findFirst({ where: { id, tenantId, deletedAt: null }, include: appointmentInclude }),

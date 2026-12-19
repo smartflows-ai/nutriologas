@@ -5,6 +5,16 @@
 
 ---
 
+## 2026-12-19 — Claude — Moving an imported visit moves its Google event (revises 2026-11-28 for moves)
+
+- Decision (owner, via arch, after a real case): when the bot or the panel moves an imported visit, its Google event follows, only its time, on the primary calendar, with `sendUpdates=none` (the guests are the business's, as for cancel in P12). Reverses "no quiero que google calendar se toque" (28-nov) for moves only; create stays forbidden and restore at another time still does not touch Google.
+- The event is read first and written only when it is at the time before the move or untouched in Google since the import (arch's review: the time-before test alone would refuse every visit already out of step; the `updated` test alone would refuse the second move). Otherwise it was changed in Google and is never written over.
+- Owner's answers: Q28 the agenda labels an event left at another time "No coincide con la cita"; Q29 an event gone in Google clears the link, as on reopen.
+- Lesson: the drift mark (`importDrift`) was computed but never shown, and it only sees changes made in Google; a failed app-side move needed its own label.
+- The two real out-of-step visits are not touched by code: their fix is the clinic's or the owner's.
+
+---
+
 ## 2026-12-17 — Claude — Release and panel notices as separate business switches
 
 - Decision (owner): confirming and releasing are separate choices; each panel notice can be turned off. Added to the open PR and to SQL 42 (not applied to production yet), all defaulting to today's behavior.
