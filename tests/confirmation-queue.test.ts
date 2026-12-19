@@ -40,6 +40,11 @@ test("a visit that is not imported: listed only once its reminder went out, with
   }
 });
 
+test("with the confirmation off, a visit that was asked cannot be released, not even by hand", () => {
+  const OFF = { ...ASKS, confirmationRequired: false };
+  assert.equal(queueEntry(v({ asked: SENT, deadline: null }), OFF)?.canRelease, false);
+});
+
 test("a visit asked by hand has no deadline and says so; a plain reminder alone is not a request", () => {
   assert.deepEqual(queueEntry(v({ asked: SENT, deadline: null }), ASKS), { imported: false, note: "no_deadline", canRelease: true });
   assert.equal(queueEntry(v({ reminderSentAt: SENT, asked: null }), ASKS), null);

@@ -68,7 +68,12 @@ export function queueEntry(visit: QueueVisit, tenant: QueueTenant): QueueEntry |
   if (!isImported(visit)) {
     if (!asked) return null;
     // A deadline stated earlier does not release anything once the business turned the release off: the row says so.
-    return { imported: false, note: visit.confirmationDeadlineAt && releasesAtDeadline(tenant) ? "deadline" : "no_deadline", canRelease: true };
+    // Releasing needs the confirmation on, also by hand: with it off nothing is released, not even "Liberar ahora".
+    return {
+      imported: false,
+      note: visit.confirmationDeadlineAt && releasesAtDeadline(tenant) ? "deadline" : "no_deadline",
+      canRelease: tenant.confirmationRequired,
+    };
   }
   if (asked) return { imported: true, note: "imported_asked", canRelease: tenant.confirmationRequired };
   if (visit.reminderSentAt !== null) return { imported: true, note: "imported_plain", canRelease: false };

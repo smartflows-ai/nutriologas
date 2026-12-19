@@ -648,9 +648,12 @@ export interface Translations {
       summaryConfirm: string;
       summaryNoConfirm: string;
       summaryRelease: string;
-      unsavedChanges: string;
-      saveTiming: string;
       timingSaved: string;
+      confirmRelease: string;
+      confirmEnforce: string;
+      confirmLeadUp: string;
+      confirmYes: string;
+      confirmNo: string;
       thanksToggle: string;
       thanksHelp: string;
       thanksOn: string;

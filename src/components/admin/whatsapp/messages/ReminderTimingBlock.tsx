@@ -1,10 +1,12 @@
 "use client";
 // src/components/admin/whatsapp/messages/ReminderTimingBlock.tsx
 // "Cuándo se envían" at the top of "Mensajes personalizados": when the reminder goes out, whether the visit asks for a
-// confirmation and when it is released, plus the sending rules (quiet hours, strict consent). It keeps its own draft and
-// saves with its own button through PATCH /api/tenants/reminders, sending only these fields. The message switches of the
-// tab save on their own; this block is the only place with a Save button, so the help line above the fields says so.
-import { useState } from "react";
+// confirmation and when it is released, plus the sending rules (quiet hours, strict consent). The timings save on their
+// own through PATCH /api/tenants/reminders once the combination is valid and the person has stopped typing for a moment.
+// Three changes change what the business sends or cancels right away, so they wait for an explicit "Sí" first: releasing
+// unconfirmed visits, the strict consent mode, and a later reminder (more visits fall inside the new window). Only the
+// fields that changed are sent.
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, BellRing, Check, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
@@ -29,6 +31,12 @@ export interface TimingSettings {
   businessHours?: BusinessHours;
 }
 
+type Timing = Pick<TimingSettings, (typeof TIMING_KEYS)[number]>;
+type Patch = Partial<TimingSettings>;
+
+// A change that waits for a "Sí": what it does, in plain words, to the patients.
+type Confirmation = { kind: "release" | "enforce" | "leadUp"; patch: Patch };
+
 // Quiet-hours defaults when the tenant has not set them (same as src/lib/wa-pacing.ts).
 const DEFAULT_QUIET_START_HOUR = 21;
 const DEFAULT_QUIET_END_HOUR = 8;
@@ -38,62 +46,42 @@ const hourOf = (minutes: number | null, fallback: number) => (minutes == null ? 
 const toHours = (minutes: number) => minutes / 60;
 const toMinutes = (hours: number) => Math.round(hours * 60);
 
+// How long the person may pause before the change is saved.
+const SAVE_DELAY_MS = 700;
+
 const TIMING_KEYS = [
   "remindersEnabled", "reminderLeadMinutes", "confirmationRequired", "autoReleaseEnabled",
   "confirmationDeadlineMinutes", "messagingPolicyMode", "quietHoursStartMin", "quietHoursEndMin",
 ] as const;
 
-const pickTiming = (source: TimingSettings) => Object.fromEntries(TIMING_KEYS.map((key) => [key, source[key]])) as Pick<TimingSettings, (typeof TIMING_KEYS)[number]>;
+const pickTiming = (source: TimingSettings): Timing =>
+  Object.fromEntries(TIMING_KEYS.map((key) => [key, source[key]])) as Timing;
+
+/** Only the fields whose value differs from what the server has. */
+const changedFields = (body: Timing, baseline: Timing): Partial<Timing> =>
+  Object.fromEntries(TIMING_KEYS.filter((key) => body[key] !== baseline[key]).map((key) => [key, body[key]])) as Partial<Timing>;
 
 interface Props {
   settings: TimingSettings;
   /** Called with the saved values, so the message bubbles show the new times at once. */
-  onSaved: (saved: Pick<TimingSettings, (typeof TIMING_KEYS)[number]>) => void;
+  onSaved: (saved: Partial<Timing>) => void;
 }
 
 export default function ReminderTimingBlock({ settings, onSaved }: Props) {
   const { t } = useTranslation();
   const tx = t.crm.business;
   const cm = t.crm.customMessages;
-  // The draft is what the fields show; `baseline` is what the server has. Saving makes them equal again.
+  // The draft is what the fields show; `baseline` is what the server has.
   const [draft, setDraft] = useState<TimingSettings>(settings);
-  const [baseline, setBaseline] = useState(() => pickTiming(settings));
+  const [pending, setPending] = useState<Confirmation | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const update = (patch: Partial<TimingSettings>) => {
-    setSaved(false);
-    setError(null);
-    setDraft((current) => ({ ...current, ...patch }));
-  };
-
-  const dirty = JSON.stringify(pickTiming(draft)) !== JSON.stringify(baseline);
-
-  const handleSave = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const body = pickTiming(draft);
-      const res = await fetch("/api/tenants/reminders", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(translateApiError(t, data.error) || tx.reminderLoadError);
-      }
-      setBaseline(body);
-      onSaved(body);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : tx.reminderLoadError);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const draftRef = useRef(draft);
+  const baselineRef = useRef<Timing>(pickTiming(settings));
+  const savingRef = useRef(false);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
 
   // Same bounds as the API (/api/tenants/reminders): lead 1 to 72 h, deadline 30 min to 48 h, in steps of 30 min,
   // and the deadline always earlier than the reminder.
@@ -115,6 +103,76 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
   const windowOk = !releases || (deadlineOk && draft.confirmationDeadlineMinutes < draft.reminderLeadMinutes);
   const valid = leadOk && windowOk && quietConflict === null;
 
+  // Latest values for the save, which runs after a pause and may finish after the person kept editing.
+  const validRef = useRef(valid);
+  validRef.current = valid;
+  draftRef.current = draft;
+
+  // A change that waits for "Sí" does not reach the draft until it is confirmed.
+  const update = (patch: Patch) => {
+    setSaved(false);
+    setError(null);
+    const turnsOnRelease = patch.autoReleaseEnabled === true && !draft.autoReleaseEnabled;
+    const turnsOnEnforce = patch.messagingPolicyMode === "ENFORCE" && draft.messagingPolicyMode !== "ENFORCE";
+    const laterReminder = patch.reminderLeadMinutes !== undefined && patch.reminderLeadMinutes > draft.reminderLeadMinutes;
+    if (turnsOnRelease || turnsOnEnforce || laterReminder) {
+      setPending({ kind: turnsOnRelease ? "release" : turnsOnEnforce ? "enforce" : "leadUp", patch });
+      return;
+    }
+    setDraft((current) => ({ ...current, ...patch }));
+  };
+
+  const confirmPending = () => {
+    if (!pending) return;
+    setDraft((current) => ({ ...current, ...pending.patch }));
+    setPending(null);
+  };
+
+  // Saves the draft when it is valid, nothing waits for "Sí", and it differs from the server. Never runs two saves at
+  // once: a change made during a save is saved after it. A failed save is not retried by itself; the next change tries.
+  const persist = async () => {
+    if (savingRef.current || !validRef.current) return;
+    const body = pickTiming(draftRef.current);
+    const patch = changedFields(body, baselineRef.current);
+    if (Object.keys(patch).length === 0) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/tenants/reminders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(translateApiError(t, data.error) || tx.reminderLoadError);
+      }
+      baselineRef.current = { ...baselineRef.current, ...patch };
+      onSavedRef.current(patch);
+      setSaved(true);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : tx.reminderLoadError);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+    const rest = changedFields(pickTiming(draftRef.current), baselineRef.current);
+    if (Object.keys(rest).length > 0 && validRef.current) void persist();
+  };
+
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+
+  // One save per pause: every change restarts the timer, so typing "24" saves 24 once, not 2 and then 24.
+  const draftKey = JSON.stringify(pickTiming(draft));
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void persistRef.current();
+    }, SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [draftKey]);
+
   // Time the customer has between the reminder and the release.
   const windowMinutes = draft.reminderLeadMinutes - draft.confirmationDeadlineMinutes;
   const windowText = windowMinutes >= 60 ? fill(tx.reminderWindowLine, { hours: toHours(windowMinutes) }) : tx.reminderWindowShort;
@@ -130,9 +188,17 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
         .filter(Boolean)
         .join(" · ");
 
-  // Flat, like the message sections below it: a divider, not a second card inside the tab.
+  const confirmText = pending
+    ? pending.kind === "release"
+      ? cm.confirmRelease
+      : pending.kind === "enforce"
+        ? cm.confirmEnforce
+        : cm.confirmLeadUp
+    : null;
+
+  // Flat, like the message sections below it: no card and no own divider; the next section heading draws the line.
   return (
-    <details open className="group border-b border-gray-100 pb-8 dark:border-gray-800">
+    <details open className="group">
       <summary className="flex cursor-pointer list-none items-start gap-3 pb-5 [&::-webkit-details-marker]:hidden">
         <BellRing size={20} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
         <span className="min-w-0 flex-1 space-y-1">
@@ -164,7 +230,7 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
             min={1}
             max={72}
             step={0.5}
-            disabled={!draft.remindersEnabled}
+            disabled={!draft.remindersEnabled || pending !== null}
             onCommit={(hours) => update({ reminderLeadMinutes: toMinutes(hours) })}
             className="sm:w-40"
           />
@@ -188,6 +254,7 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
             <input
               type="checkbox"
               checked={draft.autoReleaseEnabled}
+              disabled={!draft.remindersEnabled}
               onChange={(e) => update({ autoReleaseEnabled: e.target.checked })}
               className="check-themed mt-0 h-5 w-5"
             />
@@ -209,6 +276,7 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
               min={0.5}
               max={48}
               step={0.5}
+              disabled={!draft.remindersEnabled || pending !== null}
               onCommit={(hours) => update({ confirmationDeadlineMinutes: toMinutes(hours) })}
               className="sm:w-40"
             />
@@ -276,6 +344,29 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
           </div>
         </div>
 
+        {pending && confirmText && (
+          <div role="alert" className="space-y-3 rounded-xl border border-primary/40 bg-gray-50 p-4 dark:bg-gray-900">
+            <p className="text-sm text-gray-900 dark:text-white">{confirmText}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={confirmPending}
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-[color:var(--on-primary)] transition-all hover:bg-primary/90"
+              >
+                <Check size={16} aria-hidden="true" />
+                {cm.confirmYes}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPending(null)}
+                className="rounded-xl px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+              >
+                {cm.confirmNo}
+              </button>
+            </div>
+          </div>
+        )}
+
         {error && (
           <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
             <AlertCircle size={16} className="shrink-0" />
@@ -283,27 +374,19 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-4 pt-2">
-          <span className="text-xs font-semibold text-gray-700 dark:text-gray-300" aria-live="polite">
-            {saved ? (
-              <span className="inline-flex items-center gap-1.5 text-primary">
-                <Check size={14} />
-                {cm.timingSaved}
-              </span>
-            ) : dirty ? (
-              cm.unsavedChanges
-            ) : null}
-          </span>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving || !valid || !dirty}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-[color:var(--on-primary)] transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-            <span>{cm.saveTiming}</span>
-          </button>
-        </div>
+        <p className="min-h-5 text-xs font-semibold text-gray-700 dark:text-gray-300" aria-live="polite">
+          {saving ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              {cm.saving}
+            </span>
+          ) : saved ? (
+            <span className="inline-flex items-center gap-1.5 text-primary">
+              <Check size={14} aria-hidden="true" />
+              {cm.timingSaved}
+            </span>
+          ) : null}
+        </p>
       </div>
     </details>
   );
