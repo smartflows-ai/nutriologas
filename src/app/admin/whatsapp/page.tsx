@@ -448,53 +448,56 @@ function WhatsAppPageContent() {
   return (
     // Height: the dynamic viewport (100dvh leaves out a phone browser's bars, so the composer stays on screen) minus the
     // admin frame around it (trial notice, and the taller top padding on phones under the menu button). Browsers without
-    // dvh keep the 100vh value.
-    <div className="h-[calc(100vh-9.5rem)] supports-[height:100dvh]:h-[calc(100dvh-9.5rem)] md:h-[calc(100vh-8.75rem)] md:supports-[height:100dvh]:h-[calc(100dvh-8.75rem)] min-h-[28rem] flex flex-col bg-gray-50 dark:bg-gray-950 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-800">
-      {/* Header: title on its own line on phones; the tabs scroll sideways there and show only their icon. */}
-      <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3 md:px-6 md:py-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3 min-w-0">
-          <MessageSquare className="text-primary shrink-0" size={24} aria-hidden="true" />
-          <div className="min-w-0">
-            <h1 className="text-lg md:text-xl font-semibold text-gray-900 dark:text-white leading-tight truncate">{t.crm.whatsapp.title}</h1>
-            <p className="text-xs md:text-sm text-primary font-medium mt-0.5 flex items-center gap-1.5 min-w-0">
-              <span className="h-2 w-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
-              <span className="truncate">{config.waPhoneNumber ? `${t.crm.whatsapp.connected} ${config.waPhoneNumber}` : t.crm.whatsapp.connectedNoNumber}</span>
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1 md:gap-2 -mx-1 px-1 overflow-x-auto scrollbar-slim">
-          {activeTab === "chats" && (
-            <button
-              onClick={() => setChatListCollapsed(c => !c)}
-              aria-label={chatListCollapsed ? t.crm.whatsapp.showList : t.crm.whatsapp.hideList}
-              className="hidden md:inline-flex p-2 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
-              title={chatListCollapsed ? t.crm.whatsapp.showList : t.crm.whatsapp.hideList}
-            >
-              {chatListCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
-            </button>
-          )}
-          {([
-            { id: "chats", icon: MessageSquare, label: t.crm.whatsapp.tabChats },
-            { id: "confirmations", icon: Check, label: t.crm.whatsapp.tabConfirmations },
-            { id: "messages", icon: PenLine, label: t.crm.whatsapp.tabMessages },
-            { id: "settings", icon: Settings, label: t.crm.whatsapp.tabSettings },
-          ] as const).map(({ id, icon: Icon, label }) => (
-            <button
-              key={id}
-              onClick={() => { setActiveTab(id); if (id === "chats" || id === "confirmations") setSelectedChat(null); }}
-              aria-label={label}
-              aria-current={activeTab === id ? "page" : undefined}
-              title={label}
-              className={`shrink-0 flex items-center justify-center gap-2 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 px-3 md:px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${activeTab === id ? 'bg-gray-100 dark:bg-gray-800 text-primary' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
-            >
-              <Icon className="w-4 h-4 shrink-0" aria-hidden="true" /> <span className="hidden sm:inline">{label}</span>
-            </button>
-          ))}
-        </div>
+    // dvh keep the 100vh value. Same page pattern as the other admin screens (owner, 2026-12-19): the title and its gray
+    // line sit on the page, the tabs on their own row below, and only the conversations live in a bordered frame.
+    <div className="h-[calc(100vh-9.5rem)] supports-[height:100dvh]:h-[calc(100dvh-9.5rem)] md:h-[calc(100vh-8.75rem)] md:supports-[height:100dvh]:h-[calc(100dvh-8.75rem)] min-h-[28rem] flex flex-col">
+      <div className="shrink-0 mb-4 md:mb-6 min-w-0">
+        <h1 className="text-2xl font-semibold text-gray-900 dark:text-white flex items-center gap-2.5">
+          <MessageSquare className="text-primary shrink-0" size={26} aria-hidden="true" />
+          <span className="truncate">{t.crm.whatsapp.title}</span>
+        </h1>
+        <p className="text-gray-500 dark:text-gray-400 text-sm mt-1 flex items-center gap-1.5 min-w-0">
+          <span className="h-2 w-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
+          <span className="truncate">{config.waPhoneNumber ? `${t.crm.whatsapp.connected} ${config.waPhoneNumber}` : t.crm.whatsapp.connectedNoNumber}</span>
+        </p>
       </div>
 
+      {/* Tabs on their own row; on phones they scroll sideways and show only their icon. */}
+      <div className="shrink-0 mb-4 flex items-center gap-1 md:gap-2 -mx-1 px-1 overflow-x-auto scrollbar-slim">
+        {([
+          { id: "chats", icon: MessageSquare, label: t.crm.whatsapp.tabChats },
+          { id: "confirmations", icon: Check, label: t.crm.whatsapp.tabConfirmations },
+          { id: "messages", icon: PenLine, label: t.crm.whatsapp.tabMessages },
+          { id: "settings", icon: Settings, label: t.crm.whatsapp.tabSettings },
+        ] as const).map(({ id, icon: Icon, label }) => (
+          <button
+            key={id}
+            onClick={() => { setActiveTab(id); if (id === "chats" || id === "confirmations") setSelectedChat(null); }}
+            aria-label={label}
+            aria-current={activeTab === id ? "page" : undefined}
+            title={label}
+            className={`shrink-0 flex items-center justify-center gap-2 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 px-3 md:px-4 py-2 rounded-lg border text-sm font-medium whitespace-nowrap transition-colors ${activeTab === id ? 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-primary' : 'border-transparent text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-900'}`}
+          >
+            <Icon className="w-4 h-4 shrink-0" aria-hidden="true" /> <span className="hidden sm:inline">{label}</span>
+          </button>
+        ))}
+        {activeTab === "chats" && (
+          <button
+            onClick={() => setChatListCollapsed(c => !c)}
+            aria-label={chatListCollapsed ? t.crm.whatsapp.showList : t.crm.whatsapp.hideList}
+            className="hidden md:inline-flex ml-auto p-2 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white dark:hover:bg-gray-900 transition-colors shrink-0"
+            title={chatListCollapsed ? t.crm.whatsapp.showList : t.crm.whatsapp.hideList}
+          >
+            {chatListCollapsed ? <PanelLeftOpen className="w-4 h-4" aria-hidden="true" /> : <PanelLeftClose className="w-4 h-4" aria-hidden="true" />}
+          </button>
+        )}
+      </div>
+
+      {/* Every tab fills the same box: the same card (the chats frame, as WhatsAppRiskCard) and a stable scrollbar gutter,
+          so the right edge is the same on all four (owner, 2026-12-19). */}
       {activeTab === "chats" ? (
-        <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 min-h-0 flex overflow-hidden [scrollbar-gutter:stable]">
+        <div className="flex-1 min-w-0 flex overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
           {/* Chat List */}
           <div className={`w-full md:w-80 bg-white dark:bg-gray-900 md:border-r border-gray-200 dark:border-gray-800 flex-col flex-shrink-0
             ${chatListCollapsed ? (selectedChat ? 'hidden' : 'flex md:hidden') : selectedChat ? 'hidden md:flex' : 'flex'}
@@ -846,34 +849,35 @@ function WhatsAppPageContent() {
             )}
           </div>
         </div>
+        </div>
       ) : activeTab === "confirmations" ? (
-        <div className="flex-1 overflow-y-auto scrollbar-slim">
-          <div className="p-4 md:p-8 max-w-5xl mx-auto w-full">
+        <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim [scrollbar-gutter:stable]">
+          <div className="w-full">
             <PendingConfirmations />
           </div>
         </div>
       ) : activeTab === "messages" ? (
         // Wide screens: the frame does not scroll; each column of the tab scrolls on its own (owner, 2026-12-19).
-        <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim lg:overflow-hidden">
-          <div className="p-3 sm:p-4 md:p-8 max-w-6xl mx-auto w-full lg:h-full">
+        <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim [scrollbar-gutter:stable] lg:overflow-hidden">
+          <div className="w-full lg:h-full">
             <MessagesTab />
           </div>
         </div>
       ) : (
         /* Settings Tab */
-        <div className="flex-1 overflow-y-auto scrollbar-slim">
-          <div className="p-4 md:p-8 max-w-5xl mx-auto w-full">
-          <form onSubmit={handleSaveConfig} className="bg-white dark:bg-gray-950 p-5 md:p-10 rounded-xl border border-gray-100 dark:border-gray-800 space-y-10">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+        <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim [scrollbar-gutter:stable]">
+          <div className="w-full">
+          <form onSubmit={handleSaveConfig} className="bg-white dark:bg-gray-900 p-4 sm:p-5 md:p-6 rounded-xl border border-gray-200 dark:border-gray-800 space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               {/* Left Side: Parameters */}
               <div className="space-y-8">
                 <div>
-                  <h3 className="text-xl font-semibold text-gray-900 dark:text-white flex items-center gap-2 mb-2">
-                    <RefreshCw className="w-5 h-5 text-primary" /> {t.crm.whatsapp.settingsTitle}
+                  <h3 className="text-base font-semibold text-gray-900 dark:text-white flex items-center gap-2 mb-1">
+                    <RefreshCw size={18} className="text-primary shrink-0" aria-hidden="true" /> {t.crm.whatsapp.settingsTitle}
                   </h3>
-                  <p className="text-sm text-gray-500 mb-8 font-medium">{t.crm.whatsapp.settingsDesc}</p>
+                  <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400 mb-5">{t.crm.whatsapp.settingsDesc}</p>
                   
-                  <div className="bg-gray-50 dark:bg-gray-900 p-6 rounded-xl border border-gray-100 dark:border-gray-800">
+                  <div className="bg-gray-50 dark:bg-gray-950 p-5 rounded-xl border border-gray-200 dark:border-gray-800">
                     <div className="flex items-center justify-between mb-6">
                       <label className="text-sm font-semibold text-gray-700 dark:text-gray-300">{t.crm.whatsapp.tempLabel}</label>
                       <span className="border border-primary text-primary px-3 py-1 rounded-full text-xs font-semibold">
@@ -893,12 +897,12 @@ function WhatsAppPageContent() {
                   </div>
                 </div>
 
-                <div className="p-6 bg-gray-100 dark:bg-gray-800 rounded-xl border border-primary/10 dark:border-primary/20">
+                <div className="p-5 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-200 dark:border-gray-800">
                   <h4 className="text-sm font-semibold text-primary dark:text-primary flex items-center gap-2 mb-2">
-                    <Lightbulb size={16} className="text-primary dark:text-primary" />
+                    <Lightbulb size={16} className="text-primary" aria-hidden="true" />
                     <span>{t.crm.whatsapp.tipTitle}</span>
                   </h4>
-                  <p className="text-xs text-primary dark:text-primary leading-relaxed">
+                  <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
                     {t.crm.whatsapp.tipDesc}
                   </p>
                 </div>
@@ -907,13 +911,13 @@ function WhatsAppPageContent() {
               {/* Right Side: Identity */}
               <div className="space-y-6">
                 <div>
-                  <h3 className="text-xl font-semibold text-gray-900 dark:text-white flex items-center gap-2 mb-2">
-                    <Bot className="w-5 h-5 text-primary" /> {t.crm.whatsapp.identityTitle}
+                  <h3 className="text-base font-semibold text-gray-900 dark:text-white flex items-center gap-2 mb-1">
+                    <Bot size={18} className="text-primary shrink-0" aria-hidden="true" /> {t.crm.whatsapp.identityTitle}
                   </h3>
-                  <p className="text-sm text-gray-500 mb-4 font-medium">{t.crm.whatsapp.identityDesc}</p>
+                  <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400 mb-5">{t.crm.whatsapp.identityDesc}</p>
                   
                   <textarea 
-                    className="w-full h-64 p-5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none text-gray-700 dark:text-gray-200 font-mono text-sm shadow-inner transition-all"
+                    className="w-full h-64 p-4 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none text-gray-700 dark:text-gray-200 font-mono text-sm shadow-inner transition-all"
                     placeholder={t.crm.whatsapp.identityPlaceholder}
                     value={config.waContext || ""}
                     onChange={(e) => setConfig({ ...config, waContext: e.target.value })}
@@ -925,10 +929,10 @@ function WhatsAppPageContent() {
               </div>
             </div>
 
-            <div className="pt-10 border-t border-gray-100 dark:border-gray-800 flex justify-end">
+            <div className="pt-6 border-t border-gray-100 dark:border-gray-800 flex justify-end">
               <button
                 type="submit" disabled={saving}
-                className="w-full md:w-auto md:px-12 bg-primary text-[color:var(--on-primary)] py-4 rounded-xl font-semibold hover:bg-secondary transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+                className="btn-primary w-full md:w-auto inline-flex items-center justify-center gap-2 min-h-11 disabled:opacity-50"
               >
                 {saving ? (
                   <RefreshCw className="w-5 h-5 animate-spin" />
@@ -942,7 +946,7 @@ function WhatsAppPageContent() {
             </div>
           </form>
 
-          <div className="mt-8 space-y-8">
+          <div className="mt-6 space-y-6">
             {canAssignHelpChats && <HelpSettingsCard />}
             <WhatsAppRiskCard />
           </div>

@@ -159,7 +159,7 @@ export default function MessagesTab() {
       </div>
 
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:flex-1 lg:min-h-0 items-start">
-      <aside className="p-4 sm:p-5 bg-white dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 space-y-6 min-w-0 lg:max-h-full lg:overflow-y-auto scrollbar-slim">
+      <aside className="p-4 sm:p-5 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 space-y-6 min-w-0 lg:max-h-full lg:overflow-y-auto scrollbar-slim">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1 min-w-0 flex-1 basis-60">
           <p role="status" className="text-sm font-medium text-gray-900 dark:text-white">{status}</p>
@@ -187,7 +187,7 @@ export default function MessagesTab() {
       />
       </aside>
 
-      <div className="p-4 sm:p-5 md:p-6 bg-white dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 space-y-9 min-w-0 lg:max-h-full lg:overflow-y-auto scrollbar-slim">
+      <div className="p-4 sm:p-5 md:p-6 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 space-y-9 min-w-0 lg:max-h-full lg:overflow-y-auto scrollbar-slim">
 
       {SECTION_ORDER.map((section) => {
         const inSection = shown.filter((m) => m.section === section);

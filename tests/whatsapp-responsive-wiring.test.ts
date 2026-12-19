@@ -15,9 +15,15 @@ test("height: the dynamic viewport (100dvh) where supported, so the composer is 
   assert.match(PAGE, /md:h-\[calc\(100vh-8\.75rem\)\] md:supports-\[height:100dvh\]:h-\[calc\(100dvh-8\.75rem\)\]/);
 });
 
-test("header: stacked on phones, one row from lg; tabs scroll sideways and show only their icon below sm", () => {
-  assert.match(PAGE, /flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between/);
-  assert.match(PAGE, /overflow-x-auto scrollbar-slim/);
+test("page pattern: the title sits on the page like the other admin screens; tabs on their own row; only chats framed", () => {
+  // The same h1 as Apps, Citas or FAQ (owner, 2026-12-19): text-2xl with a 26px primary icon, gray line below.
+  assert.match(PAGE, /<h1 className="text-2xl font-semibold text-gray-900 dark:text-white flex items-center gap-2\.5">\s*<MessageSquare className="text-primary shrink-0" size=\{26\}/);
+  assert.match(PAGE, /<p className="text-gray-500 dark:text-gray-400 text-sm mt-1 flex items-center gap-1\.5 min-w-0">/);
+  assert.match(PAGE, /activeTab === "chats" \? \(\s*<div className="flex-1 min-h-0 flex overflow-hidden \[scrollbar-gutter:stable\]">\s*<div className="flex-1 min-w-0 flex overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">/);
+});
+
+test("tabs: scroll sideways and show only their icon below sm", () => {
+  assert.match(PAGE, /shrink-0 mb-4 flex items-center gap-1 md:gap-2 -mx-1 px-1 overflow-x-auto scrollbar-slim/);
   assert.match(PAGE, /aria-label=\{label\}[\s\S]{0,900}<span className="hidden sm:inline">\{label\}<\/span>/);
 });
 
@@ -41,9 +47,9 @@ test("a list hidden on a wide screen still shows on a phone when no chat is open
   assert.match(PAGE, /chatListCollapsed \? \(selectedChat \? 'hidden' : 'flex md:hidden'\)/);
 });
 
-test("tabs: the scrollbar sits at the frame's edge; the content is centred inside it", () => {
-  assert.doesNotMatch(PAGE, /overflow-y-auto scrollbar-slim p-4 md:p-8 max-w-/);
-  assert.match(PAGE, /<div className="p-3 sm:p-4 md:p-8 max-w-6xl mx-auto w-full lg:h-full">\s*<MessagesTab \/>/);
+test("other tabs: on the page, aligned with the title (no centred narrow column), scrolling to the edge", () => {
+  assert.doesNotMatch(PAGE, /max-w-(5xl|6xl) mx-auto/);
+  assert.match(PAGE, /<div className="w-full lg:h-full">\s*<MessagesTab \/>/);
 });
 
 test("custom messages: two columns on wide screens (settings left, messages right), one column on phones", () => {
@@ -55,10 +61,24 @@ test("custom messages: two columns on wide screens (settings left, messages righ
 
 test("custom messages on wide screens: each column scrolls on its own; on phones the timing block starts closed", () => {
   const TAB = readFileSync("src/components/admin/whatsapp/messages/MessagesTab.tsx", "utf8");
-  assert.match(PAGE, /overflow-y-auto scrollbar-slim lg:overflow-hidden/);
+  assert.match(PAGE, /overflow-y-auto scrollbar-slim \[scrollbar-gutter:stable\] lg:overflow-hidden/);
   assert.equal((TAB.match(/lg:max-h-full lg:overflow-y-auto scrollbar-slim/g) ?? []).length, 2);
   const TIMING = readFileSync("src/components/admin/whatsapp/messages/ReminderTimingBlock.tsx", "utf8");
   assert.match(TIMING, /window\.matchMedia\(PHONE_QUERY\)\.matches\) detailsRef\.current\.open = false;/);
   assert.match(TIMING, /group-open:rotate-180/);
+});
+
+test("the four tabs look alike: one card style, one heading size, one right edge", () => {
+  // Same box for every tab: a stable scrollbar gutter, so the right edge never moves between tabs.
+  assert.equal((PAGE.match(/\[scrollbar-gutter:stable\]/g) ?? []).length, 4);
+  // The card of the chats frame and WhatsAppRiskCard, also in Configuración IA and Mensajes personalizados.
+  const CARD = /bg-white dark:bg-gray-900 [^"]*rounded-xl border border-gray-200 dark:border-gray-800/;
+  assert.match(PAGE, new RegExp(`onSubmit=\\{handleSaveConfig\\} className="${CARD.source}`));
+  const TAB = readFileSync("src/components/admin/whatsapp/messages/MessagesTab.tsx", "utf8");
+  assert.equal((TAB.match(/bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800/g) ?? []).length, 2);
+  assert.doesNotMatch(PAGE + TAB, /dark:bg-gray-950 rounded-xl border border-gray-100/);
+  // Section headings in Configuración IA match the rest: text-base, no text-xl (the notice popup keeps its own).
+  const form = PAGE.slice(PAGE.indexOf("onSubmit={handleSaveConfig}"), PAGE.indexOf("</form>"));
+  assert.doesNotMatch(form, /text-xl/);
 });
 
