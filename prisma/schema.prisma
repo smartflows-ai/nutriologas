@@ -48,6 +48,7 @@ model Tenant {
   botFailureAlertedAt DateTime? // Last time the owner was alerted that the WhatsApp bot's model cascade failed (throttles repeat alerts)
   helpEscalationMinutes Int @default(15) // Minutes an assistant has to take a chat that needs help before the owner is told (15 to 240, multiples of 15)
   remindersEnabled       Boolean @default(true)   // Recordatorios de cita por WhatsApp
+  remindersResumedAt     DateTime?              // Cuándo se volvieron a encender (prisma/sql/43): el job no libera citas cuyo plazo venció antes
   reminderOffsetsMinutes Int[]   @default([1440, 120]) // Legacy: ya no se usa (reemplazado por reminderMode)
   reminderLeadMinutes       Int     @default(1440) // Minutos antes de la cita en que sale el recordatorio (múltiplos de 30)
   reminderLeadHours         Int     @default(24) // Legacy: reemplazado por reminderLeadMinutes
