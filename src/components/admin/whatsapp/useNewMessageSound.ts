@@ -1,6 +1,6 @@
 "use client";
 // src/components/admin/whatsapp/useNewMessageSound.ts
-// The new-message sound of the WhatsApp panel (plan importadas-mover-google §D). A short tone made by the browser (Web
+// The new-message sound of the WhatsApp panel (plan importadas-mover-google §D). A two-note chime made by the browser (Web
 // Audio): no package and no sound file. Browsers keep audio asleep until the person clicks or types on the page, so the
 // player is woken on the first click or key and only plays while running; until then the bell says it is waiting.
 // Muted per computer (localStorage). Every failure is silent: the chat list poll never breaks because of the sound.
@@ -9,10 +9,13 @@ import { ringAllowed, shouldRing, unreadSnapshotOf, type UnreadSnapshot } from "
 
 const MUTED_KEY = "newaigent.whatsapp.sound.muted";
 const LAST_RING_KEY = "newaigent.whatsapp.sound.lastRingAt";
-const TONE_HZ = 880;
-const TONE_END_HZ = 660;
-const TONE_SECONDS = 0.25;
-const TONE_VOLUME = 0.15;
+// A two-note chime that rises ("ding-dong"), like a phone's message alert (owner, round 2, 2026-12-19: the single soft
+// tone did not call for attention). Each note is a bell: a sine plus a quieter overtone an octave up, struck and fading.
+const CHIME_NOTES_HZ = [880, 1318.5] as const; // A5, then E6
+const CHIME_NOTE_GAP_SECONDS = 0.16;
+const CHIME_NOTE_SECONDS = 0.6;
+const CHIME_VOLUME = 0.3;
+const OVERTONE_SHARE = 0.25;
 
 type AudioContextClass = typeof AudioContext;
 
@@ -39,19 +42,30 @@ function writeStorage(key: string, value: string | null): void {
   }
 }
 
+function playNote(context: AudioContext, hz: number, start: number): void {
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(CHIME_VOLUME, start + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + CHIME_NOTE_SECONDS);
+  gain.connect(context.destination);
+  [
+    { frequency: hz, share: 1 },
+    { frequency: hz * 2, share: OVERTONE_SHARE },
+  ].forEach(({ frequency, share }) => {
+    const oscillator = context.createOscillator();
+    const level = context.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(frequency, start);
+    level.gain.setValueAtTime(share, start);
+    oscillator.connect(level).connect(gain);
+    oscillator.start(start);
+    oscillator.stop(start + CHIME_NOTE_SECONDS);
+  });
+}
+
 function playTone(context: AudioContext): void {
   const start = context.currentTime;
-  const oscillator = context.createOscillator();
-  const gain = context.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(TONE_HZ, start);
-  oscillator.frequency.exponentialRampToValueAtTime(TONE_END_HZ, start + TONE_SECONDS);
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(TONE_VOLUME, start + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + TONE_SECONDS);
-  oscillator.connect(gain).connect(context.destination);
-  oscillator.start(start);
-  oscillator.stop(start + TONE_SECONDS);
+  CHIME_NOTES_HZ.forEach((hz, index) => playNote(context, hz, start + index * CHIME_NOTE_GAP_SECONDS));
 }
 
 export interface NewMessageSound {
