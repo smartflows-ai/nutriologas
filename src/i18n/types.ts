@@ -917,6 +917,11 @@ export interface Translations {
       tabSettings: string;
       tabMessages: string;
       tabConfirmations: string;
+      /** Short tab names shown under the icon on phones. */
+      tabChatsShort: string;
+      tabConfirmationsShort: string;
+      tabMessagesShort: string;
+      tabSettingsShort: string;
       confirmationsDesc: string;
       confirmationsEmpty: string;
       confirmationsDeadline: string;

@@ -462,23 +462,25 @@ function WhatsAppPageContent() {
         </p>
       </div>
 
-      {/* Tabs on their own row; on phones they scroll sideways and show only their icon. */}
-      <div className="shrink-0 mb-4 flex items-center gap-1 md:gap-2 -mx-1 px-1 overflow-x-auto scrollbar-slim">
+      {/* Tabs on their own row. Phones have no hover, so a tooltip would never show: the four share the width, each icon
+          with its short name below (owner, 2026-12-19). From sm, the full name beside the icon. */}
+      <div className="shrink-0 mb-4 grid grid-cols-4 gap-1 sm:flex sm:items-center md:gap-2 sm:-mx-1 sm:px-1 sm:overflow-x-auto scrollbar-slim">
         {([
-          { id: "chats", icon: MessageSquare, label: t.crm.whatsapp.tabChats },
-          { id: "confirmations", icon: Check, label: t.crm.whatsapp.tabConfirmations },
-          { id: "messages", icon: PenLine, label: t.crm.whatsapp.tabMessages },
-          { id: "settings", icon: Settings, label: t.crm.whatsapp.tabSettings },
-        ] as const).map(({ id, icon: Icon, label }) => (
+          { id: "chats", icon: MessageSquare, label: t.crm.whatsapp.tabChats, short: t.crm.whatsapp.tabChatsShort },
+          { id: "confirmations", icon: Check, label: t.crm.whatsapp.tabConfirmations, short: t.crm.whatsapp.tabConfirmationsShort },
+          { id: "messages", icon: PenLine, label: t.crm.whatsapp.tabMessages, short: t.crm.whatsapp.tabMessagesShort },
+          { id: "settings", icon: Settings, label: t.crm.whatsapp.tabSettings, short: t.crm.whatsapp.tabSettingsShort },
+        ] as const).map(({ id, icon: Icon, label, short }) => (
           <button
             key={id}
             onClick={() => { setActiveTab(id); if (id === "chats" || id === "confirmations") setSelectedChat(null); }}
-            aria-label={label}
             aria-current={activeTab === id ? "page" : undefined}
             title={label}
-            className={`shrink-0 flex items-center justify-center gap-2 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 px-3 md:px-4 py-2 rounded-lg border text-sm font-medium whitespace-nowrap transition-colors ${activeTab === id ? 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-primary' : 'border-transparent text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-900'}`}
+            className={`min-w-0 sm:shrink-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 min-h-11 px-1 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg border text-sm font-medium sm:whitespace-nowrap transition-colors ${activeTab === id ? 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-primary' : 'border-transparent text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-900'}`}
           >
-            <Icon className="w-4 h-4 shrink-0" aria-hidden="true" /> <span className="hidden sm:inline">{label}</span>
+            <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="sm:hidden text-[11px] leading-tight max-w-full truncate">{short}</span>
+            <span className="hidden sm:inline">{label}</span>
           </button>
         ))}
         {activeTab === "chats" && (

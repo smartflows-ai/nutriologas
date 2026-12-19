@@ -22,9 +22,14 @@ test("page pattern: the title sits on the page like the other admin screens; tab
   assert.match(PAGE, /activeTab === "chats" \? \(\s*<div className="flex-1 min-h-0 flex overflow-hidden \[scrollbar-gutter:stable\]">\s*<div className="flex-1 min-w-0 flex overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">/);
 });
 
-test("tabs: scroll sideways and show only their icon below sm", () => {
-  assert.match(PAGE, /shrink-0 mb-4 flex items-center gap-1 md:gap-2 -mx-1 px-1 overflow-x-auto scrollbar-slim/);
-  assert.match(PAGE, /aria-label=\{label\}[\s\S]{0,900}<span className="hidden sm:inline">\{label\}<\/span>/);
+test("tabs on phones: four across the width, each icon with its short name below (no hover on a phone)", () => {
+  assert.match(PAGE, /shrink-0 mb-4 grid grid-cols-4 gap-1 sm:flex sm:items-center/);
+  // The visible name is the accessible name (label in name): short on phones, full from sm; no aria-label over it.
+  assert.match(PAGE, /<span className="sm:hidden text-\[11px\] leading-tight[^"]*">\{short\}<\/span>\s*<span className="hidden sm:inline">\{label\}<\/span>/);
+  assert.doesNotMatch(PAGE, /aria-label=\{label\}/);
+  for (const key of ["tabChatsShort", "tabConfirmationsShort", "tabMessagesShort", "tabSettingsShort"]) {
+    assert.match(PAGE, new RegExp(`short: t\\.crm\\.whatsapp\\.${key}`));
+  }
 });
 
 test("open chat on phones: a labelled back button, the bot state only as the switch's title, 44px targets", () => {

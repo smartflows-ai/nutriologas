@@ -84,3 +84,17 @@ test("window (v11): saves on selection, no Save button; one save at a time; a st
   assert.match(WINDOW, /const before = expected\.current;/);
   assert.match(WINDOW, /setShown\(expected\.current\);/);
 });
+
+test("window layout: two columns on wide screens, a sheet from the bottom on phones", () => {
+  const WINDOW = read("src/components/admin/apps/CalendarCancelSettings.tsx");
+  // Phones: anchored to the bottom, full width, rounded top, the iPhone home bar respected; centred card from sm.
+  assert.match(WINDOW, /fixed inset-0 z-50 bg-black\/40 flex items-end sm:items-center justify-center sm:p-4/);
+  assert.match(WINDOW, /rounded-t-2xl sm:rounded-xl/);
+  assert.match(WINDOW, /pb-\[max\(0\.75rem,env\(safe-area-inset-bottom\)\)\]/);
+  // Wide screens: the two colors on the left, "Al cancelar una cita" on the right.
+  assert.match(WINDOW, /md:max-w-3xl/);
+  assert.match(WINDOW, /md:grid md:grid-cols-2/);
+  // The page behind does not scroll while the window is open; the close button is a 44px target.
+  assert.match(WINDOW, /document\.body\.style\.overflow = "hidden";/);
+  assert.match(WINDOW, /aria-label=\{t\.common\.close\}\s*className="h-11 w-11/);
+});

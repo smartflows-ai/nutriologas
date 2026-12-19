@@ -172,6 +172,15 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // The page behind stays still while the window is open (on a phone it would scroll under the sheet).
+  useEffect(() => {
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, []);
+
   useEffect(() => {
     let alive = true;
     fetch(SETTINGS_URL)
@@ -308,15 +317,17 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
   })();
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+    // Phones: a sheet from the bottom, full width, the title and Cerrar always in view. Wide screens: a centred card in
+    // two columns, the colors on the left and "Al cancelar una cita" on the right, all in view (owner, 2026-12-19).
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="calendar-cancel-title"
-        className="bg-white dark:bg-gray-950 rounded-xl shadow-lg border border-gray-200 dark:border-gray-800 w-full max-w-md max-h-[90vh] flex flex-col"
+        className="bg-white dark:bg-gray-950 rounded-t-2xl sm:rounded-xl shadow-lg border border-b-0 sm:border-b border-gray-200 dark:border-gray-800 w-full sm:max-w-md md:max-w-3xl max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-gray-200 dark:border-gray-800">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 dark:border-gray-800">
           <h2 id="calendar-cancel-title" className="flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
             <CalendarCog size={18} className="text-primary shrink-0" aria-hidden="true" />
             {copy.title}
@@ -325,13 +336,13 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
             type="button"
             onClick={onClose}
             aria-label={t.common.close}
-            className="p-2 -mr-2 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
+            className="h-11 w-11 -mr-2.5 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
           >
             <X size={18} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="px-6 py-5 overflow-y-auto scrollbar-slim">
+        <div className="px-4 sm:px-6 py-5 overflow-y-auto overscroll-contain scrollbar-slim">
           <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{copy.intro}</p>
 
           {!shown && !loadFailed && (
@@ -351,7 +362,8 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
           )}
 
           {shown && (
-            <div className="mt-5 space-y-6">
+            <div className="mt-5 space-y-6 md:space-y-0 md:grid md:grid-cols-2">
+              <div className="space-y-6 min-w-0 md:pr-8">
               <SwatchPicker
                 name="event-color"
                 legend={copy.eventColorTitle}
@@ -372,8 +384,9 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
                 onChoose={(id) => void choose(withConfirmedColorChoice(shown, id))}
                 noneShows={brandConfirmedId}
               />
+              </div>
 
-              <section className="pt-6 border-t border-gray-100 dark:border-gray-800" aria-labelledby="calendar-cancel-mode-title">
+              <section className="min-w-0 pt-6 border-t border-gray-100 dark:border-gray-800 md:pt-0 md:border-t-0 md:border-l md:pl-8" aria-labelledby="calendar-cancel-mode-title">
                 <h3 id="calendar-cancel-mode-title" className="text-sm font-semibold text-gray-900 dark:text-white">{copy.cancelTitle}</h3>
                 <div className="mt-3 space-y-2" role="radiogroup" aria-labelledby="calendar-cancel-mode-title">
                   <ModeCard
@@ -393,7 +406,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
                 </div>
 
                 {mode === "keep" && (
-                  <div className="mt-4 pl-7">
+                  <div className="mt-4 sm:pl-7">
                     <SwatchPicker
                       name="cancel-color"
                       legend={copy.colorLabel}
@@ -434,7 +447,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 px-6 py-3 border-t border-gray-200 dark:border-gray-800">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800">
           <p
             className={`flex items-center gap-1.5 min-w-0 text-xs ${status.kind === "error" ? "text-red-600 dark:text-red-400" : "text-gray-500 dark:text-gray-400"}`}
             aria-live="polite"
@@ -445,7 +458,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            className="shrink-0 px-4 py-2 min-h-11 sm:min-h-0 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
           >
             {t.common.close}
           </button>
