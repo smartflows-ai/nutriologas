@@ -3,7 +3,7 @@
 // Centralized Agenda & Scheduling Hub: one unified view with all appointments
 // (native CRM bookings, WhatsApp reservations, and Google / Outlook Calendar events combined)
 import { useState, useEffect, useRef, Suspense, useMemo } from "react";
-import { Calendar as CalendarIcon, CalendarArrowDown, Clock, Search, RefreshCw, CheckCircle2, Plus } from "lucide-react";
+import { Calendar as CalendarIcon, CalendarArrowDown, Clock, Search, RefreshCw, CheckCircle2, Plus, Settings2 } from "lucide-react";
 import { localeFor, fill } from "@/lib/utils";
 import { useTranslation } from "@/i18n";
 import { useCalendarAccount } from "@/hooks/useCalendarAccount";
@@ -440,6 +440,7 @@ function CitasContent() {
         <div className="flex items-center gap-2 flex-wrap">
           {/* One entry point to the calendar connection: it shows the state and opens App Store > Integrations. */}
           {canOpenApps ? (
+            <>
             <Link
               href="/admin/apps"
               title={calendarAccount?.email ? fill(t.agenda.calendarAccount, { email: calendarAccount.email }) : undefined}
@@ -461,6 +462,18 @@ function CitasContent() {
                 <span>{t.agenda.connectCalendar}</span>
               )}
             </Link>
+            {/* What a cancelled visit does to its Google event (P12): admin only, opens the window in Apps. */}
+            {hasCalendarIntegration && calendarAccount?.provider === "GOOGLE" && (
+              <Link
+                href="/admin/apps?cancelSettings=1"
+                title={t.crm.apps.cancelSettings.fromAgenda}
+                aria-label={t.crm.apps.cancelSettings.fromAgenda}
+                className="hidden sm:inline-flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10 hover:bg-primary/15 text-primary transition-colors duration-150"
+              >
+                <Settings2 size={16} aria-hidden="true" />
+              </Link>
+            )}
+            </>
           ) : hasCalendarIntegration ? (
             <span className="hidden sm:inline-flex items-center gap-1.5 max-w-sm px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-xs font-semibold border border-gray-200 dark:border-gray-800">
               <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />

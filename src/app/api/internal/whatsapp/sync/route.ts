@@ -8,6 +8,7 @@ import { mediaStoreConfigured } from "@/lib/wa-media-storage";
 import { OPTED_OUT_PAUSE } from "@/lib/help-actions";
 import { raiseHelpOnChat, type HelpChatRow, type HelpTenant } from "@/lib/help-requests";
 import { HELP_CHAT_SELECT, HELP_TENANT_SELECT, realHelpDeps } from "@/lib/help-data";
+import { REACTION_MESSAGE_TYPE, unreadChange } from "@/lib/chat-unread";
 import { NextRequest } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -144,26 +145,42 @@ export async function POST(req: NextRequest) {
     if (!isEcho) {
       // One row per business and WhatsApp id (a retry does nothing). Until 35-message-key-drop-global is applied,
       // the old global index can still refuse a message another business stored: log it, keep the sync going.
-      const stored = await prisma.whatsAppMessage
-        .upsert({
-          where: { tenantId_keyId: { tenantId, keyId } },
-          update: {},
-          create: {
-            chatId: chat.id,
-            tenantId,
-            remoteJid,
-            keyId,
-            content,
-            fromMe,
-            timestamp,
-            type: data.message?.imageMessage ? "image" : "text",
-          },
-          select: { id: true },
+      // The new-message count (W2): "new" is decided by the insert itself, not by a read before it, so the same
+      // message arriving twice at once adds one. The count changes in the same transaction as the insert.
+      const unread = unreadChange({ fromMe, isReaction, isNew: true, personWrote: ownerWroteToContact });
+      const stored = await prisma
+        .$transaction(async (tx) => {
+          const row = await tx.whatsAppMessage.create({
+            data: {
+              chatId: chat.id,
+              tenantId,
+              remoteJid,
+              keyId,
+              content,
+              fromMe,
+              timestamp,
+              type: isReaction ? REACTION_MESSAGE_TYPE : data.message?.imageMessage ? "image" : "text",
+            },
+            select: { id: true },
+          });
+          if (unread !== "none") {
+            await tx.whatsAppChat.update({
+              where: { id: chat.id },
+              data: { unreadCount: unread === "increment" ? { increment: 1 } : 0 },
+            });
+          }
+          return row;
         })
-        .catch((error: unknown) => {
+        .catch(async (error: unknown) => {
           if ((error as { code?: string })?.code !== "P2002") throw error;
-          console.warn("[whatsapp/sync] message id already stored by another business; skipped until migration 35");
-          return null;
+          // Already stored (a retry): nothing is counted again. Until 35-message-key-drop-global is applied, the old
+          // global index can also refuse a message another business stored: log it, keep the sync going.
+          const existing = await prisma.whatsAppMessage.findUnique({
+            where: { tenantId_keyId: { tenantId, keyId } },
+            select: { id: true },
+          });
+          if (!existing) console.warn("[whatsapp/sync] message id already stored by another business; skipped until migration 35");
+          return existing;
         });
 
       // #182 / #213: the file a message carries gets its row, for any business, only when the store is configured

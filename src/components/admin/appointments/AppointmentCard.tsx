@@ -162,6 +162,17 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
             </span>
           )}
 
+          {/* An imported visit reopened after its event was deleted on cancel (P12, owner Q24): it holds its hour here */}
+          {appt.source === "native" && appt.bookingChannel === "IMPORT" && !appt.externalEventId && appt.status !== "CANCELLED" && (
+            <span
+              title={t.agenda.importedNoEventHint}
+              className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-gray-800"
+            >
+              <CalendarX2 size={12} strokeWidth={2} aria-hidden="true" />
+              {t.agenda.importedNoEvent}
+            </span>
+          )}
+
           {/* Reminder that failed to send: neutral style so it follows the tenant theme in light and dark */}
           {!isDeleted && reminderNotDelivered(appt) && (
             <span

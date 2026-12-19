@@ -99,7 +99,7 @@ export default function PendingConfirmations() {
 
   if (planLocked) {
     return (
-      <div className="flex items-start gap-2 p-3 rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 text-sm text-gray-600 dark:text-gray-300">
+      <div className="flex items-start gap-2 p-4 sm:p-5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-sm text-gray-600 dark:text-gray-300">
         <Lock size={14} strokeWidth={2} className="shrink-0 mt-0.5 text-gray-400" aria-hidden="true" />
         <div className="flex-1">
           <p>{t.crm.apps.planLockedLegend}</p>
@@ -122,7 +122,7 @@ export default function PendingConfirmations() {
       )}
 
       {items.length === 0 ? (
-        <div className="p-6 rounded-xl border border-gray-200 dark:border-gray-800 text-center text-sm text-gray-500 dark:text-gray-400">
+        <div className="p-6 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-center text-sm text-gray-500 dark:text-gray-400">
           {tx.confirmationsEmpty}
         </div>
       ) : (

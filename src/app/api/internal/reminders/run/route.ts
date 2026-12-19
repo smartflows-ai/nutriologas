@@ -7,6 +7,9 @@ import { prisma } from "@/lib/db";
 import { isInternalKeyValid } from "@/lib/bot";
 import { loadReminderVisits, realReminderDeps } from "@/lib/reminder-data";
 import { syncCalendarDelete } from "@/lib/calendar-sync";
+import { getAppToken } from "@/lib/connected-apps";
+import { getCalendarEvent } from "@/lib/google-calendar";
+import { runStuckEventSweep, type SweepDeps } from "@/lib/calendar-cancel-sweeper";
 import { NOT_IMPORTED } from "@/lib/calendar-import-rule";
 import { reminderRunStatus, runReminderBatch } from "@/lib/reminder-run";
 import { runClockFrom, runMediaPurge } from "@/lib/wa-media-purge";
@@ -19,27 +22,42 @@ import { runHeldDrain } from "@/lib/messaging/drain";
 
 const STUCK_CALENDAR_BATCH = 20;
 
+/** The real calls of the stuck-event retry (rules and locks in calendar-cancel-sweeper.ts). */
+const sweepDeps: SweepDeps = {
+  connections: () =>
+    prisma.connectedApp.findMany({
+      where: { provider: { in: ["GOOGLE", "MICROSOFT"] } },
+      select: { tenantId: true, provider: true, connectedAt: true, metadata: true },
+    }),
+  stuckVisits: (excludeTenants, since) =>
+    prisma.appointment.findMany({
+      where: {
+        status: "CANCELLED",
+        externalEventId: { not: null },
+        deletedAt: null,
+        updatedAt: { gte: since },
+        ...(excludeTenants.length > 0 ? { tenantId: { notIn: [...excludeTenants] } } : {}),
+        // An imported visit is never retried: its hour is already free (owner, 2026-12-19).
+        ...NOT_IMPORTED,
+      },
+      select: { id: true, tenantId: true, externalProvider: true, externalEventId: true, bookingChannel: true, updatedAt: true },
+      orderBy: { updatedAt: "desc" },
+      take: STUCK_CALENDAR_BATCH,
+    }),
+  googleToken: (tenantId) => getAppToken(tenantId, "GOOGLE"),
+  readEvent: getCalendarEvent,
+  deleteNative: (visit) => syncCalendarDelete(visit.tenantId, visit),
+  clearLink: async (visit) => {
+    await prisma.appointment.updateMany({
+      where: { id: visit.id, tenantId: visit.tenantId, deletedAt: null },
+      data: { externalProvider: null, externalEventId: null },
+    });
+  },
+};
+
 /** Retry: cancelled visits whose calendar event was not removed yet. The link is cleared only once the event is gone. */
-async function removeStuckCalendarEvents(): Promise<{ removed: number; errors: string[] }> {
-  const stuck = await prisma.appointment.findMany({
-    // An imported visit keeps its link on purpose: the business's event is never deleted (#189).
-    where: { status: "CANCELLED", externalEventId: { not: null }, deletedAt: null, ...NOT_IMPORTED },
-    select: { id: true, tenantId: true, externalProvider: true, externalEventId: true, bookingChannel: true },
-    take: STUCK_CALENDAR_BATCH,
-  });
-  let removed = 0;
-  const errors: string[] = [];
-  for (const a of stuck) {
-    try {
-      if (await syncCalendarDelete(a.tenantId, a)) {
-        await prisma.appointment.update({ where: { id: a.id }, data: { externalProvider: null, externalEventId: null } });
-        removed++;
-      }
-    } catch (error: unknown) {
-      errors.push(`${a.id}: ${error instanceof Error ? error.message : "error"}`);
-    }
-  }
-  return { removed, errors };
+function removeStuckCalendarEvents(): Promise<{ removed: number; errors: string[] }> {
+  return runStuckEventSweep(sweepDeps, new Date());
 }
 
 /**

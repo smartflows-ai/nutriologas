@@ -26,6 +26,7 @@ import {
 import { newMeetShortCode } from "@/lib/short-links";
 import { customerTexts } from "@/lib/reminder-messages";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
+import { cancelCalendarEvent } from "@/lib/calendar-cancel-sync";
 
 export const appointmentInclude = {
   product: { select: { name: true, durationMinutes: true, price: true, priceMode: true } },
@@ -301,8 +302,8 @@ export async function rescheduleAppointment(input: RescheduleInput) {
 }
 
 /**
- * Cancels (or marks no-show) and removes the mirror event. The link is cleared only when the
- * event is really gone, so a failed delete stays visible for a retry.
+ * Cancels (or marks no-show) and applies the business's cancel setting to the event (delete or paint, P12). The link
+ * is cleared only when the event is really gone, so a failed delete stays visible for a retry.
  */
 export async function cancelAppointment(
   tenantId: string,
@@ -315,26 +316,9 @@ export async function cancelAppointment(
     include: appointmentInclude,
   });
 
-  await removeMirrorEvent(tenantId, appointment);
+  await cancelCalendarEvent(tenantId, appointment, status);
 
   return updated;
-}
-
-/**
- * Deletes the calendar event that mirrors a cancelled visit and unlinks it. A visit without an event does nothing.
- * Exported so the panel can run it at the same time as the patient's cancellation notice (QA 2026-11-20).
- */
-export async function removeMirrorEvent(tenantId: string, appointment: { id: string } & SyncTarget): Promise<void> {
-  // An imported visit keeps its link and the business keeps its event (#189).
-  if (isImported(appointment)) return;
-  if (!appointment.externalEventId) return;
-  const removed = await syncCalendarDelete(tenantId, appointment);
-  if (removed) {
-    await prisma.appointment.update({
-      where: { id: appointment.id },
-      data: { externalProvider: null, externalEventId: null },
-    });
-  }
 }
 
 // ── Soft delete and restore (ticket #103) ────────────────────────────────────

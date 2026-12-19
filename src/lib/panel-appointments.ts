@@ -7,6 +7,7 @@ import type { AppointmentStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { apiErrorWith, type ApiErrorCode } from "@/lib/api-errors";
 import { appointmentInclude, createAppointment, syncVisitColor } from "@/lib/appointments-service";
+import { reopenCalendarEvent } from "@/lib/calendar-cancel-sync";
 import { reopenVisit, replaceCalendarEvent, updateVisit } from "@/lib/appointments-panel-service";
 import { hasConnectedCalendar, syncCalendarUpdate } from "@/lib/calendar-sync";
 import { nearestFreeSlots, type NearestFreeInput } from "@/lib/free-slots";
@@ -62,6 +63,12 @@ export const realPanelDeps: PanelDeps = {
     // A new time is not confirmed any more; a change of text keeps the mark it had.
     await syncVisitColor(tenantId, visit.id, { clear: true });
     return updated;
+  },
+  reopenEvent: async (tenantId, visit) => {
+    const outcome = await reopenCalendarEvent(tenantId, visit);
+    // The color it had may be the confirmed one, or not any more: the confirmed mark is set again from the facts.
+    if (outcome === "restored") await syncVisitColor(tenantId, visit.id);
+    return outcome;
   },
   replaceEvent: (tenantId, visit, event) => replaceCalendarEvent(tenantId, visit, event),
   reloadVisit: (tenantId, id) =>

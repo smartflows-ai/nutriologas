@@ -91,6 +91,7 @@ function fakeDeps(overrides: Partial<PanelDeps> = {}): { deps: PanelDeps; calls:
       calls.eventsUpdated.push(text);
       return true;
     },
+    reopenEvent: async () => "none",
     replaceEvent: async (_t, v) => {
       calls.eventsReplaced++;
       return { ...v, externalEventId: "evt-2" } as VisitRow;
@@ -422,4 +423,33 @@ test("a service longer than the open hours is listed for the team but a session 
   const owner = fakeDeps({ findProduct: async () => product });
   const allowed = await createCore({ role: "ADMIN", tenant: TENANT, body: createBody({ appointmentDate: AT_9, override: true }), now: NOW }, owner.deps);
   assert.equal(allowed.status, 201);
+});
+
+// Plan importadas-mover-google, P12 (owner, 2026-12-19): reopen with the cancel setting.
+test("reopening a painted native visit restores its event instead of making a new one", async () => {
+  const { deps, calls } = fakeDeps({ reopenEvent: async () => "restored" });
+  const res = await reopenCore({ tenantId: "t1", appointment: visit({ status: "CANCELLED" }), toStatus: "CONFIRMED", now: NOW }, deps);
+  assert.equal(res.ok, true);
+  assert.equal(calls.eventsReplaced, 0);
+});
+
+test("reopening a native visit whose event is unpainted or gone makes a new event, as before", async () => {
+  for (const outcome of ["unmarked", "gone", "none"] as const) {
+    const { deps, calls } = fakeDeps({ reopenEvent: async () => outcome });
+    await reopenCore({ tenantId: "t1", appointment: visit({ status: "CANCELLED" }), toStatus: "CONFIRMED", now: NOW }, deps);
+    assert.equal(calls.eventsReplaced, 1, outcome);
+  }
+});
+
+test("reopening an imported visit never makes a new event, even when its event is gone (Q24)", async () => {
+  for (const outcome of ["gone", "restored", "none", "failed"] as const) {
+    const { deps, calls } = fakeDeps({ reopenEvent: async () => outcome });
+    const res = await reopenCore(
+      { tenantId: "t1", appointment: visit({ status: "CANCELLED", bookingChannel: "IMPORT" } as Partial<VisitRow>), toStatus: "CONFIRMED", now: NOW },
+      deps,
+    );
+    assert.equal(res.ok, true, outcome);
+    assert.equal(calls.eventsReplaced, 0, outcome);
+    if (res.ok) assert.equal(res.calendarSynced, outcome !== "failed", outcome);
+  }
 });

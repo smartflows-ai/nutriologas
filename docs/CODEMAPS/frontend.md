@@ -24,6 +24,7 @@ admin/      AdminSidebar (serviceFirst label, integration filtering) CreditsBadg
             team/       TeamManager TeamUserRow NewTeamUserForm TempPasswordDialog useTeam (data hook)
             import/     ImportScreen ImportRows ImportFilters ImportRangePicker EventColor useImportTable touch.ts (touch by pointer, #207)
             whatsapp/media/  MediaBubble MediaImage MediaDocument MediaNotice useMediaUrl useAppliedSrc media-view.ts (chat files, #182)
+            whatsapp/  ChatMarkers (day label, unread line, unread badge) useChatRead (mark read on a visible page) useNewMessageSound SoundToggle (new-message sound, §D)
             WhatsAppRiskCard WhatsAppPauseBanner ConnectCalendarButton StaffNoSections
 auth/       ChangePasswordForm (used by cambiar-contrasena)
 crm/        SalesChart AppointmentsChart ProductsChart RatingsChart CampaignMetrics CalendarView DashboardFilters

@@ -35,7 +35,7 @@ export default function MessageBubble({ bubble, dimmed, editable = true, footer,
         <p className="text-xs text-gray-500 dark:text-gray-400">{item.when}</p>
       </div>
 
-      <div className="rounded-xl rounded-tl-sm border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-800 max-w-xl">
+      <div className="rounded-xl rounded-tl-sm border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 divide-y divide-gray-200 dark:divide-gray-800 max-w-xl">
         {bubble.segments.map((segment) => {
           const name = cm.pieces[segment.field];
           return (

@@ -5,7 +5,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { apiError } from "@/lib/api-errors";
-import { removeMirrorEvent, softDeleteAppointment, syncVisitColor } from "@/lib/appointments-service";
+import { softDeleteAppointment, syncVisitColor } from "@/lib/appointments-service";
+import { cancelCalendarEvent } from "@/lib/calendar-cancel-sync";
 import { noticeEnabled } from "@/lib/notice-switches";
 import { findNonEditableField, parseNotesField, shouldSendConfirmation, trailRoleOf } from "@/lib/appointment-admin-rules";
 import { editFromPanel, isPanelEdit, reopenFromPanel } from "@/lib/panel-appointments";
@@ -146,7 +147,8 @@ export async function PATCH(
     const followUps: Promise<unknown>[] = [];
     if (status === "CANCELLED" || status === "NO_SHOW") {
       followUps.push(
-        removeMirrorEvent(tenantId, appointment).catch((error: unknown) =>
+        // The event follows the business's setting: deleted or painted (P12).
+        cancelCalendarEvent(tenantId, appointment, status).catch((error: unknown) =>
           console.error("[panel] calendar event removal failed", error instanceof Error ? error.name : "error"),
         ),
       );

@@ -3,7 +3,7 @@
 // The DB row is the source of truth. The sync helpers are best-effort: a calendar failure is
 // logged and never fails a booking.
 import { AppProvider, Prisma } from "@prisma/client";
-import { categoriesChange, googleColorChange, googleColorIdFor } from "@/lib/calendar-color";
+import { categoriesChange, googleColorChange } from "@/lib/calendar-color";
 import { prisma } from "@/lib/db";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { createCalendarEvent, getCalendarEventColor, setCalendarEventColor, deleteCalendarEvent, fetchCalendarEvents, updateCalendarEvent } from "@/lib/google-calendar";
@@ -20,6 +20,9 @@ import { getTenantTimeZone } from "@/lib/tenant-time-zone";
 import { hiddenImportEvents, isImported } from "@/lib/calendar-import-rule";
 import { mirroredEventIds, withoutMirroredEvents } from "@/lib/calendar-mirror-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
+import { calendarColorsFor, cancelSettingFor, eventLinkStatesFor } from "@/lib/calendar-cancel-data";
+import { confirmedColorFor } from "@/lib/calendar-event-color";
+import { freedEventIds } from "@/lib/calendar-cancel-rule";
 import type { BusySpan } from "@/lib/slot-capacity";
 
 export const CALENDAR_PROVIDERS: AppProvider[] = ["GOOGLE", "MICROSOFT"];
@@ -180,6 +183,21 @@ async function importLinksOrNone(tenantId: string, events: any[]) {
   }
 }
 
+/**
+ * Events that do not hold their hour (P12): linked to a cancelled visit, or in the business's cancel color with no
+ * active visit. If the visits cannot be read, none is freed: the safe side.
+ */
+async function freedOrNone(tenantId: string, events: any[]): Promise<ReadonlySet<string>> {
+  try {
+    const ids = events.map((e) => e?.id).filter((id): id is string => typeof id === "string" && id.length > 0);
+    const [setting, links] = await Promise.all([cancelSettingFor(tenantId), eventLinkStatesFor(tenantId, "GOOGLE", ids)]);
+    return freedEventIds(setting, events.filter((e) => typeof e?.id === "string"), links);
+  } catch (err) {
+    console.error("[calendar-sync] Could not read the cancelled links; counting every event as busy:", err);
+    return new Set();
+  }
+}
+
 async function fetchExternalBusy(tenantId: string, dayStart: Date, dayEnd: Date, zone: string): Promise<BusyPeriod[]> {
   try {
     const provider = await getConnectedProvider(tenantId, CALENDAR_PROVIDERS);
@@ -193,9 +211,11 @@ async function fetchExternalBusy(tenantId: string, dayStart: Date, dayEnd: Date,
       const events = withoutMirroredEvents(fetched, await mirrorsOrNone(tenantId, "GOOGLE", fetched));
       // An imported visit already holds its hour as a native row: its own event is not counted twice (#189).
       const hidden = hiddenImportEvents("GOOGLE", events, await importLinksOrNone(tenantId, events));
+      // A cancelled visit's event, or one in the business's cancel color, leaves its hour free (P12).
+      const freed = await freedOrNone(tenantId, events);
       return events.flatMap((e: any): BusyPeriod[] => {
         if (!e.start || e.transparency === "transparent" || e.status === "cancelled") return [];
-        if (hidden.has(linkKey("GOOGLE", e.id))) return [];
+        if (hidden.has(linkKey("GOOGLE", e.id)) || freed.has(e.id)) return [];
         const start = e.start.dateTime
           ? new Date(e.start.dateTime).getTime()
           : new Date(clinicDateTime(e.start.date, "00:00", zone)).getTime();
@@ -248,6 +268,8 @@ export async function syncCalendarCreate(
 
     if (provider === "GOOGLE") {
       const timeZone = await getTenantTimeZone(tenantId);
+      // The visits' color chosen by the admin (plan §C): new, restored and rebuilt events all pass here.
+      const { eventColorId } = await calendarColorsFor(tenantId);
       const event = await createCalendarEvent(token, {
         summary: input.summary,
         description: input.description,
@@ -257,6 +279,7 @@ export async function syncCalendarCreate(
         withMeet: input.modality !== "IN_PERSON",
         location: input.modality === "IN_PERSON" ? input.location ?? undefined : undefined,
         timeZone,
+        colorId: eventColorId,
       });
       return { externalProvider: "GOOGLE", externalEventId: event.id, meetLink: event.hangoutLink ?? null };
     }
@@ -359,7 +382,11 @@ export async function syncCalendarConfirmed(
     if (!token) return;
     if (link.externalProvider === "GOOGLE") {
       const current = await getCalendarEventColor(token, link.externalEventId);
-      const next = googleColorChange(current, googleColorIdFor(mark.primaryColor), mark.confirmed);
+      // The chosen confirmed color, else the brand's tone skipping the cancel and visits' colors (owner, fb-215 and
+      // v12); unconfirmed, back to the visits' color.
+      const colors = await calendarColorsFor(tenantId);
+      const ours = confirmedColorFor(mark.primaryColor, colors);
+      const next = googleColorChange(current, ours, mark.confirmed, colors.eventColorId);
       if (next) await setCalendarEventColor(token, link.externalEventId, next);
     } else {
       const current = await getMicrosoftEventCategories(token, link.externalEventId);

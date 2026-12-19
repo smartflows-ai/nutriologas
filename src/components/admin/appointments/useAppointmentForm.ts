@@ -3,7 +3,7 @@
 // State and actions of the "Nueva cita" / "Editar cita" form of /admin/citas (ticket #103).
 // The server re-checks everything; this hook only fills the form, loads the free times and reports errors.
 // One action at a time: a double click never creates two visits.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { markSlots } from "@/lib/business-hours";
@@ -82,6 +82,8 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
 
   const [services, setServices] = useState<ServiceOption[] | null>(null);
   const [usesPets, setUsesPets] = useState(false);
+  // The business's modality (Tenant.serviceModes): the new-service panel asks it only when the business offers both.
+  const [businessModes, setBusinessModes] = useState<"IN_PERSON" | "ONLINE" | "BOTH">("IN_PERSON");
   const [minorsPolicy, setMinorsPolicy] = useState<MinorsPolicy>("ALLOWED");
   const [productId, setProductId] = useState(original?.productId ?? prefill?.productId ?? "");
   const [day, setDay] = useState(original?.day ?? clinicDateKeyOf(new Date(), zone));
@@ -126,17 +128,23 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   // A warning while typing (#177); the visit is saved anyway.
   const minorsNotice = panelMinorsNotice({ policy: minorsPolicy, age: parseAge(age), companionName: companion });
 
-  // Services once.
+  // Services on open, and again after one is created from the form (plan v13, Part 5).
+  const reloadServices = useCallback(
+    () =>
+      fetch("/api/appointments/services")
+        .then((r) => r.json())
+        .then((d) => {
+          setServices(Array.isArray(d.services) ? d.services : []);
+          setUsesPets(Boolean(d.usesPets));
+          if (d.minorsPolicy === "WITH_COMPANION" || d.minorsPolicy === "NOT_SERVED") setMinorsPolicy(d.minorsPolicy);
+          if (d.businessModes === "ONLINE" || d.businessModes === "BOTH") setBusinessModes(d.businessModes);
+        })
+        .catch(() => setServices((prev) => prev ?? [])),
+    [],
+  );
   useEffect(() => {
-    fetch("/api/appointments/services")
-      .then((r) => r.json())
-      .then((d) => {
-        setServices(Array.isArray(d.services) ? d.services : []);
-        setUsesPets(Boolean(d.usesPets));
-        if (d.minorsPolicy === "WITH_COMPANION" || d.minorsPolicy === "NOT_SERVED") setMinorsPolicy(d.minorsPolicy);
-      })
-      .catch(() => setServices([]));
-  }, []);
+    void reloadServices();
+  }, [reloadServices]);
 
   // An asked item that cannot be booked is not left half chosen.
   useEffect(() => {
@@ -284,6 +292,8 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     visit,
     services,
     service,
+    reloadServices,
+    businessModes,
     usesPets,
     asksCompanion,
     minorsNotice,

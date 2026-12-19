@@ -48,10 +48,16 @@ test("create: an imported visit links its existing event and never creates one",
   assert.match(SERVICE, /reminderSentAt\?: Date \| null;/);
 });
 
-test("cancel, no-show and auto-release: an imported visit keeps its link and its event", () => {
-  const body = fnBody(SERVICE, "removeMirrorEvent");
-  const guard = body.search(/isImported\(appointment\)/);
-  assert.ok(guard > 0 && guard < body.search(/syncCalendarDelete\(/), "removeMirrorEvent must return before deleting");
+// Changed by plan importadas-mover-google, P12 (owner, 2026-12-18): cancelling an imported visit now deletes or paints
+// its event per the business's setting, always with sendUpdates=none (its guests belong to the business). "No vino"
+// never touches it. The rules are proven in calendar-cancel-paint.test.ts and calendar-cancel-sync.test.ts.
+test("cancel, no-show and auto-release go through the cancel setting; an imported delete never tells the guests", () => {
+  const core = read("src/lib/calendar-cancel-sync-core.ts");
+  assert.match(core, /await deps\.deleteGoogleEvent\(token, visit\.externalEventId, "none"\);/);
+  assert.match(core, /if \(action\.kind === "delete" && !imported\) \{\s*if \(await deps\.deleteNativeEvent\(/);
+  assert.match(SERVICE, /await cancelCalendarEvent\(tenantId, appointment, status\);/);
+  assert.doesNotMatch(SERVICE, /removeMirrorEvent/);
+  assert.match(read("src/lib/reminder-actions.ts"), /await cancelCalendarEvent\(\s*visit\.tenantId,[\s\S]*?"CANCELLED",\s*\);/);
 });
 
 test("delete: an imported visit is hidden but keeps its link (re-import says 'already there')", () => {
@@ -75,8 +81,11 @@ test("replace (modality, email, reopen): an imported visit is refused before its
 
 test("stuck events clean-up never deletes the event of an imported visit, and keeps visits with no channel", () => {
   const route = read("src/app/api/internal/reminders/run/route.ts");
-  assert.match(route, /where: \{ status: "CANCELLED", externalEventId: \{ not: null \}, deletedAt: null, \.\.\.NOT_IMPORTED \}/);
+  assert.match(route, /status: "CANCELLED",\s*externalEventId: \{ not: null \},\s*deletedAt: null,/);
+  assert.match(route, /\.\.\.NOT_IMPORTED,\s*\},/);
   assert.match(route, /bookingChannel: true/);
+  // And the rule itself skips one even if the query returned it (owner, 2026-12-19).
+  assert.match(read("src/lib/calendar-cancel-sweeper.ts"), /if \(isImported\(visit\) \|\| !visit\.externalEventId\) continue;/);
 });
 
 test("panel route: moving or cancelling still tells the patient, whatever the channel (owner, 29-nov)", () => {

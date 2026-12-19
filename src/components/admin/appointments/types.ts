@@ -66,6 +66,8 @@ export interface AppointmentItem {
   whatsappPermission?: "YES" | "NONE" | "OPTED_OUT";
   /** WHATSAPP, WEB, PANEL or IMPORT (brought in from the business's calendar, #189). */
   bookingChannel?: string | null;
+  /** The linked calendar event; an imported visit without one lost it on a cancel (P12). */
+  externalEventId?: string | null;
   /** Only in the "Eliminadas" list. */
   deletedAt?: string | null;
   trail?: TrailEntry[];

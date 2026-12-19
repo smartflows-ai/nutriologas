@@ -832,6 +832,35 @@ export interface Translations {
       disconnect: string;
       chooseOption: string;
       connect: string;
+      cancelSettings: {
+        open: string;
+        title: string;
+        intro: string;
+        deleteLabel: string;
+        deleteDesc: string;
+        keepLabel: string;
+        keepDesc: string;
+        colorLabel: string;
+        colors: Record<"1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11", string>;
+        cancelTitle: string;
+        eventColorTitle: string;
+        eventColorDesc: string;
+        eventColorNone: string;
+        confirmedColorTitle: string;
+        confirmedColorDesc: string;
+        confirmedColorBrand: string;
+        confirmedColorBrandNone: string;
+        previewLoading: string;
+        saving: string;
+        confirmOne: string;
+        confirmMany: string;
+        confirmUnknown: string;
+        yes: string;
+        no: string;
+        saved: string;
+        loadError: string;
+        fromAgenda: string;
+      };
       whatsappModal: {
         title: string;
         desc: string;
@@ -888,6 +917,11 @@ export interface Translations {
       tabSettings: string;
       tabMessages: string;
       tabConfirmations: string;
+      /** Short tab names shown under the icon on phones. */
+      tabChatsShort: string;
+      tabConfirmationsShort: string;
+      tabMessagesShort: string;
+      tabSettingsShort: string;
       confirmationsDesc: string;
       confirmationsEmpty: string;
       confirmationsDeadline: string;
@@ -1014,6 +1048,18 @@ export interface Translations {
       composerPlaceholder: string;
       composerHint: string;
       sendingMessage: string;
+      sound: {
+        on: string;
+        muted: string;
+        waiting: string;
+      };
+      backToChats: string;
+      dayToday: string;
+      dayYesterday: string;
+      unreadDividerOne: string;
+      unreadDividerMany: string;
+      unreadBadgeOne: string;
+      unreadBadgeMany: string;
       sendFailed: string;
       sendMessage: string;
       notConnected: string;
@@ -1606,6 +1652,8 @@ export interface Translations {
     reminderNotDeliveredHint: string;
     importedBadge: string;
     importedBadgeHint: string;
+    importedNoEvent: string;
+    importedNoEventHint: string;
     modalityInPerson: string;
     modalityOnline: string;
     ageYears: string;
@@ -1684,6 +1732,22 @@ export interface Translations {
       service: string;
       servicePlaceholder: string;
       noServices: string;
+      /** The new-service panel of the visit form (plan v13, Part 5). */
+      newService: string;
+      newServiceCta: string;
+      newServiceFor: string;
+      newServiceName: string;
+      newServiceNamePlaceholder: string;
+      newServiceDuration: string;
+      newServicePrice: string;
+      newServiceOnRequestHint: string;
+      newServiceModes: string;
+      newServiceModesSame: string;
+      newServiceVisible: string;
+      newServiceCreate: string;
+      newServiceCreating: string;
+      newServiceCreated: string;
+      newServiceChooseTaken: string;
       day: string;
       time: string;
       chooseService: string;
@@ -2358,6 +2422,18 @@ export interface Translations {
     upload_invalid_type: string;
     upload_too_large: string;
     credit_exhausted: string;
+    calendar_not_connected: string;
+    cancel_mode_invalid: string;
+    cancel_color_invalid: string;
+    event_color_invalid: string;
+    confirmed_color_invalid: string;
+    calendar_colors_same: string;
+    quick_service_name_required: string;
+    quick_service_duration_required: string;
+    quick_service_price_required: string;
+    quick_service_starting_price_required: string;
+    service_name_taken: string;
+    service_name_taken_unbookable: string;
   };
   authUi: {
     consentBefore: string;

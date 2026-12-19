@@ -30,16 +30,35 @@ function distance(a: [number, number, number], b: [number, number, number]): num
   return 2 * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2 + 3 * (a[2] - b[2]) ** 2;
 }
 
-/** The palette id closest to a business color, or null when the color cannot be read. */
-export function googleColorIdFor(hex: string | null | undefined): string | null {
+/**
+ * The id of the palette tone closest to a color, skipping `exclude`. A tie goes to the lowest id, so the answer never
+ * depends on the order of the palette. Null when the color cannot be read or every tone is excluded.
+ */
+export function nearestPaletteId(
+  hex: string,
+  palette: Readonly<Record<string, string>>,
+  exclude: readonly string[],
+): string | null {
+  const target = rgbOf(hex);
+  if (!target) return null;
+  const ranked = Object.entries(palette)
+    .filter(([id]) => !exclude.includes(id))
+    .map(([id, tone]) => ({ id, d: distance(target, rgbOf(tone)!) }))
+    .sort((a, b) => a.d - b.d || Number(a.id) - Number(b.id));
+  return ranked[0]?.id ?? null;
+}
+
+/**
+ * The palette id closest to a business color, or null when the color cannot be read. `exclude` holds the colors that
+ * already mean something else (the cancel color and the visits' color, owner fb-215): the next closest tone is used, so
+ * a red or gray brand never paints a confirmed visit like a cancelled one.
+ */
+export function googleColorIdFor(hex: string | null | undefined, exclude: readonly string[] = []): string | null {
   const target = hex ? rgbOf(hex) : null;
   if (!target) return null;
   // A color with no hue (black, white, gray) is graphite, not the nearest saturated tone.
-  if (Math.max(...target) - Math.min(...target) < GRAY_SPREAD) return "8";
-  const ranked = Object.entries(GOOGLE_EVENT_COLORS)
-    .map(([id, tone]) => ({ id, d: distance(target, rgbOf(tone)!) }))
-    .sort((a, b) => a.d - b.d);
-  return ranked[0].id;
+  if (Math.max(...target) - Math.min(...target) < GRAY_SPREAD && !exclude.includes("8")) return "8";
+  return nearestPaletteId(hex as string, GOOGLE_EVENT_COLORS, exclude);
 }
 
 /** What an event holds now: its color and the color we last wrote on it (null: we wrote none). */
@@ -48,13 +67,22 @@ export interface GoogleEventColor {
   readonly mark: string | null;
 }
 
-/** The write that sets or removes our color, or null when nothing changes. A color set by hand is never removed. */
-export function googleColorChange(current: GoogleEventColor, ours: string | null, confirmed: boolean): GoogleEventColor | null {
+/**
+ * The write that sets or removes our color, or null when nothing changes. A color set by hand is never removed. Our
+ * paint is recognised by the mark (the id we wrote), never by a color computed now, which may have moved since.
+ * Unconfirmed, the event goes back to the visits' color (`restColorId`, plan §C; null: the calendar's own color).
+ */
+export function googleColorChange(
+  current: GoogleEventColor,
+  ours: string | null,
+  confirmed: boolean,
+  restColorId: string | null = null,
+): GoogleEventColor | null {
   if (confirmed) {
     if (!ours || (current.colorId === ours && current.mark === ours)) return null;
     return { colorId: ours, mark: ours };
   }
-  return current.mark && current.colorId === current.mark ? { colorId: null, mark: null } : null;
+  return current.mark && current.colorId === current.mark ? { colorId: restColorId, mark: null } : null;
 }
 
 /** Adds or removes our category and keeps the business's own. Null when nothing changes. */

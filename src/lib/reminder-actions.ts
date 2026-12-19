@@ -5,7 +5,8 @@ import { patientKeyOf } from "@/lib/patient-key";
 import type { AppProvider } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
-import { removeMirrorEvent, syncVisitColor } from "@/lib/appointments-service";
+import { syncVisitColor } from "@/lib/appointments-service";
+import { cancelCalendarEvent } from "@/lib/calendar-cancel-sync";
 import { visitSendKey } from "@/lib/confirmation-state";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { customerMeetUrl } from "@/lib/short-links";
@@ -125,12 +126,17 @@ export async function releaseVisit(
     data: { status: "CANCELLED", autoReleasedAt: now },
   });
   if (claim.count === 0) return { released: false, customerNotified: true };
-  await removeMirrorEvent(visit.tenantId, {
-    id: visit.id,
-    externalProvider: visit.externalProvider,
-    externalEventId: visit.externalEventId,
-    bookingChannel: visit.bookingChannel,
-  });
+  // A release is a cancellation: the event follows the business's setting (P12).
+  await cancelCalendarEvent(
+    visit.tenantId,
+    {
+      id: visit.id,
+      externalProvider: visit.externalProvider,
+      externalEventId: visit.externalEventId,
+      bookingChannel: visit.bookingChannel,
+    },
+    "CANCELLED",
+  );
 
   // Without a phone there is nothing to deliver, so it does not count as an undelivered text.
   if (!visit.customerPhone) return { released: true, customerNotified: true };

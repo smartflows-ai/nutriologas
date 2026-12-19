@@ -38,7 +38,8 @@ test("the panel shows the opt-out band with the reactivate action, confirmed by 
 test("cancelling from the panel runs the calendar removal and the notice at the same time", () => {
   const route = read("src/app/api/appointments/[id]/route.ts");
   assert.doesNotMatch(route, /await cancelAppointment\(/);
-  assert.match(route, /removeMirrorEvent\(tenantId, appointment\)/);
+  // The calendar step follows the business's cancel setting (plan importadas-mover-google, P12).
+  assert.match(route, /cancelCalendarEvent\(tenantId, appointment, status\)/);
   assert.match(route, /notifyCancelledFromPanel\(params\.id, tenantId\)/);
   assert.match(route, /await Promise\.all\(followUps\)/);
 });

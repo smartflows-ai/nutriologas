@@ -1023,3 +1023,68 @@ Decision: nine texts, edited in their own tab; the request to confirm is separat
 Why: a business's own wording must win everywhere the patient reads the business; a thank-you that invites to book again is useful but must never read as marketing or reach someone who opted out.
 
 Consequences: a saved confirmation text that carries the deadline stays a whole message (compatibility). SQL 42 must reach production before the code.
+
+## 2026-12-19 — Claude — A cancelled visit frees its hour; the business picks a cancel color (branch feat/cancel-color-and-whatsapp-dates)
+
+Decision: a Google event does not hold its hour when a visit linked to it is cancelled (native or imported), or when the business chose "Mantener con color" and the event has exactly that color with no active visit linked. The setting lives in the Google connection's metadata, admin only, and starts at "Eliminar del calendario".
+
+Why: the owner wants "cancelled = free hour" for every visit, and a way to keep cancelled events visible in the calendar without blocking the bot. This reverses the owner's rule of 2026-11-30 for cancelled imported visits, whose event held the hour.
+
+Consequences: in every business, from this commit, a cancelled imported visit's hour is free for the bot and the panel. A hand-painted event in the cancel color frees its hour (the window says so, and counts them before saving). The rule reads the primary calendar only: the same color on another calendar still blocks. If the visits cannot be read, nothing is freed.
+
+## 2026-12-19 — Claude — Cancelling follows the setting, for imported visits too (branch feat/cancel-color-and-whatsapp-dates)
+
+Decision: cancelling deletes or paints the visit's Google event per the business's setting, native and imported. An imported event is always written with `sendUpdates=none`; a native one keeps `all`, and in "Mantener con color" the patient leaves its guests. Reopen undoes the paint and invites a native visit's patient again; an imported visit whose event was deleted reopens with no event. Three changes to the approved plan, answered by the owner on 2026-12-19: the event is looked for on the primary calendar only (the import reads only `primary`); the 15-minute clean-up never retries imported visits; the patient is invited again on reopen.
+
+Why: "cancelled = free hour, and the calendar shows it" for every visit, without telling a business's own guests about its events. The clean-up would otherwise delete, right after release, the events of imported visits cancelled in the two days before.
+
+Consequences: from release, cancelling an imported visit in any business deletes its Google event (default "Eliminar"); it used to stay. An imported event moved by hand to another calendar answers "gone" on the primary one: the link is cleared and that event is left where it is (the bot reads only the primary calendar, so it does not block the bot; the agenda shows it as "En tu calendario"). A stuck native event older than 48 hours is no longer retried; its hour is free by the same rule.
+
+## 2026-12-19 — Claude — One new-message count per WhatsApp chat, cleared by a person (branch feat/cancel-color-and-whatsapp-dates)
+
+Decision: `WhatsAppChat.unreadCount` counts the customer's new written messages, one count per chat for the whole team. Opening the chat on a visible, focused page clears it, and so does a reply a person writes from the phone or WhatsApp Web; the bot's reply and the app's messages do not. Days and times in the chats screen use the business's time zone.
+
+Why: the owner asked to see, as in WhatsApp, how many messages arrived and when; the assistants answer from WhatsApp Web, so a reply must count as seen. One count per chat needs no SQL; one per person would.
+
+Consequences: when an assistant opens a chat, the badge clears for the doctor too. The count starts at zero on release. The "new" test is the insert itself, so the same message delivered twice counts once.
+
+## 2026-12-19 — Claude — The visits' color in Google; the confirmed color moves aside (branch feat/cancel-color-and-whatsapp-dates, commit 4)
+
+Decision: the admin picks one of Google's colors for the visits the app puts in the calendar, or none (the calendar's own, the default). It is used on every create and on reopen, and an unconfirmed visit returns to it. Q27 is superseded by fb-215: the confirmed color is no longer blocked as a cancel color and there is no clash warning. Instead the confirmed color skips the cancel color and the visits' color and takes the next nearest tone.
+
+Why: in the local test a reopened visit showed the calendar's purple; the owner asked to choose the color. Then the owner saw that a red brand would paint confirmed visits like cancelled ones. Moving the confirmed color removes the clash at its source, for any brand, also after a brand change; a warning only showed it.
+
+Consequences: no SQL (`eventColorId` in the Google connection's metadata). Events already in Google are not repainted. An older visit reopened or unconfirmed after a change of settings takes the current color, on purpose. A hand-painted color is never replaced. Imported events and Outlook are never painted.
+
+## 2026-12-19 — Claude — A sound when a patient writes on WhatsApp (branch feat/cancel-color-and-whatsapp-dates, commit 5)
+
+Decision: the WhatsApp screen rings once when any chat's new-message count rises (a patient's written message), never on load or reload, on by default and muted per computer with a bell. The tone is made by the browser (Web Audio), with no package and no sound file.
+
+Why: the owner asked to hear new messages. The count already ignores reactions, the bot and the team, so rising counts are exactly the patient's messages.
+
+Consequences: it only rings while the WhatsApp screen is open in some tab (ringing anywhere in the panel would need polling from the layout; left to the owner). Browsers keep sound asleep until the first click or key, so the bell says it is waiting until then. Two tabs ring once, best effort.
+
+## 2026-12-19 — Claude — "Ajustes del calendario" saves on selection (branch feat/cancel-color-and-whatsapp-dates, commit 6)
+
+Decision: the window has no Save button; each choice is saved at once, one save at a time, the last choice winning. It asks first ("N eventos de ese color quedarán libres. ¿Usar este color?") only for a new cancel color that events already use, and also when they cannot be counted.
+
+Why: the owner asked for choices to save on their own. A cancel color frees the hours of every event painted with it, so that one choice still asks when it would change something, and never frees hours without a word.
+
+Consequences: no change to the route. Rapid changes of the cancel setting each move `cancelEventModeAt`, which only moves the clean-up floor forward (the safe side).
+
+## 2026-12-19 — Claude — The confirmed color can be chosen (branch feat/cancel-color-and-whatsapp-dates, commit 8)
+
+Decision: "Ajustes del calendario" gets a third row, "Color de confirmadas" (`confirmedColorId` in the Google connection's metadata). Empty by default, which keeps the tone nearest to the brand. The visits', cancel and confirmed colors always differ: the last choice wins and the clashing one moves.
+
+Why: in round 2 the owner chose yellow for the visits and saw a confirmed visit turn purple (the brand's tone). That was by design, but the owner wants to pick it.
+
+Consequences: no SQL. Confirmed events already painted take the new color the next time the app touches them; nothing is repainted in bulk. Outlook is unchanged (it uses categories).
+
+## 2026-12-19 — Claude — A service can be created from the visit form (branch feat/cancel-color-and-whatsapp-dates, commit 14)
+
+Decision: "+ Nuevo servicio" next to the visit form's service field opens a panel from the right (full screen on phones). The owner and the team create a service there with a name, a duration and how the price is stated, fixed, "Desde" or "según valoración" (owner: a business may not know the price before seeing the patient and must not promise one), and the modality when the business offers both; it is chosen in the visit at once and is visible to customers and the WhatsApp assistant from the start. A same name in the business (no case, no accents) is not created again: the panel offers to choose the existing one. It goes through a new narrow route, `POST /api/appointments/services` (permission `appointments.book`), which accepts only those fields and fixes the rest (`src/lib/quick-service.ts`); `POST /api/products` stays ADMIN only. Both routes create the row through `createProductRow` (`src/lib/product-create.ts`).
+
+Why: the owner (19-dic) found it slow to leave a visit half typed to add a missing service in Productos. Answers: owner and team, name + duration + price, always visible, a side panel like "Editar mensaje".
+
+Consequences: no SQL. A team member can publish a priced service without the owner seeing it first, and cannot edit it afterwards (Productos is ADMIN only). Who created it is only in the server log (`[quick-service]` line) until a column exists. The assistant offers it without a description until one is added. 20 per minute per business.
+

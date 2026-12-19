@@ -9,9 +9,13 @@ import { linkedEventKeys, linkKey } from "@/lib/calendar-sync";
 import { listGoogleCalendarEvents } from "@/lib/google-event-pages";
 import { hiddenImportEvents, linkedImportEvents } from "@/lib/calendar-import-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
+import { cancelSettingFor } from "@/lib/calendar-cancel-data";
+import { agendaCancelMarks, isPrimaryCalendar } from "@/lib/calendar-cancel-rule";
 import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 
 export const dynamic = "force-dynamic";
+
+const CANCELLED_EVENT_COLOR = "#ef4444";
 
 export async function GET(req: NextRequest) {
   const access = await requirePermission("appointments.view");
@@ -129,12 +133,20 @@ export async function GET(req: NextRequest) {
           });
           const hidden = hiddenImportEvents("GOOGLE", raw, links);
           const linkedShown = linkedImportEvents("GOOGLE", raw, links);
+          // P12: a cancelled imported visit's event hides behind the visit; an unlinked event in the cancel color
+          // reads as cancelled in the calendar.
+          const marks = agendaCancelMarks(
+            await cancelSettingFor(tenantId),
+            raw.map((event: any) => ({ id: event.id, colorId: event.colorId ?? null, onPrimary: event.onPrimary === true })),
+            links.filter((link) => link.deletedAt === null),
+          );
           externalEvents = google
             .filter((e) => {
               const key = linkKey("GOOGLE", e.id);
+              if (marks.freedByState.has(e.id)) return false;
               return !hidden.has(key) && (linkedShown.has(key) || !linked.has(key));
             })
-            .map(({ _event, ...e }) => e);
+            .map(({ _event, ...e }) => (marks.paintedCancelled.has(e.id) ? asCancelledInCalendar(e) : e));
         } else {
           externalEvents = (await getMicrosoftEvents(accessToken, timeMin, timeMax)).filter(
             (e) => !linked.has(linkKey("MICROSOFT", e.id))
@@ -163,6 +175,16 @@ export async function GET(req: NextRequest) {
 }
 
 // ── Google Calendar Helper ──────────────────────────────────────────
+/** A Google event in the business's cancel color: shown as cancelled in the calendar, like one Google cancelled. */
+function asCancelledInCalendar<T extends { extendedProps: Record<string, unknown> }>(event: T): T {
+  return {
+    ...event,
+    backgroundColor: CANCELLED_EVENT_COLOR,
+    borderColor: CANCELLED_EVENT_COLOR,
+    extendedProps: { ...event.extendedProps, status: "cancelled" },
+  };
+}
+
 async function getGoogleEvents(accessToken: string, timeMin: string, timeMax: string): Promise<any[]> {
   // Every page of every calendar (ticket #198): one page of 100 hid the end of a busy month.
   const { items: allItems, primaryCalEmail, truncated } = await listGoogleCalendarEvents({
@@ -186,7 +208,7 @@ async function getGoogleEvents(accessToken: string, timeMin: string, timeMax: st
     let status: "attended" | "pending" | "cancelled";
     let color: string;
     if (googleCancelled) {
-      status = "cancelled"; color = "#ef4444";
+      status = "cancelled"; color = CANCELLED_EVENT_COLOR;
     } else if (startDate < now) {
       status = "attended"; color = "#16a34a";
     } else {
@@ -196,7 +218,15 @@ async function getGoogleEvents(accessToken: string, timeMin: string, timeMax: st
     return {
       id: item.id,
       // The raw fields the import rule reads (#189); removed before the response.
-      _event: { id: item.id, status: item.status, updated: item.updated, start: item.start, end: item.end },
+      _event: {
+        id: item.id,
+        status: item.status,
+        updated: item.updated,
+        start: item.start,
+        end: item.end,
+        colorId: item.colorId ?? null,
+        onPrimary: isPrimaryCalendar(item._calendarId, primaryCalEmail),
+      },
       title: `[Google] ${item.summary ?? "(sin título)"}`,
       start: startStr,
       end: isAllDay ? item.end?.date : item.end?.dateTime,
