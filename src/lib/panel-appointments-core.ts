@@ -16,6 +16,7 @@ import {
 import { buildCalendarText } from "@/lib/appointment-calendar-text";
 import type { SlotConflict } from "@/lib/slot-capacity";
 import { calendarStateOf, isImported, type CalendarState } from "@/lib/calendar-import-rule";
+import type { ReopenEventOutcome } from "@/lib/calendar-cancel-sync-core";
 import { isBookableByTeam } from "@/lib/bookable";
 import { parseBusinessHours, slotWithinHours, type BusinessHours } from "@/lib/business-hours";
 import { clinicDateKeyOf, clinicTimeOf, DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/clinic-time";
@@ -162,6 +163,11 @@ export interface PanelDeps {
   hasCalendar(tenantId: string): Promise<boolean>;
   /** Moves the event and/or changes its text; false when a connected calendar could not be updated. */
   updateEvent(tenantId: string, visit: VisitRow, range: { start: Date; end: Date }, text: { summary: string; description: string }): Promise<boolean>;
+  /**
+   * Reopen with the cancel setting (P12): undoes our paint and invites the patient of a native visit again. "gone"
+   * clears an imported visit's link; a native visit then gets a new event as before.
+   */
+  reopenEvent(tenantId: string, visit: VisitRow): Promise<ReopenEventOutcome>;
   /** Removes the event (if any) and creates a new one; null when either step failed. */
   replaceEvent(tenantId: string, visit: VisitRow, event: EventDetails): Promise<VisitRow | null>;
   reloadVisit(tenantId: string, id: string): Promise<VisitRow | null>;
@@ -536,8 +542,18 @@ export async function reopenCore(
   }
 
   const visit = reopened.appointment;
-  // An imported visit never lost its event (the business's own): nothing to put back (#189).
-  if (isImported(visit)) return { ok: true, appointment: visit, calendarSynced: true };
+  const event = await deps.reopenEvent(tenantId, visit);
+  // An imported visit never gets a new event (owner, Q24): its paint is undone, or it reopens with no event and the
+  // agenda says "Sin evento en tu calendario".
+  if (isImported(visit)) {
+    const current = event === "gone" ? (await deps.reloadVisit(tenantId, visit.id)) ?? visit : visit;
+    return { ok: true, appointment: current, calendarSynced: event !== "failed" };
+  }
+  // A painted event is back to its color: nothing to replace.
+  if (event === "restored") {
+    const current = (await deps.reloadVisit(tenantId, visit.id)) ?? visit;
+    return { ok: true, appointment: current, calendarSynced: true };
+  }
   // The inactive visit lost its calendar event: put it back.
   const replaced = await deps.replaceEvent(tenantId, visit, {
     ...textFor(visit, product.name, petName),

@@ -89,3 +89,30 @@ const DAY_MS = 86_400_000;
 export function previewWindow(now: Date): { timeMin: string; timeMax: string } {
   return { timeMin: now.toISOString(), timeMax: new Date(now.getTime() + PREVIEW_WEEKS * 7 * DAY_MS).toISOString() };
 }
+
+/** The visit as the cancel action reads it. */
+export interface CancelTarget {
+  readonly imported: boolean;
+  readonly provider: string | null;
+  readonly hasEvent: boolean;
+}
+
+export type CancelAction =
+  | { readonly kind: "none" }
+  | { readonly kind: "delete"; readonly sendUpdates: "all" | "none" }
+  | { readonly kind: "paint"; readonly colorId: CancelColorId; readonly removePatient: boolean };
+
+const NONE: CancelAction = { kind: "none" };
+
+/**
+ * What cancelling (or "No vino") does to the visit's event (P12; owner, Q7 and Q25). An imported event belongs to the
+ * business: deleted or painted with sendUpdates=none, its guests kept. "No vino" stays as today. Outlook has no setting:
+ * a native event is deleted and an imported one is never touched.
+ */
+export function cancelActionFor(setting: CancelSetting, visit: CancelTarget, status: "CANCELLED" | "NO_SHOW"): CancelAction {
+  if (!visit.hasEvent) return NONE;
+  const asToday: CancelAction = visit.imported ? NONE : { kind: "delete", sendUpdates: "all" };
+  if (visit.provider !== "GOOGLE" || status === "NO_SHOW") return setting.mode === "keep" && status === "NO_SHOW" ? NONE : asToday;
+  if (setting.mode === "delete") return { kind: "delete", sendUpdates: visit.imported ? "none" : "all" };
+  return { kind: "paint", colorId: setting.colorId, removePatient: !visit.imported };
+}

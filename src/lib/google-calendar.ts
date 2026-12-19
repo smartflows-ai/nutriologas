@@ -160,11 +160,12 @@ export async function updateCalendarEvent(
 }
 
 /**
- * Delete an event (cancellation). A 404 or 410 means it is already gone.
+ * Delete an event (cancellation). A 404 or 410 means it is already gone. `sendUpdates` is "all" for an event the app
+ * created (the patient is told, as always) and "none" for an imported one, whose guests belong to the business (P12).
  */
-export async function deleteCalendarEvent(accessToken: string, eventId: string): Promise<void> {
+export async function deleteCalendarEvent(accessToken: string, eventId: string, sendUpdates: "all" | "none" = "all"): Promise<void> {
   const res = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}?sendUpdates=all`,
+    `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}?sendUpdates=${sendUpdates}`,
     {
       method: "DELETE",
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -475,4 +476,27 @@ export async function setCalendarEventColor(accessToken: string, eventId: string
     body: JSON.stringify({ colorId: next.colorId, extendedProperties: { private: { [COLOR_MARK]: next.mark } } }),
   });
   if (!res.ok) throw new Error(`Failed to color event: ${res.status}`);
+}
+
+/** The event as Google holds it, or null when it is gone (404 or 410). Any other failure throws. */
+export async function getCalendarEvent(accessToken: string, eventId: string): Promise<any | null> {
+  const res = await fetch(eventUrl(eventId), { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (res.status === 404 || res.status === 410) return null;
+  if (!res.ok) throw new Error(`Failed to read event: ${res.status}`);
+  return res.json();
+}
+
+/** Writes a cancel paint or its undo (calendar-cancel-paint.ts). Only a change of guests tells anyone. */
+export async function patchCalendarEvent(
+  accessToken: string,
+  eventId: string,
+  patch: object,
+  sendUpdates: "all" | "none",
+): Promise<void> {
+  const res = await fetch(`${eventUrl(eventId)}?sendUpdates=${sendUpdates}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error(`Failed to patch event: ${res.status}`);
 }

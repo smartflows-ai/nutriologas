@@ -1629,6 +1629,8 @@ export interface Translations {
     reminderNotDeliveredHint: string;
     importedBadge: string;
     importedBadgeHint: string;
+    importedNoEvent: string;
+    importedNoEventHint: string;
     modalityInPerson: string;
     modalityOnline: string;
     ageYears: string;

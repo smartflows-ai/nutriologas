@@ -3,7 +3,7 @@
 // The window "Al cancelar una cita" (plan importadas-mover-google, P12): delete the Google event, or keep it painted
 // in one of three colors. Before saving a color it counts the events of the next four weeks that already use it.
 // Admin only (the routes check it). Text from i18n (t.crm.apps.cancelSettings).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
@@ -60,15 +60,20 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
     };
   }, []);
 
+  // Only the answer for the color chosen last is shown: a slower answer for an earlier choice is dropped.
+  const latestPreview = useRef(0);
   const loadPreview = useCallback(async (id: CancelColorId) => {
+    const request = ++latestPreview.current;
     setPreview({ state: "loading" });
+    let next: Preview;
     try {
       const res = await fetch(`${SETTINGS_URL}/preview?colorId=${encodeURIComponent(id)}`);
       const body = (await res.json()) as { available?: boolean; count?: number };
-      setPreview(res.ok && body.available ? { state: "ready", count: body.count ?? 0 } : { state: "error" });
+      next = res.ok && body.available ? { state: "ready", count: body.count ?? 0 } : { state: "error" };
     } catch {
-      setPreview({ state: "error" });
+      next = { state: "error" };
     }
+    if (request === latestPreview.current) setPreview(next);
   }, []);
 
   useEffect(() => {

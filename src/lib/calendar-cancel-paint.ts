@@ -1,0 +1,74 @@
+// src/lib/calendar-cancel-paint.ts
+// "Mantener con color" (plan importadas-mover-google, P3, P4 and P12): the PATCH that paints a cancelled visit's Google
+// event, and the one that undoes it on reopen. Two hidden marks live on the event (extendedProperties.private, merged key
+// by key by Google): `naCancelledColor`, the color the app put, and `naColorBefore`, the color it had ("" for none).
+// A color changed by hand after cancelling is never undone. Pure: no network.
+//
+// Metaphor: a sticky note on the back of the page: "the orange is mine; before it was green".
+
+export const CANCEL_MARK = "naCancelledColor";
+export const COLOR_BEFORE_MARK = "naColorBefore";
+
+/** A guest exactly as Google gives it: a PATCH replaces the whole list, so every other guest goes back unchanged. */
+export type Attendee = Readonly<Record<string, unknown>> & { readonly email?: string };
+
+export interface PaintState {
+  readonly colorId: string | null;
+  readonly cancelMark: string | null;
+  readonly colorBefore: string | null;
+  readonly attendees: readonly Attendee[];
+}
+
+export interface EventPatch {
+  readonly colorId?: string | null;
+  readonly extendedProperties: { readonly private: Readonly<Record<string, string | null>> };
+  readonly attendees?: readonly Attendee[];
+}
+
+const sameEmail = (a: string | undefined, b: string) => typeof a === "string" && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The PATCH that paints the event; null when it is already painted that way. */
+export function cancelPaintPatch(state: PaintState, colorId: string, removeEmail: string | null): EventPatch | null {
+  const guestsLeft = removeEmail ? state.attendees.filter((a) => !sameEmail(a.email, removeEmail)) : state.attendees;
+  const guestsChange = guestsLeft.length !== state.attendees.length;
+  if (state.cancelMark === colorId && state.colorId === colorId && !guestsChange) return null;
+  // Painted before (another cancel color): the color it had before the first paint is the one to give back.
+  const before = state.cancelMark ? state.colorBefore ?? "" : state.colorId ?? "";
+  return {
+    colorId,
+    extendedProperties: { private: { [CANCEL_MARK]: colorId, [COLOR_BEFORE_MARK]: before } },
+    ...(guestsChange ? { attendees: guestsLeft } : {}),
+  };
+}
+
+/** The PATCH that undoes our paint on reopen (and invites the patient again); null when the event carries no mark of ours. */
+export function reopenPaintPatch(state: PaintState, addEmail: string | null): EventPatch | null {
+  if (!state.cancelMark) return null;
+  const ourColorStill = state.colorId === state.cancelMark;
+  const missing = !!addEmail && !state.attendees.some((a) => sameEmail(a.email, addEmail));
+  return {
+    ...(ourColorStill ? { colorId: state.colorBefore ? state.colorBefore : null } : {}),
+    extendedProperties: { private: { [CANCEL_MARK]: null, [COLOR_BEFORE_MARK]: null } },
+    ...(missing && addEmail ? { attendees: [...state.attendees, { email: addEmail }] } : {}),
+  };
+}
+
+/** Only a change of guests tells anyone (the patient: removed or invited again). A color alone is silent. */
+export function sendUpdatesFor(patch: EventPatch): "all" | "none" {
+  return patch.attendees ? "all" : "none";
+}
+
+/** What our marks and guests look like on a raw Google event. */
+export function paintStateOf(event: {
+  colorId?: string | null;
+  attendees?: readonly Attendee[] | null;
+  extendedProperties?: { private?: Readonly<Record<string, string | undefined>> | null } | null;
+}): PaintState {
+  const marks = event.extendedProperties?.private ?? {};
+  return {
+    colorId: event.colorId ?? null,
+    cancelMark: marks[CANCEL_MARK] || null,
+    colorBefore: marks[COLOR_BEFORE_MARK] ?? null,
+    attendees: Array.isArray(event.attendees) ? event.attendees : [],
+  };
+}

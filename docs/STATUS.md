@@ -2,11 +2,13 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending: a cancelled visit frees its hour; the setting "Al cancelar una cita" (2026-12-19, branch `feat/cancel-color-and-whatsapp-dates`, commit 1 of 3, not pushed)
+### Pending: a cancelled visit frees its hour; the setting "Al cancelar una cita" (2026-12-19, branch `feat/cancel-color-and-whatsapp-dates`, commits 1 `a311590` and 2 of 3, not pushed)
 - Plan `importadas-mover-google` v8, part 2 (P12), approved in the canvas on 2026-12-19. Parts 1 and 3 are paused; the old branch `feat/calendar-follow-and-whatsapp-dates` (`d9c1a4b`) stays local, not pushed.
 - Commit 1: the setting (Apps, Google card, ADMIN only), the count before saving, and the free-hour rule in the busy lookup and the agenda. Cancelling still behaves as before until commit 2 (a native event is deleted, an imported one is left as it is).
 - Reverses the owner's 30-nov rule from this commit, in every business: a cancelled imported visit's event no longer holds its hour.
-- Next: commit 2 (cancel deletes or paints per setting, native and imported; reopen; sweeper locks), commit 3 (WhatsApp day labels and unread count). Rehearsal on newy only, with the owner's yes before any step that uses a phone.
+- Commit 2: cancelling deletes or paints per the setting, native and imported (imported always `sendUpdates=none`); reopen undoes the paint; the stuck-event clean-up gets its locks and never retries imported visits. Owner's answers of 2026-12-19: primary calendar only, no imported retry, the patient invited again on reopen.
+- From commit 2, in every business at deploy: cancelling an imported visit deletes its Google event (the default is "Eliminar"). Before, it was never touched.
+- Next: commit 3 (WhatsApp day labels and unread count). Rehearsal on newy only, with the owner's yes before any step that uses a phone.
 
 ### Pending: marking a chat handled brought the same alert back (2026-12-18, branch `fix/help-resolve-no-repeat`, pushed at `c1fc11d` with main merged in; PR to main next)
 - Found in the executions of "NewAigent - Appointment Reminders" (read-only): the runs of 20:06 and 21:51 UTC raised 6 "unanswered" requests each, the runs in between 0. Marking a chat handled without writing a reply reset its help state, and the next run raised it again because the customer's message was still the last one.

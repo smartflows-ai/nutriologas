@@ -1031,3 +1031,11 @@ Decision: a Google event does not hold its hour when a visit linked to it is can
 Why: the owner wants "cancelled = free hour" for every visit, and a way to keep cancelled events visible in the calendar without blocking the bot. This reverses the owner's rule of 2026-11-30 for cancelled imported visits, whose event held the hour.
 
 Consequences: in every business, from this commit, a cancelled imported visit's hour is free for the bot and the panel. A hand-painted event in the cancel color frees its hour (the window says so, and counts them before saving). The rule reads the primary calendar only: the same color on another calendar still blocks. If the visits cannot be read, nothing is freed.
+
+## 2026-12-19 — Claude — Cancelling follows the setting, for imported visits too (branch feat/cancel-color-and-whatsapp-dates)
+
+Decision: cancelling deletes or paints the visit's Google event per the business's setting, native and imported. An imported event is always written with `sendUpdates=none`; a native one keeps `all`, and in "Mantener con color" the patient leaves its guests. Reopen undoes the paint and invites a native visit's patient again; an imported visit whose event was deleted reopens with no event. Three changes to the approved plan, answered by the owner on 2026-12-19: the event is looked for on the primary calendar only (the import reads only `primary`); the 15-minute clean-up never retries imported visits; the patient is invited again on reopen.
+
+Why: "cancelled = free hour, and the calendar shows it" for every visit, without telling a business's own guests about its events. The clean-up would otherwise delete, right after release, the events of imported visits cancelled in the two days before.
+
+Consequences: from release, cancelling an imported visit in any business deletes its Google event (default "Eliminar"); it used to stay. An imported event moved by hand to another calendar answers "gone" on the primary one: the link is cleared and that event is left where it is (the bot reads only the primary calendar, so it does not block the bot; the agenda shows it as "En tu calendario"). A stuck native event older than 48 hours is no longer retried; its hour is free by the same rule.

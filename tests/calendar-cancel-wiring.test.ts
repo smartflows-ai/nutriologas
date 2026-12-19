@@ -50,3 +50,11 @@ test("settings routes: admin only, tenant from the session, the write scoped by 
   }
   assert.match(SETTINGS, /updateMany\(\{\s*where: \{ id: connection\.id, tenantId: access\.tenantId, provider: "GOOGLE" \}/);
 });
+
+test("reopen runs the cancel setting's undo before any new event", () => {
+  const core = read("src/lib/panel-appointments-core.ts");
+  const body = core.slice(core.indexOf("export async function reopenCore"));
+  const undo = body.search(/await deps\.reopenEvent\(tenantId, visit\)/);
+  assert.ok(undo > 0 && undo < body.search(/deps\.replaceEvent\(/), "reopenEvent must run before replaceEvent");
+  assert.match(read("src/lib/panel-appointments.ts"), /reopenEvent: async \(tenantId, visit\) => \{\s*const outcome = await reopenCalendarEvent\(tenantId, visit\);/);
+});
