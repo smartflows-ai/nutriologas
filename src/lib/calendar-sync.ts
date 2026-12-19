@@ -20,6 +20,8 @@ import { getTenantTimeZone } from "@/lib/tenant-time-zone";
 import { hiddenImportEvents, isImported } from "@/lib/calendar-import-rule";
 import { mirroredEventIds, withoutMirroredEvents } from "@/lib/calendar-mirror-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
+import { cancelSettingFor, eventLinkStatesFor } from "@/lib/calendar-cancel-data";
+import { freedEventIds } from "@/lib/calendar-cancel-rule";
 import type { BusySpan } from "@/lib/slot-capacity";
 
 export const CALENDAR_PROVIDERS: AppProvider[] = ["GOOGLE", "MICROSOFT"];
@@ -180,6 +182,21 @@ async function importLinksOrNone(tenantId: string, events: any[]) {
   }
 }
 
+/**
+ * Events that do not hold their hour (P12): linked to a cancelled visit, or in the business's cancel color with no
+ * active visit. If the visits cannot be read, none is freed: the safe side.
+ */
+async function freedOrNone(tenantId: string, events: any[]): Promise<ReadonlySet<string>> {
+  try {
+    const ids = events.map((e) => e?.id).filter((id): id is string => typeof id === "string" && id.length > 0);
+    const [setting, links] = await Promise.all([cancelSettingFor(tenantId), eventLinkStatesFor(tenantId, "GOOGLE", ids)]);
+    return freedEventIds(setting, events.filter((e) => typeof e?.id === "string"), links);
+  } catch (err) {
+    console.error("[calendar-sync] Could not read the cancelled links; counting every event as busy:", err);
+    return new Set();
+  }
+}
+
 async function fetchExternalBusy(tenantId: string, dayStart: Date, dayEnd: Date, zone: string): Promise<BusyPeriod[]> {
   try {
     const provider = await getConnectedProvider(tenantId, CALENDAR_PROVIDERS);
@@ -193,9 +210,11 @@ async function fetchExternalBusy(tenantId: string, dayStart: Date, dayEnd: Date,
       const events = withoutMirroredEvents(fetched, await mirrorsOrNone(tenantId, "GOOGLE", fetched));
       // An imported visit already holds its hour as a native row: its own event is not counted twice (#189).
       const hidden = hiddenImportEvents("GOOGLE", events, await importLinksOrNone(tenantId, events));
+      // A cancelled visit's event, or one in the business's cancel color, leaves its hour free (P12).
+      const freed = await freedOrNone(tenantId, events);
       return events.flatMap((e: any): BusyPeriod[] => {
         if (!e.start || e.transparency === "transparent" || e.status === "cancelled") return [];
-        if (hidden.has(linkKey("GOOGLE", e.id))) return [];
+        if (hidden.has(linkKey("GOOGLE", e.id)) || freed.has(e.id)) return [];
         const start = e.start.dateTime
           ? new Date(e.start.dateTime).getTime()
           : new Date(clinicDateTime(e.start.date, "00:00", zone)).getTime();

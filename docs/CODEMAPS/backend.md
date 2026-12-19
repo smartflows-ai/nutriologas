@@ -74,6 +74,9 @@ import:  admin/import/events -> google-event-pages (every page) -> import-rows /
            Confirmaciones tab: apps/whatsapp/confirmations{,/[id]} -> confirmation-queue (awaiting confirmation + imported with no message)
 agenda:  GET /api/appointments -> visits + external-calendar events -> agenda-calendar-rows (events are IN_CALENDAR | CANCELLED_IN_CALENDAR,
            never a visit status; counters count visits only, #210)
+cancel:  apps/calendar/settings{,/preview} (ADMIN) -> calendar-cancel-mode (pure; Google ConnectedApp.metadata, no SQL)
+           fetchExternalBusy + external-calendar + calendar/events -> calendar-cancel-data -> calendar-cancel-rule (pure):
+           a cancelled visit's event, or one in the cancel color with no active visit, does not hold its hour (P12)
 media:   whatsapp/sync -> wa-media-data.noteMediaFromSync -> fetchMediaAtArrival (<= 3 MiB, 6 s) | reminders/run round (wa-media-purge)
            -> wa-media-ingest (admit by wa-media-rules, download by key via wa-media-origin, store via wa-media-storage)
 webhook: reminders/run round -> wa-webhook-rev.decideWebhook per line -> /webhook/set + one restart (base64 off for a business that is on, #154)
@@ -95,6 +98,7 @@ lib/reminder-messages.ts 122  lib/oauth-refresh.ts 58
 Team and access: tenant-host-guard.ts (+ -data), staff-users.ts, staff-users-data.ts, team-api.ts, user-limits.ts, temp-password.ts, account-state.ts, account-state-data.ts, password-change(-data).ts, password-hash.ts, sign-in-check.ts, permission-guard.ts (requireCrmSession)
 Import (#189, #201, #219): calendar-import-rule.ts (pure), calendar-import-data.ts, appointment-import(-data).ts, import-access.ts, import-rows.ts, import-view.ts, import-range.ts, import-row-state.ts, import-fill.ts, import-phone.ts, import-auto-tick.ts (pure), confirmation-queue.ts (pure), event-title-parse.ts, google-event-pages.ts
 Agenda (#210): agenda-calendar-rows.ts (pure), external-calendar.ts
+Cancel setting (P12): calendar-cancel-mode.ts (pure), calendar-cancel-rule.ts (pure), calendar-cancel-data.ts
 WhatsApp files (#182, #154): wa-media-rules.ts (pure), wa-media-data.ts, wa-media-ingest.ts, wa-media-origin.ts, wa-media-storage.ts, wa-media-purge.ts, wa-media-access.ts, wa-media-summary.ts, wa-webhook-rev.ts, wa-message-content.ts
 Messaging: lib/messaging/ (evolution-adapter.ts is the only client of the connection; send policy, outbox, bot-send-response.ts)
 Address (#206): address-point.ts (pure), google-maps-browser.ts

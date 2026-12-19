@@ -5,7 +5,9 @@ import { linkKey } from "@/lib/calendar-sync";
 import { listGoogleCalendarEvents } from "@/lib/google-event-pages";
 import { driftedImportEvents, hiddenImportEvents, linkedImportEvents } from "@/lib/calendar-import-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
-import { calendarEventStatus, type CalendarEventStatus } from "@/lib/agenda-calendar-rows";
+import { CANCELLED_IN_CALENDAR, calendarEventStatus, type CalendarEventStatus } from "@/lib/agenda-calendar-rows";
+import { cancelSettingFor } from "@/lib/calendar-cancel-data";
+import { agendaCancelMarks, isPrimaryCalendar } from "@/lib/calendar-cancel-rule";
 
 export interface ExternalAppointmentItem {
   id: string;
@@ -75,7 +77,9 @@ type GoogleItem = ExternalAppointmentItem & { _event?: unknown };
 
 /**
  * The calendar rules (#189, owner 30-nov): the event of an imported visit is hidden only while it is the visit's exact
- * double. Cancelled, deleted or moved in the app, the event shows and holds its hour. The raw event fields are dropped.
+ * double. Deleted or moved in the app, the event shows and holds its hour. Cancelled (P12, owner 18-dic, reverses
+ * 30-nov for this case): the event is hidden behind the visit's own card and its hour is free, and with "Mantener con color" an event no
+ * visit links in the cancel color reads "Cancelado en tu calendario". The raw event fields are dropped.
  */
 async function withoutImportedEvents(tenantId: string, items: GoogleItem[]): Promise<ExternalAppointmentItem[]> {
   const events = items.map((item) => item._event);
@@ -88,9 +92,15 @@ async function withoutImportedEvents(tenantId: string, items: GoogleItem[]): Pro
   const hidden = hiddenImportEvents("GOOGLE", events, links);
   const linked = linkedImportEvents("GOOGLE", events, links);
   const drifted = driftedImportEvents("GOOGLE", events, links);
+  const marks = agendaCancelMarks(
+    await cancelSettingFor(tenantId),
+    events.map((event: any) => ({ id: event.id, colorId: event.colorId ?? null, onPrimary: event.onPrimary === true })),
+    links.filter((link) => link.deletedAt === null),
+  );
   return items.flatMap(({ _event, ...item }) => {
     const key = linkKey("GOOGLE", item.externalEventId);
-    if (hidden.has(key)) return [];
+    if (hidden.has(key) || marks.freedByState.has(item.externalEventId)) return [];
+    if (marks.paintedCancelled.has(item.externalEventId)) return [{ ...item, status: CANCELLED_IN_CALENDAR }];
     if (!linked.has(key)) return [item];
     return [{ ...item, importLinked: true, ...(drifted.has(key) ? { importDrift: true } : {}) }];
   });
@@ -141,7 +151,15 @@ async function fetchGoogleCalendarAppointments(
       source: "google",
       externalEventId: item.id,
       // The raw fields the import rule reads (#189); removed before the item leaves this module.
-      _event: { id: item.id, status: item.status, updated: item.updated, start: item.start, end: item.end },
+      _event: {
+        id: item.id,
+        status: item.status,
+        updated: item.updated,
+        start: item.start,
+        end: item.end,
+        colorId: item.colorId ?? null,
+        onPrimary: isPrimaryCalendar(item._calendarId, primaryCalEmail),
+      },
       tenantId,
       userId: `ext_google_${item.id}`,
       productId: `ext_google`,

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plug, Check, X, ExternalLink, Loader2, Calendar as CalendarIcon, CheckCircle2,
-  Bot, MessageSquare, Globe, AlertTriangle, Mail, Lock, ClipboardList, UserSearch} from "lucide-react";
+  Bot, MessageSquare, Globe, AlertTriangle, Mail, Lock, ClipboardList, UserSearch, Settings2} from "lucide-react";
 import { useRef } from "react";
 import { toggleAssistant, disconnectApp, refreshSidebar, checkWhatsAppDisconnectAction } from "./actions";
 import { useTranslation } from "@/i18n";
@@ -15,6 +15,7 @@ import { useCalendarAccount } from "@/hooks/useCalendarAccount";
 import ConfirmModal from "@/components/shared/ConfirmModal";
 import ProgressLabel from "@/components/ui/ProgressLabel";
 import WhatsAppConnectModal from "./WhatsAppConnectModal";
+import CalendarCancelSettings from "@/components/admin/apps/CalendarCancelSettings";
 import StatusBadge from "@/components/ui/StatusBadge";
 
 // ── Feature definitions ─────────────────────────────────────────
@@ -135,6 +136,11 @@ export default function AppsPage() {
   const [loading, setLoading] = useState(true);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
+  // "Al cancelar una cita" (P12). Opened from the Google card, or from Citas with ?cancelSettings=1.
+  const [cancelSettingsOpen, setCancelSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("cancelSettings") === "1") setCancelSettingsOpen(true);
+  }, []);
 
   // Custom modals
   const [confirmState, setConfirmState] = useState<{ title: string; message: string; onConfirm: () => void } | null>(null);
@@ -344,6 +350,18 @@ export default function AppsPage() {
                         </p>
                       )}
 
+                      {/* What a cancelled visit does to its Google event (P12). Google only: Outlook keeps deleting. */}
+                      {activeConn.provider === "GOOGLE" && (
+                        <button
+                          type="button"
+                          onClick={() => setCancelSettingsOpen(true)}
+                          className="text-xs font-medium text-primary hover:underline flex items-center gap-1.5"
+                        >
+                          <Settings2 size={12} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
+                          {t.crm.apps.cancelSettings.open}
+                        </button>
+                      )}
+
                       {/* Instagram Business Account status for Meta card */}
                       {activeConn.provider === "FACEBOOK" && (
                         activeConn.igLinked ? (
@@ -495,6 +513,8 @@ export default function AppsPage() {
           }}
         />
       )}
+
+      {cancelSettingsOpen && <CalendarCancelSettings onClose={() => setCancelSettingsOpen(false)} />}
 
       {/* Custom Confirm Modal */}
       {confirmState && (

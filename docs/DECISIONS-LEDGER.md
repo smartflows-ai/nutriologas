@@ -1023,3 +1023,11 @@ Decision: nine texts, edited in their own tab; the request to confirm is separat
 Why: a business's own wording must win everywhere the patient reads the business; a thank-you that invites to book again is useful but must never read as marketing or reach someone who opted out.
 
 Consequences: a saved confirmation text that carries the deadline stays a whole message (compatibility). SQL 42 must reach production before the code.
+
+## 2026-12-19 — Claude — A cancelled visit frees its hour; the business picks a cancel color (branch feat/cancel-color-and-whatsapp-dates)
+
+Decision: a Google event does not hold its hour when a visit linked to it is cancelled (native or imported), or when the business chose "Mantener con color" and the event has exactly that color with no active visit linked. The setting lives in the Google connection's metadata, admin only, and starts at "Eliminar del calendario".
+
+Why: the owner wants "cancelled = free hour" for every visit, and a way to keep cancelled events visible in the calendar without blocking the bot. This reverses the owner's rule of 2026-11-30 for cancelled imported visits, whose event held the hour.
+
+Consequences: in every business, from this commit, a cancelled imported visit's hour is free for the bot and the panel. A hand-painted event in the cancel color frees its hour (the window says so, and counts them before saving). The rule reads the primary calendar only: the same color on another calendar still blocks. If the visits cannot be read, nothing is freed.

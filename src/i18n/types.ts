@@ -832,6 +832,29 @@ export interface Translations {
       disconnect: string;
       chooseOption: string;
       connect: string;
+      cancelSettings: {
+        open: string;
+        title: string;
+        intro: string;
+        deleteLabel: string;
+        deleteDesc: string;
+        keepLabel: string;
+        keepDesc: string;
+        colorLabel: string;
+        colors: Record<"11" | "8" | "6", string>;
+        clash: string;
+        previewLoading: string;
+        previewNone: string;
+        previewOne: string;
+        previewMany: string;
+        previewError: string;
+        save: string;
+        saving: string;
+        cancel: string;
+        saved: string;
+        loadError: string;
+        fromAgenda: string;
+      };
       whatsappModal: {
         title: string;
         desc: string;
@@ -2358,6 +2381,10 @@ export interface Translations {
     upload_invalid_type: string;
     upload_too_large: string;
     credit_exhausted: string;
+    calendar_not_connected: string;
+    cancel_mode_invalid: string;
+    cancel_color_invalid: string;
+    cancel_color_is_confirmed: string;
   };
   authUi: {
     consentBefore: string;
