@@ -3,7 +3,8 @@
 // "Nueva cita" and "Editar cita" in /admin/citas (ticket #103), for the owner and staff. Staff only picks free times
 // inside business hours; the owner may also type another time and confirm. The phone of an existing visit is shown
 // but never editable. Every rule is checked again by the server.
-import { AlertCircle, CalendarPlus, Pencil } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, CalendarPlus, Check, Pencil, Plus } from "lucide-react";
 import FormPanel from "@/components/admin/FormPanel";
 import RadioOption from "@/components/ui/RadioOption";
 import { useTranslation } from "@/i18n";
@@ -15,6 +16,7 @@ import { AlternativesPicker, SlotGrid } from "./SlotGrid";
 import { useAppointmentForm, type FormTarget } from "./useAppointmentForm";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import { formatDuration } from "@/lib/duration-units";
+import NewServicePanel from "./NewServicePanel";
 
 const LABEL = "block text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1";
 const INPUT = "input bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-sm";
@@ -70,6 +72,9 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
   const zone = useBusinessTimeZone();
   const today = clinicDateKeyOf(new Date(), zone);
   const modeLabel = (m: "IN_PERSON" | "ONLINE") => (m === "ONLINE" ? t.agenda.modalityOnline : t.agenda.modalityInPerson);
+  // A missing service is created here, without leaving the visit (plan v13, Part 5): owner and team.
+  const [newServiceOpen, setNewServiceOpen] = useState(false);
+  const [createdNote, setCreatedNote] = useState(false);
 
   return (
     <FormPanel
@@ -88,11 +93,27 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
         {/* Service, day and time */}
         <section className="space-y-4">
           <div>
-            <label htmlFor="appt-service" className={LABEL}>{t.agenda.form.service}</label>
+            <div className="flex items-center justify-between gap-3 mb-1.5">
+              <label htmlFor="appt-service" className={`${LABEL} mb-0`}>{t.agenda.form.service}</label>
+              {f.services && f.services.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setNewServiceOpen(true)}
+                  className="-mr-2 inline-flex items-center gap-1 min-h-11 sm:min-h-0 rounded-md px-2 py-1 text-xs font-semibold text-primary dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                >
+                  <Plus size={14} aria-hidden="true" /> {t.agenda.form.newService}
+                </button>
+              )}
+            </div>
             {f.services && f.services.length === 0 ? (
-              <p className="text-sm text-gray-600 dark:text-gray-300">{t.agenda.form.noServices}</p>
+              <div className="rounded-lg border border-dashed border-gray-200 dark:border-gray-800 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-gray-600 dark:text-gray-300">{t.agenda.form.noServices}</p>
+                <button type="button" onClick={() => setNewServiceOpen(true)} className="btn-primary inline-flex items-center justify-center gap-2 min-h-11 sm:min-h-0 shrink-0">
+                  <Plus size={16} aria-hidden="true" /> {t.agenda.form.newServiceCta}
+                </button>
+              </div>
             ) : (
-              <select id="appt-service" value={v.productId} onChange={(e) => set.productId(e.target.value)} className={INPUT} required>
+              <select id="appt-service" value={v.productId} onChange={(e) => { set.productId(e.target.value); setCreatedNote(false); }} className={INPUT} required>
                 <option value="" disabled>{t.agenda.form.servicePlaceholder}</option>
                 {(f.services ?? []).map((s) => (
                   <option key={s.id} value={s.id}>
@@ -100,6 +121,22 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
                   </option>
                 ))}
               </select>
+            )}
+            {createdNote && (
+              <p className={`${HINT} flex items-center gap-1.5`} role="status">
+                <Check size={14} className="text-primary dark:text-gray-200 shrink-0" aria-hidden="true" /> {t.agenda.form.newServiceCreated}
+              </p>
+            )}
+            {newServiceOpen && (
+              <NewServicePanel
+                businessModes={f.businessModes}
+                onClose={() => setNewServiceOpen(false)}
+                onCreated={(id) => {
+                  setNewServiceOpen(false);
+                  void f.reloadServices().then(() => set.productId(id));
+                  setCreatedNote(true);
+                }}
+              />
             )}
           </div>
 

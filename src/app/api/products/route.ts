@@ -2,13 +2,13 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { productSchema } from "@/lib/validations";
-import { slugify } from "@/lib/utils";
 import { normalizePriceInput } from "@/lib/price-display";
 import { durationErrorOnSave } from "@/lib/duration-units";
 import { isValidAssessmentTarget } from "@/lib/assessment-target";
 import { NextRequest } from "next/server";
 import { resolveTenantSlug } from "@/lib/tenant";
-import { findSpace, setProductSpace } from "@/lib/spaces";
+import { findSpace } from "@/lib/spaces";
+import { createProductRow } from "@/lib/product-create";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -83,27 +83,11 @@ export async function POST(req: Request) {
     return Response.json({ error: "spaceInvalid" }, { status: 400 });
   }
 
-  // Deleted products keep their row (soft delete) and their slug, so a slug can be taken by a deleted item.
-  const baseSlug = slugify(data.name);
-  const taken = await prisma.product.findUnique({
-    where: { tenantId_slug: { tenantId, slug: baseSlug } },
-    select: { id: true },
-  });
-  const slug = taken ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug;
-
-  const product = await prisma.$transaction(async (tx) => {
-    const created = await tx.product.create({
-      data: {
-        ...data,
-        ...priceRule.value,
-        tenantId,
-        slug,
-        serviceConfig: data.serviceConfig ?? undefined,
-      } as any,
-    });
-    await setProductSpace(tx, tenantId, created.id, spaceId);
-    return created;
-  });
+  const product = await createProductRow(
+    tenantId,
+    { ...data, ...priceRule.value, serviceConfig: data.serviceConfig ?? undefined },
+    spaceId,
+  );
 
   return Response.json(product, { status: 201 });
 }

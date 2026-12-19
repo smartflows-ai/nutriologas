@@ -1732,6 +1732,22 @@ export interface Translations {
       service: string;
       servicePlaceholder: string;
       noServices: string;
+      /** The new-service panel of the visit form (plan v13, Part 5). */
+      newService: string;
+      newServiceCta: string;
+      newServiceFor: string;
+      newServiceName: string;
+      newServiceNamePlaceholder: string;
+      newServiceDuration: string;
+      newServicePrice: string;
+      newServiceOnRequestHint: string;
+      newServiceModes: string;
+      newServiceModesSame: string;
+      newServiceVisible: string;
+      newServiceCreate: string;
+      newServiceCreating: string;
+      newServiceCreated: string;
+      newServiceChooseTaken: string;
       day: string;
       time: string;
       chooseService: string;
@@ -2412,6 +2428,12 @@ export interface Translations {
     event_color_invalid: string;
     confirmed_color_invalid: string;
     calendar_colors_same: string;
+    quick_service_name_required: string;
+    quick_service_duration_required: string;
+    quick_service_price_required: string;
+    quick_service_starting_price_required: string;
+    service_name_taken: string;
+    service_name_taken_unbookable: string;
   };
   authUi: {
     consentBefore: string;

@@ -126,7 +126,9 @@ test("the space routes are owner only and filter by the business from the sessio
 
 test("the product routes never pass spaceId to the product row and link it in the same transaction", () => {
   for (const file of ["src/app/api/products/route.ts", "src/app/api/products/[id]/route.ts"]) {
-    const text = read(file);
+    // Creating goes through the shared createProductRow (src/lib/product-create.ts, plan v13), which links the space
+    // in the same transaction; the edit route still does it itself.
+    const text = file.endsWith("[id]/route.ts") ? read(file) : read(file) + read("src/lib/product-create.ts");
     assert.match(text, /const \{ spaceId, \.\.\.data \}/, file);
     assert.match(text, /\$transaction/, file);
     assert.match(text, /setProductSpace/, file);

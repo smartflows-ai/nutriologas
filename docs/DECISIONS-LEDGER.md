@@ -1079,3 +1079,12 @@ Decision: "Ajustes del calendario" gets a third row, "Color de confirmadas" (`co
 Why: in round 2 the owner chose yellow for the visits and saw a confirmed visit turn purple (the brand's tone). That was by design, but the owner wants to pick it.
 
 Consequences: no SQL. Confirmed events already painted take the new color the next time the app touches them; nothing is repainted in bulk. Outlook is unchanged (it uses categories).
+
+## 2026-12-19 — Claude — A service can be created from the visit form (branch feat/cancel-color-and-whatsapp-dates, commit 14)
+
+Decision: "+ Nuevo servicio" next to the visit form's service field opens a panel from the right (full screen on phones). The owner and the team create a service there with a name, a duration and how the price is stated, fixed, "Desde" or "según valoración" (owner: a business may not know the price before seeing the patient and must not promise one), and the modality when the business offers both; it is chosen in the visit at once and is visible to customers and the WhatsApp assistant from the start. A same name in the business (no case, no accents) is not created again: the panel offers to choose the existing one. It goes through a new narrow route, `POST /api/appointments/services` (permission `appointments.book`), which accepts only those fields and fixes the rest (`src/lib/quick-service.ts`); `POST /api/products` stays ADMIN only. Both routes create the row through `createProductRow` (`src/lib/product-create.ts`).
+
+Why: the owner (19-dic) found it slow to leave a visit half typed to add a missing service in Productos. Answers: owner and team, name + duration + price, always visible, a side panel like "Editar mensaje".
+
+Consequences: no SQL. A team member can publish a priced service without the owner seeing it first, and cannot edit it afterwards (Productos is ADMIN only). Who created it is only in the server log (`[quick-service]` line) until a column exists. The assistant offers it without a description until one is added. 20 per minute per business.
+

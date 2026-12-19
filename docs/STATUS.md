@@ -2,7 +2,8 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending: a cancelled visit frees its hour; the window "Ajustes del calendario" (2026-12-19, branch `feat/cancel-color-and-whatsapp-dates`, commits 1 `a311590`, 2 `e3acd7c`, 3 `787e50e`, 4 `a2f9751`, 5 `e810379`, 6 `4eb068f`, 7 `9d1391a` and 8, not pushed)
+### Pending: a cancelled visit frees its hour; the window "Ajustes del calendario" (2026-12-19, branch `feat/cancel-color-and-whatsapp-dates`, commits 1 `a311590` to 13 `d6bed9a`, and 14, not pushed)
+- Commit 14 (plan v13, Part 5): a missing service is created from the visit form ("+ Nuevo servicio", a panel from the right) by the owner and the team, with a name, a duration and a fixed, "Desde" or "según valoración" price (modality only when the business offers both); visible at once. New narrow route `POST /api/appointments/services` (`appointments.book`); Productos and it share `createProductRow`. No SQL. Commits 9 to 13 are the WhatsApp sound, the WhatsApp screen and the calendar window's look.
 - Plan `importadas-mover-google` v8, part 2 (P12), approved in the canvas on 2026-12-19. Parts 1 and 3 are paused; the old branch `feat/calendar-follow-and-whatsapp-dates` (`d9c1a4b`) stays local, not pushed.
 - Commit 1: the setting (Apps, Google card, ADMIN only), the count before saving, and the free-hour rule in the busy lookup and the agenda. Cancelling still behaves as before until commit 2 (a native event is deleted, an imported one is left as it is).
 - Reverses the owner's 30-nov rule from this commit, in every business: a cancelled imported visit's event no longer holds its hour.
