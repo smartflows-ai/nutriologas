@@ -13,6 +13,8 @@ import remarkGfm from "remark-gfm";
 import { useTranslation } from "@/i18n";
 import { DaySeparator, UnreadBadge, UnreadDivider } from "@/components/admin/whatsapp/ChatMarkers";
 import { useChatRead } from "@/components/admin/whatsapp/useChatRead";
+import { useNewMessageSound } from "@/components/admin/whatsapp/useNewMessageSound";
+import { SoundToggle } from "@/components/admin/whatsapp/SoundToggle";
 import { dayLabelOf, dayStartIndexes, listTimeLabelOf } from "@/lib/chat-day-labels";
 import { unreadDividerIndex } from "@/lib/chat-unread";
 import { DEFAULT_TIME_ZONE } from "@/lib/clinic-time";
@@ -71,6 +73,8 @@ function WhatsAppPageContent() {
   const [activeTab, setActiveTab] = useState<"chats" | "confirmations" | "settings" | "messages">("chats");
   const [selectedChat, setSelectedChat] = useState<any>(null);
   const [chats, setChats] = useState<any[]>([]);
+  // The new-message sound (plan §D): every chats answer from the server is checked; the first one is the baseline.
+  const sound = useNewMessageSound();
   // The business's time zone: "Hoy", "Ayer" and the times are read on its clock, the same for the whole team (W2).
   const [zone, setZone] = useState<string>(DEFAULT_TIME_ZONE);
   const [messages, setMessages] = useState<any[]>([]);
@@ -147,6 +151,7 @@ function WhatsAppPageContent() {
         if (!res.ok) return;
         const data = await res.json();
         const fresh: any[] = data.chats || [];
+        sound.onChats(fresh);
         setChats(fresh);
         if (data.timeZone) setZone(data.timeZone);
         setAssistants(data.assistants || []);
@@ -226,6 +231,7 @@ function WhatsAppPageContent() {
       if (confRes.ok) setConfig(await confRes.json());
       if (chatsRes.ok) {
         const data = await chatsRes.json();
+        sound.onChats(data.chats || []);
         setChats(data.chats || []);
         if (data.timeZone) setZone(data.timeZone);
         setAssistants(data.assistants || []);
@@ -306,6 +312,7 @@ function WhatsAppPageContent() {
       const fresh = await fetch("/api/apps/whatsapp/chats");
       if (fresh.ok) {
         const list = await fresh.json();
+        sound.onChats(list.chats || []);
         setChats(list.chats || []);
         setAssistants(list.assistants || []);
         setViewerId(list.viewerId || "");
@@ -483,10 +490,11 @@ function WhatsAppPageContent() {
           <div className={`w-full md:w-80 bg-white dark:bg-gray-900 border-r border-gray-200 flex-col flex-shrink-0
             ${chatListCollapsed ? 'hidden' : selectedChat ? 'hidden md:flex' : 'flex'}
           `}>
-            <div className="p-4 border-b border-gray-100">
-              <button onClick={fetchData} className="w-full flex items-center justify-center gap-2 text-xs text-gray-400 hover:text-secondary transition-colors">
+            <div className="p-4 border-b border-gray-100 flex items-center gap-2">
+              <button onClick={fetchData} className="flex-1 flex items-center justify-center gap-2 text-xs text-gray-400 hover:text-secondary transition-colors">
                 <RefreshCw className="w-3 h-3" /> {t.crm.whatsapp.updateList}
               </button>
+              <SoundToggle sound={sound} />
             </div>
             <div className="px-4 py-2 border-b border-gray-100 flex flex-wrap gap-2">
               <FilterChip active={helpFilter === "all"} onClick={() => setHelpFilter("all")}>

@@ -1040,6 +1040,11 @@ export interface Translations {
       composerPlaceholder: string;
       composerHint: string;
       sendingMessage: string;
+      sound: {
+        on: string;
+        muted: string;
+        waiting: string;
+      };
       dayToday: string;
       dayYesterday: string;
       unreadDividerOne: string;

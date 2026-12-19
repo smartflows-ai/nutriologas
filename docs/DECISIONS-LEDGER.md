@@ -1055,3 +1055,11 @@ Decision: the admin picks one of Google's colors for the visits the app puts in 
 Why: in the local test a reopened visit showed the calendar's purple; the owner asked to choose the color. Then the owner saw that a red brand would paint confirmed visits like cancelled ones. Moving the confirmed color removes the clash at its source, for any brand, also after a brand change; a warning only showed it.
 
 Consequences: no SQL (`eventColorId` in the Google connection's metadata). Events already in Google are not repainted. An older visit reopened or unconfirmed after a change of settings takes the current color, on purpose. A hand-painted color is never replaced. Imported events and Outlook are never painted.
+
+## 2026-12-19 — Claude — A sound when a patient writes on WhatsApp (branch feat/cancel-color-and-whatsapp-dates, commit 5)
+
+Decision: the WhatsApp screen rings once when any chat's new-message count rises (a patient's written message), never on load or reload, on by default and muted per computer with a bell. The tone is made by the browser (Web Audio), with no package and no sound file.
+
+Why: the owner asked to hear new messages. The count already ignores reactions, the bot and the team, so rising counts are exactly the patient's messages.
+
+Consequences: it only rings while the WhatsApp screen is open in some tab (ringing anywhere in the panel would need polling from the layout; left to the owner). Browsers keep sound asleep until the first click or key, so the bell says it is waiting until then. Two tabs ring once, best effort.

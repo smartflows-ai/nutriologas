@@ -1193,6 +1193,11 @@ export const es: Translations = {
       composerPlaceholder: "Escribe un mensaje para el cliente",
       composerHint: "Al enviar, el bot se pausa para este contacto.",
       sendingMessage: "Enviando...",
+      sound: {
+        on: "Sonido de mensajes nuevos activado. Toca para silenciar",
+        muted: "Sonido de mensajes nuevos silenciado en esta computadora. Toca para activar",
+        waiting: "Sonido en espera: haz clic en la página para que pueda sonar. Toca para silenciar",
+      },
       dayToday: "Hoy",
       dayYesterday: "Ayer",
       unreadDividerOne: "1 mensaje no leído",

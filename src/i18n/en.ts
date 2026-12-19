@@ -1192,6 +1192,11 @@ export const en: Translations = {
       composerPlaceholder: "Write a message to the customer",
       composerHint: "Sending pauses the bot for this contact.",
       sendingMessage: "Sending...",
+      sound: {
+        on: "New message sound on. Tap to mute",
+        muted: "New message sound muted on this computer. Tap to turn on",
+        waiting: "Sound waiting: click on the page so it can play. Tap to mute",
+      },
       dayToday: "Today",
       dayYesterday: "Yesterday",
       unreadDividerOne: "1 unread message",
