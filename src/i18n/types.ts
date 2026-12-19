@@ -1037,6 +1037,12 @@ export interface Translations {
       composerPlaceholder: string;
       composerHint: string;
       sendingMessage: string;
+      dayToday: string;
+      dayYesterday: string;
+      unreadDividerOne: string;
+      unreadDividerMany: string;
+      unreadBadgeOne: string;
+      unreadBadgeMany: string;
       sendFailed: string;
       sendMessage: string;
       notConnected: string;

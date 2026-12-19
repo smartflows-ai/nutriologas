@@ -1039,3 +1039,11 @@ Decision: cancelling deletes or paints the visit's Google event per the business
 Why: "cancelled = free hour, and the calendar shows it" for every visit, without telling a business's own guests about its events. The clean-up would otherwise delete, right after release, the events of imported visits cancelled in the two days before.
 
 Consequences: from release, cancelling an imported visit in any business deletes its Google event (default "Eliminar"); it used to stay. An imported event moved by hand to another calendar answers "gone" on the primary one: the link is cleared and that event is left where it is (the bot reads only the primary calendar, so it does not block the bot; the agenda shows it as "En tu calendario"). A stuck native event older than 48 hours is no longer retried; its hour is free by the same rule.
+
+## 2026-12-19 — Claude — One new-message count per WhatsApp chat, cleared by a person (branch feat/cancel-color-and-whatsapp-dates)
+
+Decision: `WhatsAppChat.unreadCount` counts the customer's new written messages, one count per chat for the whole team. Opening the chat on a visible, focused page clears it, and so does a reply a person writes from the phone or WhatsApp Web; the bot's reply and the app's messages do not. Days and times in the chats screen use the business's time zone.
+
+Why: the owner asked to see, as in WhatsApp, how many messages arrived and when; the assistants answer from WhatsApp Web, so a reply must count as seen. One count per chat needs no SQL; one per person would.
+
+Consequences: when an assistant opens a chat, the badge clears for the doctor too. The count starts at zero on release. The "new" test is the insert itself, so the same message delivered twice counts once.

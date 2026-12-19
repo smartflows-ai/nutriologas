@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, Suspense } from "react";
+import { useState, useEffect, useRef, useCallback, Fragment, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { MessageSquare, Settings, Send, User, Bot, BotOff, Bell, BellOff, RefreshCw, ChevronLeft, X, Check, PanelLeftClose, PanelLeftOpen, Trash2, Lightbulb, UserCheck, MessageCircle, CalendarPlus, Search, Clock, AlertTriangle, PenLine } from "lucide-react";
 import { uniqueById, visibleMessages } from "@/lib/chat-pending-messages";
@@ -11,6 +11,11 @@ import { localeFor } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "@/i18n";
+import { DaySeparator, UnreadBadge, UnreadDivider } from "@/components/admin/whatsapp/ChatMarkers";
+import { useChatRead } from "@/components/admin/whatsapp/useChatRead";
+import { dayLabelOf, dayStartIndexes, listTimeLabelOf } from "@/lib/chat-day-labels";
+import { unreadDividerIndex } from "@/lib/chat-unread";
+import { DEFAULT_TIME_ZONE } from "@/lib/clinic-time";
 import { MediaBubble } from "@/components/admin/whatsapp/media/MediaBubble";
 import { bubbleTextOf } from "@/components/admin/whatsapp/media/media-view";
 import { translateApiError } from "@/i18n/validation";
@@ -66,6 +71,8 @@ function WhatsAppPageContent() {
   const [activeTab, setActiveTab] = useState<"chats" | "confirmations" | "settings" | "messages">("chats");
   const [selectedChat, setSelectedChat] = useState<any>(null);
   const [chats, setChats] = useState<any[]>([]);
+  // The business's time zone: "Hoy", "Ayer" and the times are read on its clock, the same for the whole team (W2).
+  const [zone, setZone] = useState<string>(DEFAULT_TIME_ZONE);
   const [messages, setMessages] = useState<any[]>([]);
   // Sending or failed bubbles, for every chat: they stay when the owner switches chat and comes back.
   const [unsentMessages, setUnsentMessages] = useState<any[]>([]);
@@ -141,6 +148,7 @@ function WhatsAppPageContent() {
         const data = await res.json();
         const fresh: any[] = data.chats || [];
         setChats(fresh);
+        if (data.timeZone) setZone(data.timeZone);
         setAssistants(data.assistants || []);
         setViewerId(data.viewerId || "");
         setSelectedChat((prev: any) => (prev ? fresh.find((c) => c.id === prev.id) ?? prev : prev));
@@ -167,6 +175,14 @@ function WhatsAppPageContent() {
   }, [selectedChatId]);
 
   const shownMessages = visibleMessages(messages, unsentMessages, selectedChatId ?? "");
+  // Opening a chat on a visible page marks it read for the team; the count it had draws the "N unread" line (W2).
+  const clearUnread = useCallback((chatId: string) => {
+    setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, unreadCount: 0 } : c)));
+  }, []);
+  const { dividerCount } = useChatRead(selectedChatId, selectedChat?.unreadCount ?? 0, clearUnread);
+  const dividerAt = unreadDividerIndex(shownMessages, dividerCount);
+  const dayStarts = dayStartIndexes(shownMessages, zone);
+  const dayWords = { today: t.crm.whatsapp.dayToday, yesterday: t.crm.whatsapp.dayYesterday };
 
   useEffect(() => {
     const isFirstLoad = prevMessagesLengthRef.current === 0 && shownMessages.length > 0;
@@ -211,6 +227,7 @@ function WhatsAppPageContent() {
       if (chatsRes.ok) {
         const data = await chatsRes.json();
         setChats(data.chats || []);
+        if (data.timeZone) setZone(data.timeZone);
         setAssistants(data.assistants || []);
         setViewerId(data.viewerId || "");
         // The open chat follows the list, so a pause from the phone shows in the header too.
@@ -534,7 +551,14 @@ function WhatsAppPageContent() {
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-gray-900 dark:text-white truncate">{chat.pushName || chat.remoteJid.split('@')[0]}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="flex-1 min-w-0 font-semibold text-gray-900 dark:text-white truncate">{chat.pushName || chat.remoteJid.split('@')[0]}</p>
+                          {chat.lastMessageAt && (
+                            <span className={`text-xs shrink-0 ${chat.unreadCount > 0 ? "text-primary font-semibold" : "text-gray-500 dark:text-gray-400"}`}>
+                              {listTimeLabelOf(chat.lastMessageAt, now, zone, lang, dayWords)}
+                            </span>
+                          )}
+                        </div>
                         {needsHelp(chat) && (
                           <HelpRowBadge
                             helpReason={chat.helpReason ?? null}
@@ -564,6 +588,7 @@ function WhatsAppPageContent() {
                           </ReactMarkdown>
                         </div>
                       </div>
+                      <UnreadBadge count={chat.unreadCount ?? 0} />
                     </button>
                     {canDeleteChat && <button
                       onClick={(e) => { e.stopPropagation(); requestDeleteChat(chat); }}
@@ -680,7 +705,10 @@ function WhatsAppPageContent() {
                   className="flex-1 overflow-y-auto p-6 space-y-4 bg-gray-50 dark:bg-gray-950"
                 >
                   {shownMessages.map((msg, i) => (
-                    <div key={msg.id || i} className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'}`}>
+                    <Fragment key={msg.id || i}>
+                    {dayStarts.has(i) && <DaySeparator label={dayLabelOf(msg.timestamp, now, zone, lang, dayWords)} />}
+                    {i === dividerAt && <UnreadDivider count={dividerCount} />}
+                    <div className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'}`}>
                       <div className={`max-w-[85%] md:max-w-[75%] px-4 py-2 rounded-xl text-sm shadow-sm ${msg.fromMe ? 'bg-primary text-[color:var(--on-primary)] rounded-tr-none' : 'bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100 rounded-tl-none border border-gray-100'}`}>
                         {msg.media && <MediaBubble media={msg.media} onChanged={() => selectedChat && void fetchMessages(selectedChat.id)} />}
                         {/* With a file, its caption shows and the marker ("[Imagen]") never does (#182, bubbleTextOf). */}
@@ -707,7 +735,7 @@ function WhatsAppPageContent() {
                         </div>
                         )}
                         <p role={msg.sendState === "failed" ? "alert" : undefined} className={`text-xs mt-1 text-right ${msg.fromMe ? 'text-[color:var(--on-primary)] opacity-80' : 'text-gray-400'}`}>
-                          {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {new Date(msg.timestamp).toLocaleTimeString(localeFor(lang), { hour: '2-digit', minute: '2-digit', timeZone: zone })}
                           {msg.sendState === "sending" && (
                             <span className="inline-flex items-center gap-1 ml-2"><Clock size={12} aria-hidden="true" />{t.crm.whatsapp.sendingMessage}</span>
                           )}
@@ -724,6 +752,7 @@ function WhatsAppPageContent() {
                         </p>
                       </div>
                     </div>
+                    </Fragment>
                   ))}
                   <div ref={messagesEndRef} />
                 </div>
