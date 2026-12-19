@@ -15,12 +15,13 @@ import { fill } from "@/lib/utils";
 import { GOOGLE_EVENT_COLORS } from "@/lib/calendar-color";
 import { hexToRgbChannels, readableTextOn } from "@/lib/theme-vars";
 import { cancelColorChoices, type CancelColorId, type CancelSetting } from "@/lib/calendar-cancel-mode";
-import { eventColorChoices } from "@/lib/calendar-event-color";
+import { confirmedColorChoices, confirmedColorFor, eventColorChoices } from "@/lib/calendar-event-color";
 import {
   isLatestReply,
   needsCount,
   saveDecision,
   withCancelColorChoice,
+  withConfirmedColorChoice,
   withEventColorChoice,
   withModeChoice,
   type CountResult,
@@ -57,6 +58,7 @@ function SwatchPicker({
   value,
   labelOf,
   onChoose,
+  noneShows = null,
 }: {
   name: string;
   legend: string;
@@ -65,6 +67,8 @@ function SwatchPicker({
   value: string | null;
   labelOf: (id: string | null) => string;
   onChoose: (id: string | null) => void;
+  /** The color the "none" swatch stands for (the brand default), drawn with a dashed outline; null: an empty ring. */
+  noneShows?: string | null;
 }) {
   return (
     <fieldset>
@@ -72,7 +76,8 @@ function SwatchPicker({
       {description && <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">{description}</p>}
       <div className="mt-3 flex flex-wrap gap-0.5 -ml-1.5">
         {choices.map((id) => {
-          const hex = id ? GOOGLE_EVENT_COLORS[id] : null;
+          const shownId = id ?? noneShows;
+          const hex = shownId ? GOOGLE_EVENT_COLORS[shownId] : null;
           const checked = value === id;
           const label = labelOf(id);
           return (
@@ -90,7 +95,7 @@ function SwatchPicker({
                 aria-hidden="true"
                 className={`h-8 w-8 rounded-full flex items-center justify-center transition-shadow duration-150 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 peer-focus-visible:ring-2 peer-focus-visible:ring-primary ${
                   checked ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-gray-300 dark:hover:ring-gray-600"
-                } ${hex ? "" : "border-2 border-dashed border-gray-300 dark:border-gray-600"}`}
+                } ${id ? "" : "border-2 border-dashed border-gray-300 dark:border-gray-600"}`}
                 style={hex ? { backgroundColor: hex, color: readableTextOn(hexToRgbChannels(hex)) } : undefined}
               >
                 {checked && <Check size={16} strokeWidth={3} className={hex ? "" : "text-gray-600 dark:text-gray-300"} />}
@@ -147,6 +152,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
   const { t } = useTranslation();
   const copy = t.crm.apps.cancelSettings;
   const [shown, setShown] = useState<SavedSettings | null>(null);
+  const [brandColor, setBrandColor] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [ask, setAsk] = useState<{ next: SavedSettings; count: number | null } | null>(null);
@@ -171,11 +177,12 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
     fetch(SETTINGS_URL)
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
-        return (await res.json()) as SavedSettings;
+        return (await res.json()) as SavedSettings & { brandColor?: string | null };
       })
       .then((reply) => {
         if (!alive) return;
-        const saved = { setting: reply.setting, eventColorId: reply.eventColorId };
+        const saved = { setting: reply.setting, eventColorId: reply.eventColorId, confirmedColorId: reply.confirmedColorId ?? null };
+        setBrandColor(reply.brandColor ?? null);
         stored.current = saved;
         expected.current = saved;
         setShown(saved);
@@ -189,8 +196,8 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
   const patch = async (next: SavedSettings): Promise<SaveResult> => {
     const body =
       next.setting.mode === "keep"
-        ? { mode: "keep", colorId: next.setting.colorId, eventColorId: next.eventColorId }
-        : { mode: "delete", eventColorId: next.eventColorId };
+        ? { mode: "keep", colorId: next.setting.colorId, eventColorId: next.eventColorId, confirmedColorId: next.confirmedColorId }
+        : { mode: "delete", eventColorId: next.eventColorId, confirmedColorId: next.confirmedColorId };
     try {
       const res = await fetch(SETTINGS_URL, {
         method: "PATCH",
@@ -199,7 +206,10 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
       });
       const reply = await res.json().catch(() => ({}));
       if (!res.ok) return { ok: false, message: translateApiError(t, reply?.error) ?? copy.loadError };
-      return { ok: true, saved: { setting: reply.setting, eventColorId: reply.eventColorId ?? null } };
+      return {
+        ok: true,
+        saved: { setting: reply.setting, eventColorId: reply.eventColorId ?? null, confirmedColorId: reply.confirmedColorId ?? null },
+      };
     } catch {
       return { ok: false, message: copy.loadError };
     }
@@ -283,6 +293,12 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
   const eventChoices = shown ? eventColorChoices(shown.setting) : [];
   const mode = shown?.setting.mode ?? "delete";
   const cancelColorId = shown?.setting.mode === "keep" ? shown.setting.colorId : null;
+  const confirmedChoices = shown ? confirmedColorChoices(shown.setting, shown.eventColorId) : [];
+  // The brand default, computed as the calendar sync paints it, and again on every change of the other two colors.
+  const brandConfirmedId = shown
+    ? confirmedColorFor(brandColor, { cancel: shown.setting, eventColorId: shown.eventColorId, confirmedColorId: null })
+    : null;
+  const brandLabel = brandConfirmedId ? fill(copy.confirmedColorBrand, { color: colorName(brandConfirmedId) }) : copy.confirmedColorBrandNone;
 
   const statusIcon = (() => {
     if (status.kind === "checking" || status.kind === "saving") return <Loader2 size={14} className="animate-spin" aria-hidden="true" />;
@@ -344,6 +360,17 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
                 value={shown.eventColorId}
                 labelOf={(id) => (id ? colorName(id) : copy.eventColorNone)}
                 onChoose={(id) => void choose(withEventColorChoice(shown, id))}
+              />
+
+              <SwatchPicker
+                name="confirmed-color"
+                legend={copy.confirmedColorTitle}
+                description={copy.confirmedColorDesc}
+                choices={[null, ...confirmedChoices]}
+                value={shown.confirmedColorId}
+                labelOf={(id) => (id ? colorName(id) : brandLabel)}
+                onChoose={(id) => void choose(withConfirmedColorChoice(shown, id))}
+                noneShows={brandConfirmedId}
               />
 
               <section className="pt-6 border-t border-gray-100 dark:border-gray-800" aria-labelledby="calendar-cancel-mode-title">

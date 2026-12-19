@@ -1071,3 +1071,11 @@ Decision: the window has no Save button; each choice is saved at once, one save 
 Why: the owner asked for choices to save on their own. A cancel color frees the hours of every event painted with it, so that one choice still asks when it would change something, and never frees hours without a word.
 
 Consequences: no change to the route. Rapid changes of the cancel setting each move `cancelEventModeAt`, which only moves the clean-up floor forward (the safe side).
+
+## 2026-12-19 — Claude — The confirmed color can be chosen (branch feat/cancel-color-and-whatsapp-dates, commit 8)
+
+Decision: "Ajustes del calendario" gets a third row, "Color de confirmadas" (`confirmedColorId` in the Google connection's metadata). Empty by default, which keeps the tone nearest to the brand. The visits', cancel and confirmed colors always differ: the last choice wins and the clashing one moves.
+
+Why: in round 2 the owner chose yellow for the visits and saw a confirmed visit turn purple (the brand's tone). That was by design, but the owner wants to pick it.
+
+Consequences: no SQL. Confirmed events already painted take the new color the next time the app touches them; nothing is repainted in bulk. Outlook is unchanged (it uses categories).

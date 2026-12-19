@@ -24,6 +24,7 @@ test("stored event color: a Google id, else none (the calendar's own color)", ()
   assert.deepEqual(calendarColorsOf({ cancelEventMode: "keep", cancelColorId: "11", [EVENT_COLOR_KEY]: "2" }), {
     cancel: { mode: "keep", colorId: "11" },
     eventColorId: "2",
+    confirmedColorId: null,
   });
 });
 
@@ -34,20 +35,24 @@ test("event choices: every Google color but the cancel color in use", () => {
   assert.equal(keep.includes("11"), false);
 });
 
+const NONE = { eventColorId: null, confirmedColorId: null };
+const STORED_4 = { eventColorId: "4", confirmedColorId: null };
+
 test("save: both colors checked together; the same color twice is refused", () => {
-  assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "11", eventColorId: "2" }, null), {
+  assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "11", eventColorId: "2" }, NONE), {
     ok: true,
     setting: { mode: "keep", colorId: "11" },
     eventColorId: "2",
+    confirmedColorId: null,
   });
-  assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "11", eventColorId: "11" }, null), { ok: false, error: "same_color" });
-  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "11" }, null), { ok: true, setting: { mode: "delete" }, eventColorId: "11" });
-  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: null }, "4"), { ok: true, setting: { mode: "delete" }, eventColorId: null });
-  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "99" }, null), { ok: false, error: "invalid_event_color" });
+  assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "11", eventColorId: "11" }, NONE), { ok: false, error: "same_color" });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "11" }, NONE), { ok: true, setting: { mode: "delete" }, eventColorId: "11", confirmedColorId: null });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: null }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: null, confirmedColorId: null });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "99" }, NONE), { ok: false, error: "invalid_event_color" });
   // An older window that does not send the event color keeps the stored one.
-  assert.deepEqual(calendarSettingsInput({ mode: "delete" }, "4"), { ok: true, setting: { mode: "delete" }, eventColorId: "4" });
-  assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "6" }, "6"), { ok: false, error: "same_color" });
-  assert.deepEqual(calendarSettingsInput({ mode: "other" }, null), { ok: false, error: "invalid_mode" });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete" }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: "4", confirmedColorId: null });
+  assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "6" }, { eventColorId: "6", confirmedColorId: null }), { ok: false, error: "same_color" });
+  assert.deepEqual(calendarSettingsInput({ mode: "other" }, NONE), { ok: false, error: "invalid_mode" });
 });
 
 test("metadata: the event color is written or removed, every other key kept, the input untouched", () => {

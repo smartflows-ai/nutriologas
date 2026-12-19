@@ -3,7 +3,7 @@
 // The DB row is the source of truth. The sync helpers are best-effort: a calendar failure is
 // logged and never fails a booking.
 import { AppProvider, Prisma } from "@prisma/client";
-import { categoriesChange, googleColorChange, googleColorIdFor } from "@/lib/calendar-color";
+import { categoriesChange, googleColorChange } from "@/lib/calendar-color";
 import { prisma } from "@/lib/db";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { createCalendarEvent, getCalendarEventColor, setCalendarEventColor, deleteCalendarEvent, fetchCalendarEvents, updateCalendarEvent } from "@/lib/google-calendar";
@@ -21,7 +21,7 @@ import { hiddenImportEvents, isImported } from "@/lib/calendar-import-rule";
 import { mirroredEventIds, withoutMirroredEvents } from "@/lib/calendar-mirror-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
 import { calendarColorsFor, cancelSettingFor, eventLinkStatesFor } from "@/lib/calendar-cancel-data";
-import { confirmedColorExclusions } from "@/lib/calendar-event-color";
+import { confirmedColorFor } from "@/lib/calendar-event-color";
 import { freedEventIds } from "@/lib/calendar-cancel-rule";
 import type { BusySpan } from "@/lib/slot-capacity";
 
@@ -382,9 +382,10 @@ export async function syncCalendarConfirmed(
     if (!token) return;
     if (link.externalProvider === "GOOGLE") {
       const current = await getCalendarEventColor(token, link.externalEventId);
-      // The confirmed color skips the cancel and visits' colors (owner, fb-215); unconfirmed, back to the visits' color.
+      // The chosen confirmed color, else the brand's tone skipping the cancel and visits' colors (owner, fb-215 and
+      // v12); unconfirmed, back to the visits' color.
       const colors = await calendarColorsFor(tenantId);
-      const ours = googleColorIdFor(mark.primaryColor, confirmedColorExclusions(colors));
+      const ours = confirmedColorFor(mark.primaryColor, colors);
       const next = googleColorChange(current, ours, mark.confirmed, colors.eventColorId);
       if (next) await setCalendarEventColor(token, link.externalEventId, next);
     } else {

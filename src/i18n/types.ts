@@ -846,6 +846,10 @@ export interface Translations {
         eventColorTitle: string;
         eventColorDesc: string;
         eventColorNone: string;
+        confirmedColorTitle: string;
+        confirmedColorDesc: string;
+        confirmedColorBrand: string;
+        confirmedColorBrandNone: string;
         previewLoading: string;
         saving: string;
         confirmOne: string;
@@ -2400,6 +2404,7 @@ export interface Translations {
     cancel_mode_invalid: string;
     cancel_color_invalid: string;
     event_color_invalid: string;
+    confirmed_color_invalid: string;
     calendar_colors_same: string;
   };
   authUi: {

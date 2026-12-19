@@ -44,9 +44,11 @@ test("create: Google gets the chosen color; every new event goes through syncCal
   ]);
 });
 
-test("confirmed: one computation, skipping the cancel and event colors; unconfirm returns to the event color", () => {
-  assert.deepEqual(callersOf("googleColorIdFor"), ["src/lib/calendar-sync.ts"]);
-  assert.match(SYNC, /googleColorIdFor\(mark\.primaryColor, confirmedColorExclusions\(colors\)\)/);
+test("confirmed: one computation (chosen, else the brand skipping the other two); unconfirm returns to the event color", () => {
+  // The rule computes it; the sync paints it and the window names it with the same function (v12).
+  assert.deepEqual(callersOf("googleColorIdFor"), ["src/lib/calendar-event-color.ts"]);
+  assert.deepEqual(callersOf("confirmedColorFor"), ["src/components/admin/apps/CalendarCancelSettings.tsx", "src/lib/calendar-sync.ts"]);
+  assert.match(SYNC, /const ours = confirmedColorFor\(mark\.primaryColor, colors\);/);
   assert.match(SYNC, /googleColorChange\(current, ours, mark\.confirmed, colors\.eventColorId\)/);
 });
 
@@ -54,11 +56,13 @@ test("reopen: the chosen color replaces our cancel paint", () => {
   assert.match(CORE, /reopenPaintPatch\(paintStateOf\(event\), addEmail, await deps\.eventColor\(tenantId\)\)/);
 });
 
-test("settings: both colors saved together; the cancel time only moves when the cancel setting changes", () => {
-  assert.match(ROUTE, /calendarSettingsInput\(body, stored\.eventColorId\)/);
+test("settings: the three colors saved together; the cancel time only moves when the cancel setting changes", () => {
+  assert.match(ROUTE, /calendarSettingsInput\(body, stored\)/);
   assert.match(ROUTE, /sameCancelSetting\(stored\.cancel, input\.setting\)/);
-  assert.match(ROUTE, /withEventColor\(/);
-  assert.doesNotMatch(ROUTE, /cancelColorClash|confirmedColorId|googleColorIdFor/);
+  assert.match(ROUTE, /withConfirmedColor\(withEventColor\(withCancel, input\.eventColorId\), input\.confirmedColorId\)/);
+  // The brand color comes from the session's business only.
+  assert.match(ROUTE, /brandColor: await brandColorOf\(access\.tenantId\)/);
+  assert.doesNotMatch(ROUTE, /cancelColorClash|googleColorIdFor/);
 });
 
 test("window (v11): saves on selection, no Save button; one save at a time; a stale count never decides", () => {

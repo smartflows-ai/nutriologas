@@ -2,7 +2,7 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending: a cancelled visit frees its hour; the window "Ajustes del calendario" (2026-12-19, branch `feat/cancel-color-and-whatsapp-dates`, commits 1 `a311590`, 2 `e3acd7c`, 3 `787e50e`, 4 `a2f9751`, 5 `e810379` and 6, not pushed)
+### Pending: a cancelled visit frees its hour; the window "Ajustes del calendario" (2026-12-19, branch `feat/cancel-color-and-whatsapp-dates`, commits 1 `a311590`, 2 `e3acd7c`, 3 `787e50e`, 4 `a2f9751`, 5 `e810379`, 6 `4eb068f`, 7 `9d1391a` and 8, not pushed)
 - Plan `importadas-mover-google` v8, part 2 (P12), approved in the canvas on 2026-12-19. Parts 1 and 3 are paused; the old branch `feat/calendar-follow-and-whatsapp-dates` (`d9c1a4b`) stays local, not pushed.
 - Commit 1: the setting (Apps, Google card, ADMIN only), the count before saving, and the free-hour rule in the busy lookup and the agenda. Cancelling still behaves as before until commit 2 (a native event is deleted, an imported one is left as it is).
 - Reverses the owner's 30-nov rule from this commit, in every business: a cancelled imported visit's event no longer holds its hour.
@@ -12,7 +12,8 @@
 - Local test round 1 (2026-12-19, owner on the local mirror, WhatsApp off): unread count, day labels, reaction and team reply seen right.
 - Commit 4 (plan v10 §C): the visits' color in Google, chosen by the admin ("Sin color" by default), on new, restored, rebuilt and reopened events and on unconfirm; the confirmed color skips the cancel and visits' colors (owner, fb-215), which removes Q27's block and warning. No SQL.
 - Commit 4 is `a2f9751`. Commit 5 (plan v10 §D): the WhatsApp screen rings once when a patient writes (a chat's count rose), never on load, muted per computer with the bell; only while the WhatsApp screen is open. No SQL, no package.
-- Commit 5 is `e810379`. Commit 6 (plan v11): "Ajustes del calendario" saves on selection with no Save button; it asks "¿Usar este color?" only for a new cancel color that N events already use, or when they cannot be counted.
+- Commit 8 (plan v12): the confirmed color can be chosen in "Ajustes del calendario" (`confirmedColorId`, null = the brand tone as before); the three colors always differ, the last choice wins. Commit 7 `9d1391a` is the window's new look (swatches and cards). No SQL.
+- Commit 5 is `e810379`. Commit 6 `4eb068f` (plan v11): "Ajustes del calendario" saves on selection with no Save button; it asks "¿Usar este color?" only for a new cancel color that N events already use, or when they cannot be counted.
 - Next: local test round 2 (color, saving and sound), then the PR to main (with the developer's yes). Rehearsal on newy only, with the owner's yes before any step that uses a phone.
 
 ### Pending: marking a chat handled brought the same alert back (2026-12-18, branch `fix/help-resolve-no-repeat`, pushed at `c1fc11d` with main merged in; PR to main next)

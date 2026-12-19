@@ -15,8 +15,8 @@ import {
   type SavedSettings,
 } from "../src/lib/calendar-settings-autosave";
 
-const DELETE_NONE: SavedSettings = { setting: { mode: "delete" }, eventColorId: null };
-const KEEP_RED: SavedSettings = { setting: { mode: "keep", colorId: "11" }, eventColorId: null };
+const DELETE_NONE: SavedSettings = { setting: { mode: "delete" }, eventColorId: null, confirmedColorId: null };
+const KEEP_RED: SavedSettings = { setting: { mode: "keep", colorId: "11" }, eventColorId: null, confirmedColorId: null };
 
 test("the visits' color or delete mode never asks: they free nothing", () => {
   const next = withEventColorChoice(DELETE_NONE, "7");
@@ -46,12 +46,12 @@ test("switching to keep preselects the first allowed color, and that color is co
   assert.deepEqual(next.setting, { mode: "keep", colorId: "11" });
   assert.equal(needsCount(DELETE_NONE, next), true);
   // The visits' color is Tomate: the first allowed cancel color is the next one.
-  assert.deepEqual(withModeChoice({ setting: { mode: "delete" }, eventColorId: "11" }, "keep").setting, { mode: "keep", colorId: "8" });
+  assert.deepEqual(withModeChoice({ setting: { mode: "delete" }, eventColorId: "11", confirmedColorId: null }, "keep").setting, { mode: "keep", colorId: "8" });
 });
 
 test("a visits' color equal to the cancel color moves the cancel color, which goes through the count", () => {
   const next = withEventColorChoice(KEEP_RED, "11");
-  assert.deepEqual(next, { setting: { mode: "keep", colorId: "8" }, eventColorId: "11" });
+  assert.deepEqual(next, { setting: { mode: "keep", colorId: "8" }, eventColorId: "11", confirmedColorId: null });
   assert.equal(needsCount(KEEP_RED, next), true);
 });
 
