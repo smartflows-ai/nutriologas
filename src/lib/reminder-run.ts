@@ -6,6 +6,7 @@ import { planReminder, releaseAt } from "@/lib/reminders";
 import { isImported, isImportedLate } from "@/lib/calendar-import-rule";
 import { answerDeadline } from "@/lib/confirmation-state";
 import { releasesAtDeadline } from "@/lib/notice-switches";
+import { expiredWhilePaused } from "@/lib/reminder-pause";
 import { hasLocationTag, hasVisitDetailTags } from "@/lib/reminder-template-rules";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { clinicTimeOf } from "@/lib/clinic-time";
@@ -31,6 +32,8 @@ export interface ReminderTenant {
   /** Release at the deadline (Tenant.autoReleaseEnabled). Missing counts as on. */
   autoReleaseEnabled?: boolean;
   confirmationDeadlineMinutes: number;
+  /** When the reminders were turned back on (prisma/sql/43). A deadline that passed before it is never released by the job. */
+  remindersResumedAt?: Date | null;
   reminderTemplate: string | null;
   confirmationTemplate: string | null;
   /** The sentence that says the visit is released at the deadline (it carries [Hora límite]); null = the default. */
@@ -226,7 +229,8 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   // the settings never moves a stated deadline, and a visit with none is never released.
   const told = visit.confirmationDeadlineAt;
   const mustRelease =
-    !imported && releasesAtDeadline(t) && !isConfirmed && !visit.autoReleasedAt && visit.confirmationRequestedAt && told && now >= told;
+    !imported && releasesAtDeadline(t) && !isConfirmed && !visit.autoReleasedAt && visit.confirmationRequestedAt && told && now >= told &&
+    !expiredWhilePaused(told, t.remindersResumedAt);
   if (mustRelease) {
     if (dryRun) return { type: "planned", action: { action: "release", appointmentId: visit.id, deadline: told.toISOString() } };
     const { released, customerNotified } = await deps.release(visit, now);

@@ -240,7 +240,7 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
           <span className="text-sm font-medium text-gray-900 dark:text-white">{tx.confirmationRequiredLabel}</span>
           <input
             type="checkbox"
-            checked={draft.confirmationRequired}
+            checked={draft.remindersEnabled && draft.confirmationRequired}
             disabled={!draft.remindersEnabled}
             onChange={(e) => update({ confirmationRequired: e.target.checked })}
             className="check-themed mt-0 h-5 w-5"
@@ -253,7 +253,7 @@ export default function ReminderTimingBlock({ settings, onSaved }: Props) {
             <span className="text-sm font-medium text-gray-900 dark:text-white">{tx.autoReleaseLabel}</span>
             <input
               type="checkbox"
-              checked={draft.autoReleaseEnabled}
+              checked={draft.remindersEnabled && draft.autoReleaseEnabled}
               disabled={!draft.remindersEnabled}
               onChange={(e) => update({ autoReleaseEnabled: e.target.checked })}
               className="check-themed mt-0 h-5 w-5"

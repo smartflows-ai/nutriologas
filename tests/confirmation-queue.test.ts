@@ -90,3 +90,14 @@ test("the list asks the database for the visits of today's rule plus the importe
   });
   assert.deepEqual(CONFIRMATION_QUEUE, { OR: [AWAITING_CONFIRMATION, IMPORTED_NOT_MESSAGED] });
 });
+
+test("a deadline that passed before the reminders came back on: the row says the team decides, manual release stays", () => {
+  const deadline = new Date(APPT.getTime() - HOUR);
+  const on = { ...ASKS, autoReleaseEnabled: true };
+  assert.deepEqual(queueEntry(v({ asked: SENT, deadline }), { ...on, remindersResumedAt: new Date(APPT.getTime() - 30 * 60000) }), {
+    imported: false,
+    note: "expired_while_paused",
+    canRelease: true,
+  });
+  assert.equal(queueEntry(v({ asked: SENT, deadline }), { ...on, remindersResumedAt: new Date(APPT.getTime() - 2 * HOUR) })?.note, "deadline");
+});

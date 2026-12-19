@@ -189,12 +189,15 @@ export async function PATCH(req: Request) {
     data.reminderLeadMinutes !== undefined ||
     data.quietHoursStartMin !== undefined ||
     data.quietHoursEndMin !== undefined;
+  // Turning the reminders back on stores the moment (prisma/sql/43): deadlines that passed while they were off are not released.
+  let resumedAt: Date | undefined;
   if (touchesTiming) {
     const current = await prisma.tenant.findUnique({
       where: { id: access.tenantId },
       select: { remindersEnabled: true, reminderLeadMinutes: true, quietHoursStartMin: true, quietHoursEndMin: true, businessHours: true },
     });
     if (!current) return apiError("tenant_not_found", 404);
+    if (data.remindersEnabled === true && !current.remindersEnabled) resumedAt = new Date();
     const enabled = data.remindersEnabled ?? current.remindersEnabled;
     const lead = data.reminderLeadMinutes ?? current.reminderLeadMinutes;
     const quietStart = (data.quietHoursStartMin !== undefined ? data.quietHoursStartMin : current.quietHoursStartMin) ?? DEFAULT_QUIET_START_MIN;
@@ -213,7 +216,7 @@ export async function PATCH(req: Request) {
 
   const updated = await prisma.tenant.update({
     where: { id: access.tenantId },
-    data: { ...data, ...(enforcedAt ? { messagingEnforcedAt: enforcedAt } : {}) },
+    data: { ...data, ...(enforcedAt ? { messagingEnforcedAt: enforcedAt } : {}), ...(resumedAt ? { remindersResumedAt: resumedAt } : {}) },
     select: SELECT,
   });
   const { businessHours: savedHours, vertical: _vertical, isBookingEnabled: _booking, ...saved } = updated;

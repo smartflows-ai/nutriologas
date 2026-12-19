@@ -1038,6 +1038,7 @@ export const es: Translations = {
       confirmationsNoDeadline: "No se cancela sola",
       confirmationsPlainReminder: "Recibió su recordatorio, sin petición de confirmar",
       confirmationsNoMessage: "No se le envió mensaje",
+      confirmationsExpiredWhilePaused: "El plazo venció mientras los recordatorios estaban apagados: no se libera sola. Decide si confirmarla o liberarla.",
       confirmationsConfirm: "Confirmar",
       confirmationsRelease: "Liberar ahora",
       confirmationsReleaseHint: "Cancela la cita, libera el horario y avisa al paciente.",

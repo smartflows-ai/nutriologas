@@ -351,3 +351,22 @@ test("a release that found the visit changed is not counted", async () => {
   const result = await runReminderBatch([overdue("r1")], NOW, deps, { dryRun: false });
   assert.equal(result.released, 0);
 });
+
+// prisma/sql/43: a deadline that passed while the reminders were off is not released when they come back on.
+test("a deadline that passed before the reminders came back on is not released by the job", async () => {
+  const { deps, calls } = fakeDeps();
+  const v = overdue("paused1");
+  const resumedAfterDeadline = new Date(NOW.getTime() - 30 * 60 * 1000); // deadline was NOW-1h
+  const result = await runReminderBatch([{ ...v, tenant: { ...v.tenant, autoReleaseEnabled: true, remindersResumedAt: resumedAfterDeadline } }], NOW, deps, { dryRun: false });
+  assert.equal(result.released, 0);
+  assert.deepEqual(calls.released, []);
+});
+
+test("a deadline after the reminders came back on is released as before", async () => {
+  const { deps, calls } = fakeDeps();
+  const v = overdue("resumed1");
+  const resumedEarlier = new Date(NOW.getTime() - 2 * HOUR); // deadline NOW-1h is after this
+  const result = await runReminderBatch([{ ...v, tenant: { ...v.tenant, autoReleaseEnabled: true, remindersResumedAt: resumedEarlier } }], NOW, deps, { dryRun: false });
+  assert.equal(result.released, 1);
+  assert.deepEqual(calls.released, ["resumed1"]);
+});

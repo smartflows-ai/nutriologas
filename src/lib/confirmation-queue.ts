@@ -7,6 +7,7 @@
 //   of confirmation", so it is offered only when the patient got a message AND the business asks to confirm (arch,
 //   8-dic; `confirmationRequired` of today, an accepted approximation if the setting changed after the send).
 import { releasesAtDeadline } from "@/lib/notice-switches";
+import { expiredWhilePaused } from "@/lib/reminder-pause";
 import type { AppointmentStatus, Prisma } from "@prisma/client";
 import { AWAITING_CONFIRMATION } from "@/lib/reminders";
 import { IMPORT_CHANNEL, isImported, isImportedLate } from "@/lib/calendar-import-rule";
@@ -32,8 +33,9 @@ export const CONFIRMATION_QUEUE: { readonly OR: Prisma.AppointmentWhereInput[] }
  * - imported_asked: imported, its reminder asked to confirm; it does not cancel by itself.
  * - imported_plain: imported, it got the plain reminder (the business does not ask to confirm).
  * - imported_no_message: imported after its reminder moment; no message was sent.
+ * - expired_while_paused: the deadline passed while the reminders were off; the job does not release it (team decides).
  */
-export type QueueNote = "no_deadline" | "deadline" | "imported_asked" | "imported_plain" | "imported_no_message";
+export type QueueNote = "no_deadline" | "deadline" | "imported_asked" | "imported_plain" | "imported_no_message" | "expired_while_paused";
 
 export interface QueueEntry {
   readonly imported: boolean;
@@ -55,6 +57,8 @@ export interface QueueTenant {
   readonly confirmationRequired: boolean;
   /** Release at the deadline (Tenant.autoReleaseEnabled). Missing counts as on. */
   readonly autoReleaseEnabled?: boolean;
+  /** When the reminders were turned back on (prisma/sql/43). */
+  readonly remindersResumedAt?: Date | null;
 }
 
 /** The deadline the row shows: only when the app will really release at it (never a stale one). */
@@ -67,6 +71,10 @@ export function queueEntry(visit: QueueVisit, tenant: QueueTenant): QueueEntry |
   const asked = visit.confirmationRequestedAt !== null;
   if (!isImported(visit)) {
     if (!asked) return null;
+    // The deadline passed while the reminders were off: the job never releases it, the team decides (manual release stays).
+    if (releasesAtDeadline(tenant) && expiredWhilePaused(visit.confirmationDeadlineAt, tenant.remindersResumedAt)) {
+      return { imported: false, note: "expired_while_paused", canRelease: tenant.confirmationRequired };
+    }
     // A deadline stated earlier does not release anything once the business turned the release off: the row says so.
     // Releasing needs the confirmation on, also by hand: with it off nothing is released, not even "Liberar ahora".
     return {

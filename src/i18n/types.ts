@@ -896,6 +896,8 @@ export interface Translations {
       confirmationsNoDeadline: string;
       confirmationsPlainReminder: string;
       confirmationsNoMessage: string;
+      /** Note for assistants: the deadline passed while the reminders were off, so the job did not release it. */
+      confirmationsExpiredWhilePaused: string;
       confirmationsConfirm: string;
       confirmationsRelease: string;
       confirmationsReleaseHint: string;

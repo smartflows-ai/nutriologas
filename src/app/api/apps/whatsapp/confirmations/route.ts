@@ -18,7 +18,7 @@ export async function GET() {
   const now = new Date();
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { confirmationDeadlineMinutes: true, reminderLeadMinutes: true, confirmationRequired: true, autoReleaseEnabled: true },
+    select: { confirmationDeadlineMinutes: true, reminderLeadMinutes: true, confirmationRequired: true, autoReleaseEnabled: true, remindersResumedAt: true },
   });
   if (!tenant) return apiError("tenant_not_found", 404);
 

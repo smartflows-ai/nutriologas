@@ -1037,6 +1037,7 @@ export const en: Translations = {
       confirmationsNoDeadline: "It will not be cancelled automatically",
       confirmationsPlainReminder: "Got their reminder, without a request to confirm",
       confirmationsNoMessage: "No message was sent",
+      confirmationsExpiredWhilePaused: "The deadline passed while reminders were off: it is not released automatically. Decide whether to confirm it or release it.",
       confirmationsConfirm: "Confirm",
       confirmationsRelease: "Release now",
       confirmationsReleaseHint: "Cancels the visit, frees the slot and tells the patient.",
