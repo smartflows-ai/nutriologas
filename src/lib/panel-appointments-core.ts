@@ -207,6 +207,11 @@ function endOf(start: Date, minutes: number): Date {
   return new Date(start.getTime() + minutes * 60_000);
 }
 
+/** True when the visit ends on the business day it starts (an end at midnight sharp still belongs to that day). */
+export function endsSameDay(start: Date, minutes: number, zone: string): boolean {
+  return clinicDateKeyOf(new Date(endOf(start, minutes).getTime() - 1), zone) === clinicDateKeyOf(start, zone);
+}
+
 function withinHours(hours: BusinessHours, start: Date, minutes: number, zone: string): boolean {
   return slotWithinHours(hours, clinicDateKeyOf(start, zone), clinicTimeOf(start, zone), minutes);
 }
@@ -473,6 +478,8 @@ export async function editCore(
   const changes: VisitChanges = {
     ...(companion.changed ? { companionName: companion.next } : {}),
     ...(productChanged ? { productId: product.id, durationMinutes: product.durationMinutes || DEFAULT_SERVICE_DURATION } : {}),
+    // A length sent on purpose (stretched on the agenda, #225) wins over the service's own.
+    ...(d.durationMinutes !== undefined ? { durationMinutes: d.durationMinutes } : {}),
     ...(d.appointmentDate ? { appointmentDate: d.appointmentDate } : {}),
     ...(d.clientName !== undefined ? { customerName: d.clientName } : {}),
     ...(d.clientAge !== undefined ? { customerAge: d.clientAge } : {}),
@@ -480,6 +487,10 @@ export async function editCore(
     ...(d.notes !== undefined ? { notes: d.notes } : {}),
     ...(modality !== appointment.modality ? { modality } : {}),
   };
+
+  // A visit that already started keeps its length, like its time (#225: stretching follows "Editar").
+  const stretched = d.durationMinutes !== undefined && d.durationMinutes !== appointment.durationMinutes;
+  if (stretched && !d.appointmentDate && appointment.appointmentDate.getTime() <= now.getTime()) return fail(400, "date_in_past");
 
   const start = changes.appointmentDate ?? appointment.appointmentDate;
   const duration = changes.durationMinutes ?? appointment.durationMinutes;
@@ -498,6 +509,9 @@ export async function editCore(
     now,
     exclude: { appointmentId: appointment.id, externalEventId: appointment.externalEventId },
   };
+  // A stretch ends on the day the visit starts, for every role (#225). Only a stretch: the owner may still create or
+  // move a visit that crosses midnight or lasts several days (a tour), as before.
+  if (stretched && !endsSameDay(start, duration, zone)) return fail(400, "duration_crosses_day");
   if (timeChanged && checks.hours && !withinHours(hours, start, duration, zone)) return slotRefused(deps, "outside_business_hours", 400, slot);
 
   const result = await deps.updateVisit(tenantId, appointment, changes, checks.conflicts);

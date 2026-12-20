@@ -7,9 +7,11 @@ import { getCalendarEvent, patchCalendarEvent } from "@/lib/google-calendar";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
 import {
   moveImportedEventCore,
+  restoreImportedEventCore,
   type ImportMoveDeps,
   type ImportMoveResult,
   type ImportMoveVisit,
+  type RestoreResult,
   type VisitTimes,
 } from "@/lib/calendar-import-move";
 
@@ -43,4 +45,9 @@ function depsFor(tenantId: string): ImportMoveDeps {
 /** Moving an imported visit from the panel or the bot: its event follows (plan importadas-mover-google, part 1 v14). */
 export function moveImportedEvent(tenantId: string, before: ImportMoveVisit, after: VisitTimes): Promise<ImportMoveResult> {
   return moveImportedEventCore(depsFor(tenantId), tenantId, before, after);
+}
+
+/** "Regresar tu calendario a la hora de la cita" (#225): the event goes back to the visit's stored time. */
+export function restoreImportedEvent(tenantId: string, visit: ImportMoveVisit): Promise<RestoreResult> {
+  return restoreImportedEventCore(depsFor(tenantId), tenantId, visit);
 }

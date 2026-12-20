@@ -2,6 +2,7 @@
 // Shapes the /admin/citas screen receives from /api/appointments and its helpers (ticket #103).
 import type { PriceMode } from "@/lib/price-display";
 import type { CalendarEventStatus } from "@/lib/agenda-calendar-rows";
+import type { DragNotices } from "@/lib/agenda-drag";
 
 export type VisitStatus = "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
 export type VisitModality = "IN_PERSON" | "ONLINE";
@@ -64,12 +65,26 @@ export interface AppointmentItem {
   reminderAttempts?: number;
   /** WhatsApp permission of the visit's patient (holes 4 and 5). */
   whatsappPermission?: "YES" | "NONE" | "OPTED_OUT";
+  /** What the calendar's question before a drag or a stretch may promise (#225); visits only. */
+  dragNotices?: DragNotices;
+  /** The question "¿Cancelar la cita?" says the patient will be told by WhatsApp (#225, cancelNoticeOf). */
+  cancelNotice?: boolean;
   /** WHATSAPP, WEB, PANEL or IMPORT (brought in from the business's calendar, #189). */
   bookingChannel?: string | null;
   /** The linked calendar event; an imported visit without one lost it on a cancel (P12) or in Google (plan v14). */
   externalEventId?: string | null;
   /** A calendar event that a live imported visit links at another time: "No coincide con la cita" (plan v14, Q28). */
   importMismatch?: boolean;
+  /** On a mismatched event (#225): its visit, as the list sends any visit, for "Usar la hora de tu calendario". */
+  importVisit?: AppointmentItem;
+  /** On a mismatched event (#225): its real end (durationMinutes is rounded up to 15 for the list). */
+  importEventEnd?: string;
+  /** An all-day calendar event's own dates, end exclusive (#225): painted in the calendar's all-day row. */
+  allDay?: { start: string; endExclusive: string };
+  /** A Google event on the main calendar, the one the import reads (#225 "Importar"). */
+  onPrimary?: boolean;
+  /** A calendar event an imported visit links (#189): it cannot be imported again. */
+  importLinked?: boolean;
   /** Only in the "Eliminadas" list. */
   deletedAt?: string | null;
   trail?: TrailEntry[];

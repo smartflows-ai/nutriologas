@@ -129,6 +129,40 @@ export async function moveImportedEventCore(
   }
 }
 
+/** allDay: the event has a date, not a time; it is never given one (arch: not proven that Google accepts it). */
+export type RestoreResult = ImportMoveResult | { readonly synced: false; readonly allDay: true };
+
+/**
+ * "Regresar tu calendario a la hora de la cita" (#225, owner 2026-12-20): the person chose the visit's time over a
+ * change made in Google. The one exception to "never written over": the event is written even when it was changed
+ * there, because someone asked for it with the button. Same write as a move (start and end only, sendUpdates=none);
+ * nothing is written when the event is already at the visit's time. Gone or cancelled in Google: the link is cleared.
+ */
+export async function restoreImportedEventCore(deps: ImportMoveDeps, tenantId: string, visit: ImportMoveVisit): Promise<RestoreResult> {
+  if (!isImported(visit) || !visit.externalEventId || visit.externalProvider !== "GOOGLE") return { synced: false };
+  const eventId = visit.externalEventId;
+  try {
+    const token = await deps.googleToken(tenantId);
+    if (!token) {
+      deps.log(`[calendar-import-move] Visit ${visit.id}: no Google token; the event was not put back`);
+      return { synced: false };
+    }
+    const event = await deps.readEvent(token, eventId);
+    if (!event || event.status === "cancelled") {
+      await deps.clearLink(tenantId, visit.id);
+      return { synced: true, linkCleared: true };
+    }
+    if (!event.start?.dateTime) return { synced: false, allDay: true };
+    if (eventIsAt(event, visit)) return { synced: true };
+    const start = visit.appointmentDate;
+    await deps.patchTimes(token, eventId, { start, end: new Date(start.getTime() + visit.durationMinutes * MINUTE_MS) });
+    return { synced: true };
+  } catch (err) {
+    deps.log(`[calendar-import-move] Visit ${visit.id}: could not put the event back: ${errorName(err)}`);
+    return { synced: false };
+  }
+}
+
 /** What the panel tells the person after a save: the "changed there" notice wins over the generic one. */
 export function calendarNoticeOf(synced: boolean, note: "calendar_changed" | undefined): "none" | "not_updated" | "changed_there" {
   if (note === "calendar_changed") return "changed_there";

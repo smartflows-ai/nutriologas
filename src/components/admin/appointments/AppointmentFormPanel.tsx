@@ -64,6 +64,11 @@ function PhoneInput({
   );
 }
 
+/** "10:30 a. m." for a wall-clock time, whatever the browser's zone. */
+function heldTimeText(time: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { timeZone: "UTC", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(`1970-01-01T${time}:00Z`));
+}
+
 export default function AppointmentFormPanel({ target, canOverbook, locale, onClose, onSaved }: Props) {
   const { t } = useTranslation();
   const f = useAppointmentForm({ target, canOverbook, onSaved });
@@ -153,9 +158,18 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
             )}
           </div>
 
+          {f.tappedUnavailable && (
+            <p className="text-xs text-gray-600 dark:text-gray-300">
+              {fill(t.agenda.calendarView.tappedUnavailable, { time: f.tappedUnavailable })}
+            </p>
+          )}
+
           {!v.manualTime &&
             (v.productId && v.day ? (
               <SlotGrid slots={f.slots} selected={v.time} onSelect={set.time} loading={f.loadingSlots} />
+            ) : v.time ? (
+              // A time tapped on the calendar (#225) is kept: said here until a service shows the free times.
+              <p className="text-sm text-gray-700 dark:text-gray-200">{fill(t.agenda.form.timeHeld, { time: heldTimeText(v.time, locale) })}</p>
             ) : (
               <p className="text-xs text-gray-500 dark:text-gray-400">{t.agenda.form.chooseService}</p>
             ))}
@@ -175,6 +189,9 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
               {v.manualTime && <p className={HINT}>{t.agenda.form.otherTimeHint}</p>}
             </div>
           )}
+
+          {/* A new day or time: the patient is told by WhatsApp unless this is unchecked (#225, owner 2026-12-20). */}
+          {f.moveNoticeAt === "time" && <MoveNoticeCheck checked={v.notifyPatient} onChange={set.notifyPatient} />}
 
           {f.service &&
             (f.service.modalityMode === "ASK" ? (
@@ -358,6 +375,7 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
               </p>
             )}
             {f.alternatives && <AlternativesPicker alternatives={f.alternatives} locale={locale} onPick={f.pickAlternative} disabled={f.busy} />}
+            {f.moveNoticeAt === "refusal" && <MoveNoticeCheck checked={v.notifyPatient} onChange={set.notifyPatient} />}
             {f.canOverride && (
               <div className="pt-1 space-y-2">
                 <p className="text-xs text-gray-600 dark:text-gray-300">{t.agenda.form.overrideMessage}</p>
@@ -388,5 +406,19 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
         </div>
       </form>
     </FormPanel>
+  );
+}
+
+/** "Avisar al paciente por WhatsApp" (#225): checked on open; unchecked says the reminders stay (arch). */
+function MoveNoticeCheck({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div>
+      <label className="flex items-start gap-3 text-sm text-gray-800 dark:text-gray-100 cursor-pointer min-h-11 sm:min-h-0">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="check-themed" />
+        <span>{t.agenda.form.notifyPatient}</span>
+      </label>
+      {!checked && <p className={`${HINT} ml-7`}>{t.agenda.form.remindersUnchanged}</p>}
+    </div>
   );
 }

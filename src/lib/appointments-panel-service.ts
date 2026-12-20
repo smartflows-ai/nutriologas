@@ -18,6 +18,7 @@ import {
 import { isImported } from "@/lib/calendar-import-rule";
 import type { Modality } from "@/lib/patient-intake";
 import { rescheduleResetState } from "@/lib/reminder-state";
+import { resetsConfirmation } from "@/lib/appointment-admin-rules";
 import { slotConflictChecker } from "@/lib/slot-check";
 import type { SlotConflict } from "@/lib/slot-capacity";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
@@ -98,7 +99,9 @@ export async function updateVisit(
     // Only a visit that is still not deleted: a delete in between wins and the edit answers 404 (security review S2).
     const written = await tx.appointment.updateMany({
       where: { id: visit.id, tenantId, deletedAt: null },
-      data: { ...changes, ...(timeChanged ? rescheduleResetState() : {}) },
+      // Confirmation and reminder start over on a new start, or a new length with another service (as before); another
+      // service with the same length keeps them, and so does a new length alone (#225). Rule: resetsConfirmation.
+      data: { ...changes, ...(resetsConfirmation(visit, changes) ? rescheduleResetState() : {}) },
     });
     return readBack(tx, tenantId, visit.id, written.count);
   });

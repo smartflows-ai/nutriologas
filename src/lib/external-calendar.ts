@@ -8,6 +8,7 @@ import { importLinksFor } from "@/lib/calendar-import-data";
 import { CANCELLED_IN_CALENDAR, calendarEventStatus, type CalendarEventStatus } from "@/lib/agenda-calendar-rows";
 import { cancelSettingFor } from "@/lib/calendar-cancel-data";
 import { agendaCancelMarks, isPrimaryCalendar } from "@/lib/calendar-cancel-rule";
+import { googleAllDaySpan, outlookAllDaySpan, type AllDaySpan } from "@/lib/calendar-all-day";
 
 export interface ExternalAppointmentItem {
   id: string;
@@ -32,6 +33,14 @@ export interface ExternalAppointmentItem {
   importDrift?: boolean;
   /** A live imported visit links this event at another time: labelled "No coincide con la cita" (plan v14, Q28). */
   importMismatch?: boolean;
+  /** #225: on a mismatched event, the id of its visit (the range read sends the visit as importVisit). */
+  importVisitId?: string;
+  /** #225: on a mismatched event, its real end (durationMinutes is rounded up to 15 for the list). */
+  importEventEnd?: string;
+  /** An all-day event's own dates (#225): the agenda calendar paints it in its all-day row. */
+  allDay?: AllDaySpan;
+  /** The event is on the business's main calendar, the only one the import reads (#225 "Importar"). Google only. */
+  onPrimary?: boolean;
   product: {
     id: string;
     name: string;
@@ -77,6 +86,16 @@ export async function fetchExternalAppointments(
 
 type GoogleItem = ExternalAppointmentItem & { _event?: unknown };
 
+/** The mark of a mismatched event, with what its two fixes need (#225): its visit and its real end. */
+function mismatchFieldsOf(event: any, visitId: string | undefined) {
+  const end = typeof event?.end?.dateTime === "string" ? new Date(event.end.dateTime) : null;
+  return {
+    importMismatch: true as const,
+    ...(visitId ? { importVisitId: visitId } : {}),
+    ...(end && !Number.isNaN(end.getTime()) ? { importEventEnd: end.toISOString() } : {}),
+  };
+}
+
 /**
  * The calendar rules (#189, owner 30-nov): the event of an imported visit is hidden only while it is the visit's exact
  * double. Deleted or moved in the app, the event shows and holds its hour. Cancelled (P12, owner 18-dic, reverses
@@ -95,6 +114,10 @@ async function withoutImportedEvents(tenantId: string, items: GoogleItem[]): Pro
   const linked = linkedImportEvents("GOOGLE", events, links);
   const drifted = driftedImportEvents("GOOGLE", events, links);
   const mismatched = mismatchedImportEvents("GOOGLE", events, links);
+  // A mismatch is only marked for a live visit, so the live link names it (#225).
+  const visitIdByEvent = new Map(
+    links.flatMap((link) => (link.deletedAt === null && link.id && link.externalEventId ? [[link.externalEventId, link.id] as const] : [])),
+  );
   const marks = agendaCancelMarks(
     await cancelSettingFor(tenantId),
     events.map((event: any) => ({ id: event.id, colorId: event.colorId ?? null, onPrimary: event.onPrimary === true })),
@@ -110,7 +133,7 @@ async function withoutImportedEvents(tenantId: string, items: GoogleItem[]): Pro
         ...item,
         importLinked: true,
         ...(drifted.has(key) ? { importDrift: true } : {}),
-        ...(mismatched.has(key) ? { importMismatch: true } : {}),
+        ...(mismatched.has(key) ? mismatchFieldsOf(_event, visitIdByEvent.get(item.externalEventId)) : {}),
       },
     ];
   });
@@ -182,6 +205,8 @@ async function fetchGoogleCalendarAppointments(
       status,
       createdAt: item.created || startDate.toISOString(),
       htmlLink: item.htmlLink || undefined,
+      allDay: googleAllDaySpan(item) ?? undefined,
+      onPrimary: isPrimaryCalendar(item._calendarId, primaryCalEmail),
       product: {
         id: `ext_google`,
         name: item.summary || "Evento Google Calendar",
@@ -255,6 +280,7 @@ async function fetchMicrosoftCalendarAppointments(
         status,
         createdAt: item.createdDateTime || startDate.toISOString(),
         htmlLink: item.webLink || undefined,
+        allDay: outlookAllDaySpan(item) ?? undefined,
         product: {
           id: `ext_ms`,
           name: item.subject || "Evento Outlook",

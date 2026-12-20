@@ -216,7 +216,10 @@ test("the agenda marks a visit without age when the business has a policy, and t
   const read = (rel: string): string => readFileSync(path.join(__dirname, "..", rel), "utf8");
   const route = read("src/app/api/appointments/route.ts");
   assert.match(route, /ageUnknown: showsAgeUnknown\(minorsPolicy, a\.customerAge\)/);
-  const card = read("src/components/admin/appointments/AppointmentCard.tsx");
+  // #225: the patient piece is shared by the list card and the calendar's panel.
+  const card = read("src/components/admin/appointments/VisitParts.tsx");
+  assert.match(read("src/components/admin/appointments/AppointmentCard.tsx"), /<VisitPeople appt=\{appt\} \/>/);
+  assert.match(read("src/components/admin/appointments/calendar/VisitDetail.tsx"), /<VisitPeople appt=\{appt\} roomy \/>/);
   assert.match(card, /appt\.ageUnknown/);
   assert.match(card, /t\.agenda\.ageUnknown/);
   assert.match(card, /t\.agenda\.companion/);

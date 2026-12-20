@@ -27,7 +27,8 @@ import {
 
 export type { PanelTenant } from "@/lib/panel-appointments-core";
 
-const EDIT_KEYS = ["appointmentDate", "productId", "clientName", "clientAge", "clientEmail", "modality", "notes", "companionName"] as const;
+// durationMinutes: stretching a visit on the agenda calendar (#225).
+const EDIT_KEYS = ["appointmentDate", "productId", "clientName", "clientAge", "clientEmail", "modality", "notes", "companionName", "durationMinutes"] as const;
 
 /** A PATCH from the panel that changes the visit itself (not only its status or clinical note). */
 export function isPanelEdit(body: Record<string, unknown>): boolean {

@@ -10,6 +10,7 @@ import { cancelCalendarEvent } from "@/lib/calendar-cancel-sync";
 import { noticeEnabled } from "@/lib/notice-switches";
 import { findNonEditableField, parseNotesField, shouldSendConfirmation, trailRoleOf } from "@/lib/appointment-admin-rules";
 import { editFromPanel, isPanelEdit, reopenFromPanel } from "@/lib/panel-appointments";
+import { wantsMoveNotice } from "@/lib/move-notice-choice";
 import { TENANT_PLACE_SELECT, notifyCancelledFromPanel, notifyMovedFromPanel, notifyThanksFromPanel, ownerConfirmationText, placeTextOf } from "@/lib/reminder-actions";
 import { saveVisitNote } from "@/lib/appointment-notes";
 import { can, omitClinicalNotes } from "@/lib/permissions";
@@ -77,8 +78,9 @@ export async function PATCH(
       // An edit and a status change are separate actions on the screen.
       if (status !== undefined || internalNotes !== undefined) return apiError("validation_failed", 400);
       const response = await editFromPanel({ role, tenantId, appointment, body, now });
-      // Hole 1: a visit moved from the panel tells the patient its new time (best effort, never changes the answer).
-      if (response.status === 200 && body.appointmentDate !== undefined) {
+      // Hole 1: a visit moved from the panel tells the patient its new time (best effort, never changes the answer),
+      // unless the person unchecked "Avisar al paciente por WhatsApp" (#225, owner 2026-12-20).
+      if (response.status === 200 && body.appointmentDate !== undefined && wantsMoveNotice(body)) {
         await notifyMovedFromPanel(params.id, tenantId).catch((error: unknown) =>
           console.error("[panel] move notice failed", error instanceof Error ? error.name : "error"),
         );

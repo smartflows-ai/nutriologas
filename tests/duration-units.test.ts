@@ -103,6 +103,7 @@ test("the product form types the duration with a unit and the screens show it th
     "src/components/shop/ProductCard.tsx",
     "src/components/shop/BookingFlow.tsx",
     "src/components/admin/appointments/AppointmentCard.tsx",
+    "src/lib/visit-when.ts",
     "src/components/admin/appointments/AppointmentFormPanel.tsx",
     "src/components/shop/CustomerAppointmentsList.tsx",
     "src/app/(public)/producto/[slug]/page.tsx",

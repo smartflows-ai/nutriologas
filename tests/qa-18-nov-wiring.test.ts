@@ -50,9 +50,13 @@ test("the panel form no longer offers or sends booking for another person (#113)
 });
 
 test("the card asks the server rule before offering Recuperar or Reabrir (#113)", () => {
-  const card = read("src/components/admin/appointments/AppointmentCard.tsx");
-  assert.match(card, /onRestore && canOfferRestore\(/);
-  assert.match(card, /canOfferReopen\(appt\.status,/);
+  // #225: the rule both the card and the calendar's panel read.
+  const card = read("src/lib/visit-actions.ts");
+  assert.match(card, /access\.canRestore && canOfferRestore\(/);
+  assert.match(card, /canOfferReopen\(visit\.status,/);
+  for (const place of ["src/components/admin/appointments/AppointmentCard.tsx", "src/components/admin/appointments/calendar/VisitDetail.tsx"]) {
+    assert.match(read(place), /visitActionsOf\(/, place);
+  }
 });
 
 test("business pages describe themselves in the business language (#116)", () => {

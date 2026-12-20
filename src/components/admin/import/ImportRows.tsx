@@ -41,6 +41,8 @@ interface Props {
   /** Other rows with the same title that a copy of this row's name and phone would fill. */
   readonly copyCountOf: (eventId: string) => number;
   readonly onCopy: (eventId: string) => void;
+  /** The event opened from the agenda (#225): marked with a ring and brought into view. */
+  readonly focusId?: string | null;
 }
 
 // "Ready" is a plain check (#219, D5): a circle read as an option to pick, next to the real tick box. Imported and
@@ -106,7 +108,10 @@ function rowTint(hex: string | null): React.CSSProperties | undefined {
   return hex ? { backgroundColor: `color-mix(in srgb, ${hex} ${ROW_TINT_PERCENT}%, transparent)` } : undefined;
 }
 
-export default function ImportRows({ data, rows, selected, locale, disabled, onToggle, onEdit, copyCountOf, onCopy }: Props) {
+/** The marked row's element id, so the screen can bring it into view (#225). */
+export const FOCUS_ROW_ID = "import-focus-row";
+
+export default function ImportRows({ data, rows, selected, locale, disabled, onToggle, onEdit, copyCountOf, onCopy, focusId = null }: Props) {
   const { t } = useTranslation();
   const ti = t.importCalendar;
   const dateFmt = new Intl.DateTimeFormat(locale, { timeZone: data.timeZone, weekday: "short", day: "numeric", month: "short" });
@@ -168,7 +173,13 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
         const phone = phoneParts(edit.phone, edit.dial);
         const describedBy = (field: keyof typeof errors, extra = false) => (errors[field] || extra ? `${base}-${field}-msg` : undefined);
         return (
-          <li key={row.eventId} className="p-4 space-y-3" style={rowTint(hexOf.get(row.colorId ?? "") ?? null)}>
+          <li
+            key={row.eventId}
+            id={row.eventId === focusId ? FOCUS_ROW_ID : undefined}
+            aria-current={row.eventId === focusId ? "true" : undefined}
+            className={`p-4 space-y-3 scroll-mt-24 ${row.eventId === focusId ? "ring-2 ring-inset ring-primary" : ""}`}
+            style={rowTint(hexOf.get(row.colorId ?? "") ?? null)}
+          >
             {/* Line 1: the event as the calendar has it, and where this row stands. On a narrow screen it stacks (#207):
                 the box and the date (which may wrap), then the title and the status under the date, full width. From
                 sm it is one line, as approved. */}

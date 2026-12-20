@@ -12,10 +12,15 @@ test("the agenda list asks for the space name of the service", () => {
 });
 
 test("the card shows the space as a neutral label, only when the service has one", () => {
-  const card = read("src/components/admin/appointments/AppointmentCard.tsx");
-  assert.match(card, /appt\.product\?\.resources\?\.\[0\]\?\.resource\.name &&/);
+  // #225: the label lives in the pieces shared by the list card and the calendar's panel.
+  const card = read("src/components/admin/appointments/VisitParts.tsx");
+  assert.match(card, /const resourceName = appt\.product\?\.resources\?\.\[0\]\?\.resource\.name;/);
+  assert.match(card, /\{resourceName && \(/);
   assert.match(card, /<Layers size=\{12\}/);
   assert.doesNotMatch(card.slice(card.indexOf("Shared space of the service"), card.indexOf("Shared space of the service") + 500), /bg-primary|text-primary|#[0-9a-f]{6}/i);
+  for (const place of ["src/components/admin/appointments/AppointmentCard.tsx", "src/components/admin/appointments/calendar/VisitDetail.tsx"]) {
+    assert.match(read(place), /<VisitBadges appt=\{appt\}/, place);
+  }
 });
 
 test("the form's checkboxes use the themed checkbox, never accent-primary alone", () => {

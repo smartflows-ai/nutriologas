@@ -6,6 +6,9 @@ import { can } from "@/lib/permissions";
 import { patientKeyOf } from "@/lib/patient-key";
 import { parseAge, type Modality } from "@/lib/patient-intake";
 import { isPlausibleFullName } from "@/lib/full-name";
+import { isValidVisitMinutes } from "@/lib/visit-length";
+
+export { isValidVisitMinutes } from "@/lib/visit-length";
 
 type Role = string | null | undefined;
 
@@ -24,7 +27,8 @@ export type PanelRuleError =
   | "requester_phone_required"
   | "other_person_same_phone"
   | "field_not_allowed"
-  | "field_not_editable";
+  | "field_not_editable"
+  | "duration_invalid";
 
 export type RuleResult<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: PanelRuleError };
 
@@ -234,7 +238,25 @@ export interface PanelEdit {
   readonly clientEmail?: string | null;
   readonly modality?: Modality | null;
   readonly notes?: string | null;
+  /** The visit's own length (#225): sent alone when it is stretched on the agenda calendar. */
+  readonly durationMinutes?: number;
   readonly override: boolean;
+}
+
+/**
+ * Main's rule, with one exception (#225, arch). A new start or a new length asks the patient again: confirmation and
+ * reminder start over; another service with the same length at the same time keeps them, as before. The exception: a
+ * new length alone (stretched on the calendar, same start and same service) keeps them.
+ */
+export function resetsConfirmation(
+  before: { readonly appointmentDate: Date; readonly durationMinutes: number; readonly productId: string },
+  changes: { readonly appointmentDate?: Date; readonly durationMinutes?: number; readonly productId?: string }
+): boolean {
+  const startChanged = changes.appointmentDate !== undefined && changes.appointmentDate.getTime() !== before.appointmentDate.getTime();
+  const lengthChanged = changes.durationMinutes !== undefined && changes.durationMinutes !== before.durationMinutes;
+  const serviceChanged = changes.productId !== undefined && changes.productId !== before.productId;
+  if (startChanged) return true;
+  return lengthChanged && serviceChanged;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -285,6 +307,10 @@ export function parsePanelEdit(body: unknown, now: Date): RuleResult<PanelEdit> 
     const notes = parseNotes(b.notes);
     if (!notes.ok) return notes;
     out.notes = notes.data;
+  }
+  if (b.durationMinutes !== undefined) {
+    if (!isValidVisitMinutes(b.durationMinutes)) return { ok: false, error: "duration_invalid" };
+    out.durationMinutes = b.durationMinutes;
   }
   return { ok: true, data: out };
 }

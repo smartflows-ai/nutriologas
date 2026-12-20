@@ -3,7 +3,7 @@
 // Ticket #201: "Import from your calendar". Reads the business's main calendar (100 days back and ahead), lets the
 // person complete each row and tick the complete ones, shows a summary before saving, and imports in parts.
 // Nothing is written to the calendar and no message is sent. What is typed is lost on leaving without importing.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarArrowDown, ChevronLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react";
@@ -14,7 +14,8 @@ import { samePhoneOtherName } from "@/lib/import-rows";
 import { patientKeyOf } from "@/lib/patient-key";
 import { fill } from "@/lib/utils";
 import ImportFilters, { colorKey, type FilterState } from "./ImportFilters";
-import ImportRows, { type ListRow } from "./ImportRows";
+import ImportRows, { FOCUS_ROW_ID, type ListRow } from "./ImportRows";
+import { filtersShowing, focusPage, parseImportFocus } from "@/lib/import-focus";
 import ImportRangePicker, { type DayRange } from "./ImportRangePicker";
 import { resolveImportRange } from "@/lib/import-range";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
@@ -30,11 +31,21 @@ function countText(count: number, one: string, other: string): string {
   return count === 1 ? one : fill(other, { count });
 }
 
-export default function ImportScreen() {
+interface Props {
+  /** From the address, as typed: checked by parseImportFocus before any use (#225). */
+  readonly focusDay?: string | null;
+  readonly focusEvent?: string | null;
+}
+
+export default function ImportScreen({ focusDay = null, focusEvent = null }: Props) {
   const { t, lang } = useTranslation();
   const ti = t.importCalendar;
   const locale = lang === "en" ? "en-US" : "es-MX";
-  const table = useImportTable();
+  // The business zone from the layout: the date picker works even before the first read answers.
+  const zone = useBusinessTimeZone();
+  // Opened from one event of the agenda (#225): that day, that row. Bad values open the screen as always.
+  const [focus] = useState(() => parseImportFocus(focusDay, focusEvent, new Date(), zone));
+  const table = useImportTable(focus);
   const { data } = table;
   const [filters, setFilters] = useState<FilterState>({ showAllDay: false, showSeries: false, onlyPending: true, onlyColors: new Set() });
   const [page, setPage] = useState(0);
@@ -43,8 +54,6 @@ export default function ImportScreen() {
   // Dates the person picked while rows outside them had something typed: asked before reading them.
   const [pendingRange, setPendingRange] = useState<{ range: DayRange; lost: number } | null>(null);
   const router = useRouter();
-  // The business zone from the layout: the date picker works even before the first read answers.
-  const zone = useBusinessTimeZone();
 
   // What is typed lives only in this screen: warn before the tab closes or reloads.
   useEffect(() => {
@@ -118,6 +127,28 @@ export default function ImportScreen() {
   const pages = Math.max(1, Math.ceil(visible.length / pageSize));
   const current = Math.min(page, pages - 1);
   const pageRows = useMemo(() => visible.slice(current * pageSize, (current + 1) * pageSize), [visible, current, pageSize]);
+  // #225: the event opened from the agenda is shown even when a filter would hide it (a series without phone, a row
+  // already in Citas), then its page opens and the row comes into view, once.
+  const { focusId } = table;
+  const focusRow = focusId ? allRows.find(({ row }) => row.eventId === focusId) : undefined;
+  // Once: after that the filters are the person's again (an edit rebuilds the rows, an import changes the row's state).
+  const filteredToFocus = useRef(false);
+  useEffect(() => {
+    if (!focusRow || filteredToFocus.current) return;
+    filteredToFocus.current = true;
+    setFilters((current) => filtersShowing(current, focusRow.row, focusRow.state === "already" || focusRow.state === "imported"));
+  }, [focusRow]);
+  const pagedToFocus = useRef(false);
+  useEffect(() => {
+    if (!focusId || pagedToFocus.current) return;
+    const target = focusPage(visible.map((r) => r.row.eventId), focusId, pageSize);
+    if (target === null) return;
+    pagedToFocus.current = true;
+    setPage(target);
+    window.setTimeout(() => document.getElementById(FOCUS_ROW_ID)?.scrollIntoView({ block: "center" }), 0);
+  }, [focusId, visible, pageSize]);
+  const focusMissing = Boolean(focusId && data && !table.loading && !table.loadError && !focusRow);
+
   // Only the rows of the open page tick themselves (#219, D10): a row of another page has not been seen.
   const { showPage } = table;
   useEffect(() => {
@@ -301,6 +332,11 @@ export default function ImportScreen() {
         {fill(ti.windowLine, { from: formatDay(data.window.fromDay), to: formatDay(data.window.toDay), count: data.rows.length })}
       </p>
       {data.truncated && <p className="text-sm text-gray-700 dark:text-gray-200">{ti.truncated}</p>}
+      {focusMissing && (
+        <p role="status" className="text-sm text-gray-700 dark:text-gray-200">
+          {ti.focusMissing}
+        </p>
+      )}
 
       {data.rows.length === 0 ? (
         <p className="card p-6 text-gray-500 dark:text-gray-400">{ti.empty}</p>
@@ -363,6 +399,7 @@ export default function ImportScreen() {
               onEdit={table.setEdit}
               copyCountOf={table.copyCountOf}
               onCopy={table.copyToSameTitle}
+              focusId={focusId}
             />
           )}
 
