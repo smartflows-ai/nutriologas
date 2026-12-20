@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { getAppToken } from "@/lib/connected-apps";
 import { deleteCalendarEvent, getCalendarEvent, patchCalendarEvent } from "@/lib/google-calendar";
 import { syncCalendarDelete } from "@/lib/calendar-sync";
-import { calendarColorsFor, cancelSettingFor } from "@/lib/calendar-cancel-data";
+import { calendarColorSettingsFor, calendarColorsFor, cancelSettingFor } from "@/lib/calendar-cancel-data";
 import { isSyntheticEmail } from "@/lib/patient-intake";
 import {
   cancelCalendarEventCore,
@@ -18,6 +18,7 @@ import {
 const realDeps: CancelSyncDeps = {
   setting: cancelSettingFor,
   eventColor: async (tenantId) => (await calendarColorsFor(tenantId)).eventColorId,
+  handColors: async (tenantId) => (await calendarColorSettingsFor(tenantId)).handColors,
   googleToken: (tenantId) => getAppToken(tenantId, "GOOGLE"),
   readEvent: getCalendarEvent,
   patchEvent: (token, eventId, patch, sendUpdates) => patchCalendarEvent(token, eventId, patch, sendUpdates),

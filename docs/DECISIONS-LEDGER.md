@@ -5,6 +5,16 @@
 
 ---
 
+## 2026-12-20 — Claude — A visit can have its own color, in the app and in Google
+
+- Trigger (owner): paint a visit in a color that shows both in the app and in Google Calendar.
+- Decision (owner): chosen on both sides (the panel paints Google; a color painted in Google shows in the app). The own color wins over confirm; cancel still paints the cancel color (it frees the hour) and reopen brings the own color back. Inside #225.
+- Decision (owner, P4): the panel never offers the cancel color or the confirmed color. (P5): a switch "Respetar los colores que pongo a mano en Google", per business, off by default: off, confirm, cancel and reopen do exactly what they did for a color painted by hand; a panel color is respected always.
+- Decision (owner, P1–P3 with arch): only visits with a Google event (no column, no SQL); painting an imported event from the panel is allowed (the one exception to "never painted"); "Sin color propio" goes back to the visits' color, to the confirmed color on a confirmed visit, and on an imported event to the color it had before.
+- Arch's conditions: marks, never the value alone, decide what is ours (`naOwnColor`, `naRestColor`, `naColorOriginal`); the cancel color is never own; a panel paint clears our old confirmed mark; a rebuilt event carries the own color; the color is read before linked events are hidden, primary calendar only; the route reads the event first and creates nothing when it is gone.
+
+---
+
 ## 2026-12-20 — Claude — The calendar's visit panel reads top to bottom; "Cancelar" asks first
 
 - Trigger (owner): the calendar's detail panel reused the list's wide card in a narrow column (an empty date column, the buttons crowded in a corner). The list keeps its card.

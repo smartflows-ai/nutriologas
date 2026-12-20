@@ -3,6 +3,7 @@
 // The pieces of one visit shared by the list card (AppointmentCard) and the calendar's detail panel (VisitDetail,
 // #225): the status chip, the labels, the patient with their contact, and the notes. Each place arranges them its own
 // way; what shows, and when, is written once here (and the buttons once in src/lib/visit-actions.ts).
+import OwnColorDot, { useColorName } from "./OwnColorDot";
 import type { ReactNode } from "react";
 import { AlertTriangle, CalendarCheck, CalendarDays, CalendarX2, Layers, Loader2, Mail, MapPin, Phone, ShieldAlert, User, Video, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -132,6 +133,7 @@ export function VisitBadges({ appt, locale, warnings }: { readonly appt: Appoint
   const attention = useVisitWarnings(appt);
   const isExternal = isCalendarRow(appt);
   const resourceName = appt.product?.resources?.[0]?.resource.name;
+  const colorName = useColorName();
   return (
     <>
       {appt.source === "google" && (
@@ -143,6 +145,14 @@ export function VisitBadges({ appt, locale, warnings }: { readonly appt: Appoint
       {appt.source === "microsoft" && (
         <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-50 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
           Outlook
+        </span>
+      )}
+
+      {/* The visit's own color, from its Google event (plan color-de-cita): a dot with its name. */}
+      {appt.calendarColor?.colorId && (
+        <span className={FILLED_CHIP}>
+          <OwnColorDot colorId={appt.calendarColor.colorId} />
+          {t.agenda.ownColor.chip.replace("{name}", colorName(appt.calendarColor.colorId))}
         </span>
       )}
 

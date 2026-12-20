@@ -18,13 +18,14 @@ import { whenLineOf } from "@/lib/visit-when";
 import { panelActionsOf, visitActionsOf, type VisitActionKey } from "@/lib/visit-actions";
 import { StatusChip, VisitBadges, VisitNotes, VisitPeople, isCalendarRow, useActionLabel, useVisitWarnings } from "../VisitParts";
 import type { VisitViewProps } from "../AppointmentCard";
+import VisitColorPicker from "../VisitColorPicker";
 
 const BUTTON = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold transition-colors disabled:opacity-50";
 const FILL = `${BUTTON} bg-primary text-[color:var(--on-primary)] hover:opacity-90`;
 const LINE = `${BUTTON} border border-gray-300 dark:border-gray-700 text-gray-800 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800`;
 const DANGER = "inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50";
 
-export default function VisitDetail({ appt, locale, canNotes, busy, busyStatus = null, onStatus, onRequestConfirmation, onNotes, onEdit, onDelete, onRestore, importHref = null, mismatchFix = null }: VisitViewProps) {
+export default function VisitDetail({ appt, locale, canNotes, busy, busyStatus = null, onStatus, onRequestConfirmation, onNotes, onEdit, onDelete, onRestore, importHref = null, mismatchFix = null, onColorChanged }: VisitViewProps) {
   const { t } = useTranslation();
   const zone = useBusinessTimeZone();
   const actionLabel = useActionLabel(busy, busyStatus);
@@ -39,6 +40,14 @@ export default function VisitDetail({ appt, locale, canNotes, busy, busyStatus =
   const tiers = panelActionsOf(keys, appt, now);
   const title = appt.product?.name ?? t.agenda.consultFallback;
   const when = whenLineOf(appt, locale, zone, t.agenda.detail.allDay, t.productUi.durationUnits);
+  // "Color" (plan color-de-cita): an active visit still to come whose Google event was read; the server checks again.
+  const colorView = appt.calendarColor;
+  const canPaint =
+    !!onColorChanged &&
+    !!colorView &&
+    !appt.deletedAt &&
+    (appt.status === "PENDING" || appt.status === "CONFIRMED") &&
+    new Date(appt.appointmentDate).getTime() > now.getTime();
 
   /** One button in the given look (the first main one is filled with the business's color). */
   const button = (key: VisitActionKey, look: string): ReactNode => {
@@ -185,6 +194,8 @@ export default function VisitDetail({ appt, locale, canNotes, busy, busyStatus =
         <div className="flex flex-col gap-3">
           <VisitNotes appt={appt} canNotes={canNotes} locale={locale} full notesAction={notesButton || null} />
         </div>
+
+        {canPaint && colorView && onColorChanged && <VisitColorPicker appt={appt} view={colorView} onChanged={onColorChanged} />}
 
         {tiers.danger.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 dark:border-gray-800 pt-4">

@@ -12,6 +12,7 @@ import {
   getNativeBusyPeriods,
   syncCalendarCreate,
   syncCalendarDelete,
+  ownColorToCarry,
   type CalendarLink,
   type SyncTarget,
 } from "@/lib/calendar-sync";
@@ -154,6 +155,8 @@ export interface EventDetails {
 export async function replaceCalendarEvent(tenantId: string, visit: { id: string } & SyncTarget, event: EventDetails) {
   // An imported visit's event belongs to the business: never removed or replaced, and the link stays (#189).
   if (isImported(visit)) return null;
+  // Read before the delete: the rebuilt event keeps the visit's own color (plan color-de-cita, arch 3).
+  const ownColorId = await ownColorToCarry(tenantId, visit);
   const removed = await syncCalendarDelete(tenantId, visit);
   if (!removed) return null;
   const cleared = await prisma.appointment.updateMany({
@@ -162,7 +165,7 @@ export async function replaceCalendarEvent(tenantId: string, visit: { id: string
   });
   // Deleted in between: no new event for a hidden visit.
   if (cleared.count === 0) return null;
-  const synced = await syncCalendarCreate(tenantId, { ...event, bookingChannel: visit.bookingChannel });
+  const synced = await syncCalendarCreate(tenantId, { ...event, bookingChannel: visit.bookingChannel, ownColorId });
   if (!synced) return null;
   // Only an online visit keeps a video link; an in person event has none.
   const meetLink = event.modality === "IN_PERSON" ? null : synced.meetLink;

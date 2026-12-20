@@ -479,6 +479,8 @@ function CitasContent() {
     onDelete: canDelete ? setDeleting : undefined,
     onRestore: canDelete ? (a) => void restoreVisit(a) : undefined,
     importHref: canImport && importAvailable ? importLinkOf(appt, new Date(), zone) : null,
+    // "Color" in the panel (plan color-de-cita): who may move a visit may paint it; the agenda is read again after.
+    onColorChanged: canEdit ? refresh : undefined,
     mismatchFix: appt.importMismatch ? (
       <MismatchFix
         event={appt}

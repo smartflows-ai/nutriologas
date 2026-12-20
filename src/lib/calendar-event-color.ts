@@ -18,6 +18,8 @@ import {
 
 export const EVENT_COLOR_KEY = "eventColorId";
 export const CONFIRMED_COLOR_KEY = "confirmedColorId";
+/** The switch "Respetar los colores que pongo a mano en Google" (plan color-de-cita, owner P5): off when missing. */
+export const HAND_COLORS_KEY = "handColorsRespected";
 
 /** Google's palette ids, in Google's order ("1" to "11"). */
 export const GOOGLE_COLOR_IDS: readonly string[] = Object.keys(GOOGLE_EVENT_COLORS).sort((a, b) => Number(a) - Number(b));
@@ -46,6 +48,11 @@ export function eventColorOf(metadata: unknown): string | null {
 export function confirmedColorOf(metadata: unknown): string | null {
   const value = objectOf(metadata)[CONFIRMED_COLOR_KEY];
   return isGoogleColorId(value) ? value : null;
+}
+
+/** The switch for colors painted by hand in Google: only a stored true turns it on. */
+export function handColorsOf(metadata: unknown): boolean {
+  return objectOf(metadata)[HAND_COLORS_KEY] === true;
 }
 
 export function calendarColorsOf(metadata: unknown): CalendarColors {
@@ -86,10 +93,17 @@ export type CalendarSettingsInput =
       readonly setting: CancelSetting;
       readonly eventColorId: string | null;
       readonly confirmedColorId: string | null;
+      readonly handColors: boolean;
     }
   | {
       readonly ok: false;
-      readonly error: "invalid_mode" | "invalid_color" | "invalid_event_color" | "invalid_confirmed_color" | "same_color";
+      readonly error:
+        | "invalid_mode"
+        | "invalid_color"
+        | "invalid_event_color"
+        | "invalid_confirmed_color"
+        | "invalid_hand_colors"
+        | "same_color";
     };
 
 type ColorRead = { readonly ok: true; readonly value: string | null } | { readonly ok: false };
@@ -108,7 +122,7 @@ function colorInput(input: Record<string, unknown>, key: string, stored: string 
  */
 export function calendarSettingsInput(
   body: unknown,
-  stored: { readonly eventColorId: string | null; readonly confirmedColorId: string | null },
+  stored: { readonly eventColorId: string | null; readonly confirmedColorId: string | null; readonly handColors?: boolean },
 ): CalendarSettingsInput {
   const cancel = cancelSettingInput(body);
   if (!cancel.ok) return cancel;
@@ -120,13 +134,22 @@ export function calendarSettingsInput(
   const cancelColor = cancel.setting.mode === "keep" ? cancel.setting.colorId : null;
   const chosen = [cancelColor, event.value, confirmed.value].filter((id): id is string => id !== null);
   if (new Set(chosen).size !== chosen.length) return { ok: false, error: "same_color" };
-  return { ok: true, setting: cancel.setting, eventColorId: event.value, confirmedColorId: confirmed.value };
+  // The switch: absent keeps the stored value; only true or false is accepted.
+  const hand = HAND_COLORS_KEY in input ? input[HAND_COLORS_KEY] : stored.handColors === true;
+  if (typeof hand !== "boolean") return { ok: false, error: "invalid_hand_colors" };
+  return { ok: true, setting: cancel.setting, eventColorId: event.value, confirmedColorId: confirmed.value, handColors: hand };
 }
 
 /** A new metadata object with the visits' color set or removed; every other key is kept. The input is not changed. */
 export function withEventColor(metadata: unknown, eventColorId: string | null): Record<string, unknown> {
   const { [EVENT_COLOR_KEY]: _old, ...rest } = objectOf(metadata);
   return eventColorId ? { ...rest, [EVENT_COLOR_KEY]: eventColorId } : { ...rest };
+}
+
+/** A new metadata object with the switch on, or without it (off); every other key is kept. The input is not changed. */
+export function withHandColors(metadata: unknown, on: boolean): Record<string, unknown> {
+  const { [HAND_COLORS_KEY]: _old, ...rest } = objectOf(metadata);
+  return on ? { ...rest, [HAND_COLORS_KEY]: true } : { ...rest };
 }
 
 /** A new metadata object with the confirmed color set or removed (brand default); every other key is kept. */

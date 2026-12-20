@@ -18,7 +18,9 @@ import { checkWebVisitLimit } from "@/lib/booking-limit-data";
 import { parseBusinessHours, slotWithinHours } from "@/lib/business-hours";
 import { isBookable } from "@/lib/bookable";
 import { needsStaff } from "@/lib/item-handoff";
-import { dropLinkedExternal, fetchExternalAppointments } from "@/lib/external-calendar";
+import { dropLinkedExternal, fetchExternalAgenda } from "@/lib/external-calendar";
+import { calendarColorSettingsFor } from "@/lib/calendar-cancel-data";
+import { calendarColorViewOf, colorContextOf, ownColorChoices } from "@/lib/visit-own-color";
 import { agendaCounts, matchesAgendaFilter } from "@/lib/agenda-calendar-rows";
 import { omitReminderError } from "@/lib/reminder-state";
 import { optedOutKeysOf, whatsappPermissionOf } from "@/lib/whatsapp-permission";
@@ -149,7 +151,7 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
     appointmentDate: a.appointmentDate.toISOString(),
     createdAt: a.createdAt.toISOString(),
   });
-  const formattedNative = nativeAppointments.map(format);
+  let formattedNative: any[] = nativeAppointments.map(format);
   const formattedDeleted = deletedAppointments.map(({ trail, ...a }) => ({
     ...format(a),
     deletedAt: a.deletedAt?.toISOString() ?? null,
@@ -159,7 +161,9 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   // Calendar events that mirror a native booking are already listed as native rows; skip them here.
   let externalAppointments: any[] = [];
   try {
-    const fetched = await fetchExternalAppointments(tenantId, start.toISOString(), end.toISOString());
+    const { items: fetched, eventMarks } = await fetchExternalAgenda(tenantId, start.toISOString(), end.toISOString());
+    // Each visit's own color, from its Google event (plan color-de-cita). Google not read: no color, no error.
+    if (eventMarks) formattedNative = await withCalendarColors(tenantId, formattedNative, eventMarks);
     // External events reuse internalNotes for the event location; same rule as native rows.
     externalAppointments = dropLinkedExternal(fetched, linkedEventKeys(nativeAppointments)).map((e) =>
       omitClinicalNotes(role, e),
@@ -237,6 +241,32 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
     days,
     timeZone: zone,
   });
+}
+
+/**
+ * Adds `calendarColor` to each visit linked to an event on the primary Google calendar (plan color-de-cita): its own
+ * color, if any, and the colors the panel offers. A failure leaves the rows as they were.
+ */
+async function withCalendarColors(
+  tenantId: string,
+  rows: any[],
+  eventMarks: ReadonlyMap<string, import("@/lib/visit-own-color").ColorMarks>,
+): Promise<any[]> {
+  try {
+    const [{ colors, handColors }, tenant] = await Promise.all([
+      calendarColorSettingsFor(tenantId),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { theme: { select: { primaryColor: true } } } }),
+    ]);
+    const ctx = colorContextOf(colors, handColors);
+    const choices = ownColorChoices(colors, tenant?.theme?.primaryColor ?? null);
+    return rows.map((row) => {
+      const marks = row.externalProvider === "GOOGLE" && row.externalEventId ? eventMarks.get(row.externalEventId) : undefined;
+      return marks ? { ...row, calendarColor: calendarColorViewOf(marks, ctx, choices) } : row;
+    });
+  } catch (err) {
+    console.warn("[GET /api/appointments] Could not read the calendar colors:", err instanceof Error ? err.message : "error");
+    return rows;
+  }
 }
 
 export async function GET(req: NextRequest) {

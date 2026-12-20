@@ -850,6 +850,8 @@ export interface Translations {
         confirmedColorDesc: string;
         confirmedColorBrand: string;
         confirmedColorBrandNone: string;
+        handColorsTitle: string;
+        handColorsDesc: string;
         previewLoading: string;
         saving: string;
         confirmOne: string;
@@ -1703,6 +1705,15 @@ export interface Translations {
       patient: string;
       allDay: string;
     };
+    ownColor: {
+      title: string;
+      none: string;
+      chip: string;
+      byHand: string;
+      hint: string;
+      saved: string;
+      failed: string;
+    };
     cancelAsk: {
       title: string;
       patient: string;
@@ -2514,6 +2525,11 @@ export interface Translations {
     cancel_color_invalid: string;
     event_color_invalid: string;
     confirmed_color_invalid: string;
+    hand_colors_invalid: string;
+    calendar_color_invalid: string;
+    calendar_color_not_allowed: string;
+    calendar_color_gone: string;
+    calendar_color_failed: string;
     calendar_colors_same: string;
     quick_service_name_required: string;
     quick_service_duration_required: string;

@@ -12,7 +12,9 @@ import {
   confirmedColorExclusions,
   eventColorChoices,
   eventColorOf,
+  handColorsOf,
   withEventColor,
+  withHandColors,
 } from "../src/lib/calendar-event-color";
 import { googleColorChange, googleColorIdFor, nearestPaletteId } from "../src/lib/calendar-color";
 
@@ -44,15 +46,32 @@ test("save: both colors checked together; the same color twice is refused", () =
     setting: { mode: "keep", colorId: "11" },
     eventColorId: "2",
     confirmedColorId: null,
+    handColors: false,
   });
   assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "11", eventColorId: "11" }, NONE), { ok: false, error: "same_color" });
-  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "11" }, NONE), { ok: true, setting: { mode: "delete" }, eventColorId: "11", confirmedColorId: null });
-  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: null }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: null, confirmedColorId: null });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "11" }, NONE), { ok: true, setting: { mode: "delete" }, eventColorId: "11", confirmedColorId: null, handColors: false });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: null }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: null, confirmedColorId: null, handColors: false });
   assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "99" }, NONE), { ok: false, error: "invalid_event_color" });
   // An older window that does not send the event color keeps the stored one.
-  assert.deepEqual(calendarSettingsInput({ mode: "delete" }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: "4", confirmedColorId: null });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete" }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: "4", confirmedColorId: null, handColors: false });
   assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "6" }, { eventColorId: "6", confirmedColorId: null }), { ok: false, error: "same_color" });
   assert.deepEqual(calendarSettingsInput({ mode: "other" }, NONE), { ok: false, error: "invalid_mode" });
+});
+
+test("save: the hand-colors switch (plan color-de-cita): a missing key keeps the stored value; only true or false", () => {
+  const on = calendarSettingsInput({ mode: "delete", handColorsRespected: true }, NONE);
+  assert.equal(on.ok && on.handColors, true);
+  const kept = calendarSettingsInput({ mode: "delete" }, { ...NONE, handColors: true });
+  assert.equal(kept.ok && kept.handColors, true);
+  assert.equal((calendarSettingsInput({ mode: "delete" }, NONE) as { handColors?: boolean }).handColors, false);
+  assert.deepEqual(calendarSettingsInput({ mode: "delete", handColorsRespected: "yes" }, NONE), { ok: false, error: "invalid_hand_colors" });
+});
+
+test("metadata: the switch is stored only when on and read as off when missing", () => {
+  assert.equal(handColorsOf({}), false);
+  assert.equal(handColorsOf({ handColorsRespected: "true" }), false);
+  assert.equal(handColorsOf(withHandColors({ cancelEventMode: "keep" }, true)), true);
+  assert.deepEqual(withHandColors({ cancelEventMode: "keep", handColorsRespected: true }, false), { cancelEventMode: "keep" });
 });
 
 test("metadata: the event color is written or removed, every other key kept, the input untouched", () => {

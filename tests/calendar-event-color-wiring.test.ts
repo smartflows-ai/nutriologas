@@ -30,7 +30,8 @@ const ROUTE = read("src/app/api/apps/calendar/settings/route.ts");
 
 test("create: Google gets the chosen color; every new event goes through syncCalendarCreate", () => {
   assert.match(GOOGLE, /\.\.\.\(event\.colorId \? \{ colorId: event\.colorId \} : \{\}\)/);
-  assert.match(SYNC, /const \{ eventColorId \} = await calendarColorsFor\(tenantId\);[\s\S]{0,700}colorId: eventColorId,/);
+  // With its mark, or an own color carried from the event it replaces (plan color-de-cita).
+  assert.match(SYNC, /const \{ eventColorId \} = await calendarColorsFor\(tenantId\);\s*const color = createColorOf\(input\.ownColorId \?\? null, eventColorId\);[\s\S]{0,700}colorId: color\.colorId,\s*privateMarks: color\.private,/);
   // New visit, restore after a delete, and an event rebuilt on a change of modality or email.
   assert.deepEqual(callersOf("syncCalendarCreate"), [
     "src/lib/appointments-panel-service.ts",
@@ -47,19 +48,29 @@ test("create: Google gets the chosen color; every new event goes through syncCal
 test("confirmed: one computation (chosen, else the brand skipping the other two); unconfirm returns to the event color", () => {
   // The rule computes it; the sync paints it and the window names it with the same function (v12).
   assert.deepEqual(callersOf("googleColorIdFor"), ["src/lib/calendar-event-color.ts"]);
-  assert.deepEqual(callersOf("confirmedColorFor"), ["src/components/admin/apps/CalendarCancelSettings.tsx", "src/lib/calendar-sync.ts"]);
+  assert.deepEqual(callersOf("confirmedColorFor"), [
+    "src/components/admin/apps/CalendarCancelSettings.tsx",
+    "src/lib/calendar-sync.ts",
+    // The panel's "Color" leaves it out and goes back to it (plan color-de-cita).
+    "src/lib/visit-own-color-core.ts",
+    "src/lib/visit-own-color.ts",
+  ]);
   assert.match(SYNC, /const ours = confirmedColorFor\(mark\.primaryColor, colors\);/);
-  assert.match(SYNC, /googleColorChange\(current, ours, mark\.confirmed, colors\.eventColorId\)/);
+  // The same paint, except over a respected own color (plan color-de-cita).
+  assert.match(SYNC, /confirmColorPatch\(colorMarksOf\(event\), ours, mark\.confirmed, colorContextOf\(colors, handColors\)\)/);
 });
 
 test("reopen: the chosen color replaces our cancel paint", () => {
-  assert.match(CORE, /reopenPaintPatch\(paintStateOf\(event\), addEmail, await deps\.eventColor\(tenantId\)\)/);
+  assert.match(CORE, /const eventColorId = await deps\.eventColor\(tenantId\);/);
+  assert.match(CORE, /reopenPaintPatch\(paintStateOf\(event\), addEmail, eventColorId, beforeMode\)/);
 });
 
 test("settings: the three colors saved together; the cancel time only moves when the cancel setting changes", () => {
-  assert.match(ROUTE, /calendarSettingsInput\(body, stored\)/);
+  assert.match(ROUTE, /calendarSettingsInput\(body, \{ \.\.\.stored, handColors: handColorsOf\(connection\.metadata\) \}\)/);
   assert.match(ROUTE, /sameCancelSetting\(stored\.cancel, input\.setting\)/);
   assert.match(ROUTE, /withConfirmedColor\(withEventColor\(withCancel, input\.eventColorId\), input\.confirmedColorId\)/);
+  // The hand-colors switch is saved with them and never moves the cancel time (plan color-de-cita).
+  assert.match(ROUTE, /withHandColors\(\s*withConfirmedColor/);
   // The brand color comes from the session's business only.
   assert.match(ROUTE, /brandColor: await brandColorOf\(access\.tenantId\)/);
   assert.doesNotMatch(ROUTE, /cancelColorClash|googleColorIdFor/);

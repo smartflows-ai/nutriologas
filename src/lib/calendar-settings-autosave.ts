@@ -14,6 +14,8 @@ export interface SavedSettings {
   readonly eventColorId: string | null;
   /** Null: the brand default. */
   readonly confirmedColorId: string | null;
+  /** "Respetar los colores que pongo a mano en Google" (plan color-de-cita); missing: off. Never asks: it frees nothing. */
+  readonly handColors?: boolean;
 }
 
 export type CountResult = { readonly kind: "count"; readonly count: number } | { readonly kind: "unknown" };
@@ -58,6 +60,11 @@ export function withCancelColorChoice(current: SavedSettings, colorId: CancelCol
 /** The confirmed color chosen (null: the brand default). The window only offers colors that clash with nothing. */
 export function withConfirmedColorChoice(current: SavedSettings, confirmedColorId: string | null): SavedSettings {
   return { ...current, confirmedColorId };
+}
+
+/** The hand-colors switch flipped (plan color-de-cita): saved at once, like the visits' color. */
+export function withHandColorsChoice(current: SavedSettings, on: boolean): SavedSettings {
+  return { ...current, handColors: on };
 }
 
 /** Whether the choice puts a cancel color in use that was not in use before: events of that color would turn free. */

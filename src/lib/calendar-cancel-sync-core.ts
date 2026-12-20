@@ -6,6 +6,7 @@
 import { isImported } from "@/lib/calendar-import-rule";
 import { cancelActionFor, type CancelSetting } from "@/lib/calendar-cancel-mode";
 import { cancelPaintPatch, paintStateOf, reopenPaintPatch, sendUpdatesFor, type EventPatch } from "@/lib/calendar-cancel-paint";
+import { colorMarksOf, reopenBeforeOf } from "@/lib/visit-own-color";
 
 export interface CancelVisit {
   readonly id: string;
@@ -18,6 +19,8 @@ export interface CancelSyncDeps {
   setting(tenantId: string): Promise<CancelSetting>;
   /** The visits' color chosen by the admin (plan §C); null: none, the event gets back the color it had. */
   eventColor(tenantId: string): Promise<string | null>;
+  /** The switch "Respetar los colores que pongo a mano en Google" (plan color-de-cita); missing: off. */
+  handColors?(tenantId: string): Promise<boolean>;
   googleToken(tenantId: string): Promise<string | null>;
   /** The raw Google event, or null when it is gone (404, 410). Other failures throw. */
   readEvent(token: string, eventId: string): Promise<any | null>;
@@ -89,7 +92,15 @@ export async function reopenCalendarEventCore(deps: CancelSyncDeps, tenantId: st
       return "gone";
     }
     const addEmail = imported ? null : await deps.patientEmail(tenantId, visit.id);
-    const patch = reopenPaintPatch(paintStateOf(event), addEmail, await deps.eventColor(tenantId));
+    const eventColorId = await deps.eventColor(tenantId);
+    // The color it had comes back when it was the visit's own color (plan color-de-cita, arch 4).
+    const setting = await deps.setting(tenantId);
+    const beforeMode = reopenBeforeOf(colorMarksOf(event), {
+      cancelColorId: setting.mode === "keep" ? setting.colorId : null,
+      eventColorId,
+      handColors: deps.handColors ? await deps.handColors(tenantId) : false,
+    });
+    const patch = reopenPaintPatch(paintStateOf(event), addEmail, eventColorId, beforeMode);
     if (!patch) return "unmarked";
     await deps.patchEvent(token, visit.externalEventId, patch, sendUpdatesFor(patch));
     return "restored";

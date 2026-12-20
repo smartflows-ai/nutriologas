@@ -10,7 +10,14 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { apiError } from "@/lib/api-errors";
 import { cancelSettingsAccess, sameCancelSetting, withCancelSetting } from "@/lib/calendar-cancel-mode";
-import { calendarColorsOf, calendarSettingsInput, withConfirmedColor, withEventColor } from "@/lib/calendar-event-color";
+import {
+  calendarColorsOf,
+  calendarSettingsInput,
+  handColorsOf,
+  withConfirmedColor,
+  withEventColor,
+  withHandColors,
+} from "@/lib/calendar-event-color";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +28,7 @@ const INPUT_ERROR = {
   invalid_color: "cancel_color_invalid",
   invalid_event_color: "event_color_invalid",
   invalid_confirmed_color: "confirmed_color_invalid",
+  invalid_hand_colors: "hand_colors_invalid",
   same_color: "calendar_colors_same",
 } as const;
 
@@ -48,6 +56,7 @@ export async function GET() {
       setting: colors.cancel,
       eventColorId: colors.eventColorId,
       confirmedColorId: colors.confirmedColorId,
+      handColors: handColorsOf(connection.metadata),
       brandColor: await brandColorOf(access.tenantId),
     });
   } catch (err) {
@@ -69,19 +78,28 @@ export async function PATCH(req: NextRequest) {
     const connection = await googleConnectionOf(access.tenantId);
     if (!connection) return apiError("calendar_not_connected", 404);
     const stored = calendarColorsOf(connection.metadata);
-    const input = calendarSettingsInput(body, stored);
+    const input = calendarSettingsInput(body, { ...stored, handColors: handColorsOf(connection.metadata) });
     if (!input.ok) return apiError(INPUT_ERROR[input.error], 400);
     // The cancel time is the floor of the sweeper's locks (P11): it only moves when the cancel setting itself changes.
     const withCancel = sameCancelSetting(stored.cancel, input.setting)
       ? connection.metadata
       : withCancelSetting(connection.metadata, input.setting, new Date());
-    const metadata = withConfirmedColor(withEventColor(withCancel, input.eventColorId), input.confirmedColorId);
+    // The hand-colors switch (plan color-de-cita) is saved like the colors: it never moves the cancel time.
+    const metadata = withHandColors(
+      withConfirmedColor(withEventColor(withCancel, input.eventColorId), input.confirmedColorId),
+      input.handColors,
+    );
     // Scoped by tenant and provider as well as the row id: never another business's connection.
     await prisma.connectedApp.updateMany({
       where: { id: connection.id, tenantId: access.tenantId, provider: "GOOGLE" },
       data: { metadata: metadata as object },
     });
-    return NextResponse.json({ setting: input.setting, eventColorId: input.eventColorId, confirmedColorId: input.confirmedColorId });
+    return NextResponse.json({
+      setting: input.setting,
+      eventColorId: input.eventColorId,
+      confirmedColorId: input.confirmedColorId,
+      handColors: input.handColors,
+    });
   } catch (err) {
     console.error("[calendar/settings] Could not save the setting:", err instanceof Error ? err.message : "error");
     return apiError("internal_error", 500);

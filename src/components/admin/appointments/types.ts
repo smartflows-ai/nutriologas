@@ -14,7 +14,17 @@ export interface TrailEntry {
   readonly by: string | null;
 }
 
+/** A visit's own color, read from its Google event (plan color-de-cita), and the colors the panel offers. */
+export interface CalendarColorView {
+  colorId: string | null;
+  /** "panel": chosen in the app; "hand": painted in Google; null: no own color. */
+  by: "panel" | "hand" | null;
+  choices: readonly string[];
+}
+
 export interface AppointmentItem {
+  /** Present when the visit's Google event was read (plan color-de-cita). */
+  calendarColor?: CalendarColorView;
   id: string;
   source?: "native" | "google" | "microsoft";
   tenantId: string;

@@ -3,7 +3,7 @@
 // Used by internal API endpoints that n8n calls.
 
 import { clinicDateTime } from "./clinic-time";
-import type { GoogleEventColor } from "@/lib/calendar-color";
+import { colorPatchBody, type ColorPatch } from "@/lib/visit-own-color";
 import { fetchEventPages } from "./google-event-pages";
 
 // Wall-clock times here are the business's own (Tenant.timeZone, ticket #111): every function receives the zone.
@@ -82,8 +82,10 @@ export async function createCalendarEvent(
     location?: string;
     /** The business zone (IANA), so the event shows in the business's hours. */
     timeZone: string;
-    /** The visits' color chosen by the admin (plan §C); none: the calendar's own color. */
+    /** The visits' color chosen by the admin (plan §C), or an own color carried over; none: the calendar's own color. */
     colorId?: string | null;
+    /** Our hidden marks for that color (plan color-de-cita): who put it. */
+    privateMarks?: Readonly<Record<string, string>>;
   }
 ): Promise<any> {
   const withMeet = event.withMeet !== false;
@@ -107,6 +109,9 @@ export async function createCalendarEvent(
         end: { dateTime: event.endDateTime, timeZone: event.timeZone },
         attendees: event.attendeeEmail ? [{ email: event.attendeeEmail }] : undefined,
         ...(event.colorId ? { colorId: event.colorId } : {}),
+        ...(event.privateMarks && Object.keys(event.privateMarks).length > 0
+          ? { extendedProperties: { private: event.privateMarks } }
+          : {}),
         conferenceData: withMeet
           ? {
               createRequest: {
@@ -460,25 +465,32 @@ export function buildConfirmationEmail(eventData: {
 </html>`;
 }
 
-// The color we wrote is remembered on the event itself, so a color the business set by hand is never removed.
-const COLOR_MARK = "naConfirmedColor";
 const eventUrl = (eventId: string) => `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`;
 
-export async function getCalendarEventColor(accessToken: string, eventId: string): Promise<GoogleEventColor> {
-  const res = await fetch(eventUrl(eventId), { headers: { Authorization: `Bearer ${accessToken}` } });
-  if (!res.ok) throw new Error(`Failed to read event: ${res.status}`);
-  const event = await res.json();
-  return { colorId: event.colorId ?? null, mark: event.extendedProperties?.private?.[COLOR_MARK] ?? null };
-}
-
-/** Writes the color (null removes it) and our mark. No attendee is notified. */
-export async function setCalendarEventColor(accessToken: string, eventId: string, next: GoogleEventColor): Promise<void> {
-  const res = await fetch(eventUrl(eventId), {
+/**
+ * Writes a color and our marks (visit-own-color.ts): the color we wrote is remembered on the event itself, so a color
+ * the business set by hand is never taken for ours. No attendee is notified.
+ */
+export async function setCalendarEventColor(accessToken: string, eventId: string, patch: ColorPatch): Promise<void> {
+  const res = await fetch(`${eventUrl(eventId)}?sendUpdates=none`, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ colorId: next.colorId, extendedProperties: { private: { [COLOR_MARK]: next.mark } } }),
+    body: JSON.stringify(colorPatchBody(patch)),
   });
-  if (!res.ok) throw new Error(`Failed to color event: ${res.status}`);
+  if (!res.ok) throw new Error(`Failed to color event: ${res.status}${await googleReasonOf(res)}`);
+}
+
+/** Google's reason for a refusal, for the server log only: its message and first reason, cut to 200 characters. */
+async function googleReasonOf(res: Response): Promise<string> {
+  try {
+    const body = await res.json();
+    const message = typeof body?.error?.message === "string" ? body.error.message : "";
+    const reason = typeof body?.error?.errors?.[0]?.reason === "string" ? body.error.errors[0].reason : "";
+    const text = [reason, message].filter(Boolean).join(": ").slice(0, 200);
+    return text ? ` (${text})` : "";
+  } catch {
+    return "";
+  }
 }
 
 /** The event as Google holds it, or null when it is gone (404 or 410). Any other failure throws. */

@@ -53,7 +53,7 @@ test("choices: Google's colors minus the visits' color and the cancel color in u
 test("saving: the three colors are checked together; a missing key keeps the stored one", () => {
   const stored = { eventColorId: "5", confirmedColorId: "7" };
   const ok = calendarSettingsInput({ mode: "keep", colorId: "11", eventColorId: "5", confirmedColorId: "2" }, stored);
-  assert.deepEqual(ok, { ok: true, setting: { mode: "keep", colorId: "11" }, eventColorId: "5", confirmedColorId: "2" });
+  assert.deepEqual(ok, { ok: true, setting: { mode: "keep", colorId: "11" }, eventColorId: "5", confirmedColorId: "2", handColors: false });
   const kept = calendarSettingsInput({ mode: "delete", eventColorId: "5" }, stored);
   assert.equal(kept.ok && kept.confirmedColorId, "7");
   assert.deepEqual(calendarSettingsInput({ mode: "delete", confirmedColorId: "5" }, stored), { ok: false, error: "same_color" });

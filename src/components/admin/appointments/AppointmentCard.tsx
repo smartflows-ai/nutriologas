@@ -37,6 +37,8 @@ export interface VisitViewProps {
   importHref?: string | null;
   /** The fixes of an event marked "No coincide con la cita" (#225, MismatchFix), shown with the event's buttons. */
   mismatchFix?: ReactNode;
+  /** Present for roles that may move visits: "Color" in the panel saves, then the page reads again (plan color-de-cita). */
+  onColorChanged?: () => void;
 }
 
 const TEXT_ACTION = "inline-flex items-center gap-1 px-2 py-1.5 min-h-11 sm:min-h-0 rounded-xl text-xs transition-colors disabled:opacity-50";

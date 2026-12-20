@@ -9,6 +9,14 @@ import { CANCELLED_IN_CALENDAR, calendarEventStatus, type CalendarEventStatus } 
 import { cancelSettingFor } from "@/lib/calendar-cancel-data";
 import { agendaCancelMarks, isPrimaryCalendar } from "@/lib/calendar-cancel-rule";
 import { googleAllDaySpan, outlookAllDaySpan, type AllDaySpan } from "@/lib/calendar-all-day";
+import { colorMarksOf, type ColorMarks } from "@/lib/visit-own-color";
+
+/** The external rows, and the color and marks of every event on the primary Google calendar (plan color-de-cita). */
+export interface ExternalAgenda {
+  readonly items: ExternalAppointmentItem[];
+  /** By event id; null when Google was not read (Outlook, no connection, a failure): no color is shown. */
+  readonly eventMarks: ReadonlyMap<string, ColorMarks> | null;
+}
 
 export interface ExternalAppointmentItem {
   id: string;
@@ -61,12 +69,18 @@ export async function fetchExternalAppointments(
   timeMin?: string,
   timeMax?: string
 ): Promise<ExternalAppointmentItem[]> {
+  return (await fetchExternalAgenda(tenantId, timeMin, timeMax)).items;
+}
+
+/** The same rows, with the color of each event on the primary Google calendar, read before any row is hidden. */
+export async function fetchExternalAgenda(tenantId: string, timeMin?: string, timeMax?: string): Promise<ExternalAgenda> {
+  const none: ExternalAgenda = { items: [], eventMarks: null };
   try {
     const provider = await getConnectedProvider(tenantId, ["GOOGLE", "MICROSOFT"]);
-    if (!provider) return [];
+    if (!provider) return none;
 
     const accessToken = await getAppToken(tenantId, provider);
-    if (!accessToken) return [];
+    if (!accessToken) return none;
 
     // Default time range: 3 months past to 3 months future
     const now = new Date();
@@ -74,14 +88,26 @@ export async function fetchExternalAppointments(
     const max = timeMax || new Date(now.getTime() + 90 * 86400000).toISOString();
 
     if (provider === "GOOGLE") {
-      return withoutImportedEvents(tenantId, await fetchGoogleCalendarAppointments(tenantId, accessToken, min, max));
-    } else {
-      return await fetchMicrosoftCalendarAppointments(tenantId, accessToken, min, max);
+      const google = await fetchGoogleCalendarAppointments(tenantId, accessToken, min, max);
+      // The color goes with its visit (plan color-de-cita, arch 6): read here, before linked events are hidden.
+      return { items: await withoutImportedEvents(tenantId, google), eventMarks: primaryEventMarks(google) };
     }
+    return { items: await fetchMicrosoftCalendarAppointments(tenantId, accessToken, min, max), eventMarks: null };
   } catch (err) {
     console.warn("[fetchExternalAppointments] Error loading external appointments:", err);
-    return [];
+    return none;
   }
+}
+
+/** The color and our marks of each event on the primary calendar, the only one the app writes. */
+function primaryEventMarks(items: GoogleItem[]): Map<string, ColorMarks> {
+  return new Map(
+    items.flatMap((item) => {
+      const event = item._event as { onPrimary?: boolean; colorId?: string | null; marks?: Record<string, unknown> | null } | undefined;
+      if (!event?.onPrimary) return [];
+      return [[item.externalEventId, colorMarksOf({ colorId: event.colorId, extendedProperties: { private: event.marks } })] as const];
+    }),
+  );
 }
 
 type GoogleItem = ExternalAppointmentItem & { _event?: unknown };
@@ -192,6 +218,8 @@ async function fetchGoogleCalendarAppointments(
         end: item.end,
         colorId: item.colorId ?? null,
         onPrimary: isPrimaryCalendar(item._calendarId, primaryCalEmail),
+        // Our hidden color marks (plan color-de-cita): who put the color.
+        marks: item.extendedProperties?.private ?? null,
       },
       tenantId,
       userId: `ext_google_${item.id}`,
