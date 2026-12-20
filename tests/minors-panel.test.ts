@@ -67,6 +67,7 @@ function fakeDeps(policy: PanelTenant["minorsPolicy"], current: VisitRow = visit
     hasCalendar: async () => false,
     updateEvent: async () => true,
     reopenEvent: async () => "none",
+    moveImportedEvent: async () => ({ synced: true }),
     replaceEvent: async (_t, v) => v,
     reloadVisit: async () => current,
     freeSlots: async () => [],

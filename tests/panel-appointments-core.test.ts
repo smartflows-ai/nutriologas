@@ -63,10 +63,11 @@ interface Calls {
   eventsReplaced: number;
   freeSlots: { exclude?: unknown }[];
   guestPhones: string[];
+  movedImported: { before: VisitRow; after: VisitRow }[];
 }
 
 function fakeDeps(overrides: Partial<PanelDeps> = {}): { deps: PanelDeps; calls: Calls } {
-  const calls: Calls = { created: [], updated: [], reopened: [], eventsUpdated: [], eventsReplaced: 0, freeSlots: [], guestPhones: [] };
+  const calls: Calls = { created: [], updated: [], reopened: [], eventsUpdated: [], eventsReplaced: 0, freeSlots: [], guestPhones: [], movedImported: [] };
   const deps: PanelDeps = {
     findProduct: async (_t, id) => (id === "p1" ? PRODUCT : null),
     guestUserId: async (_t, phone) => {
@@ -92,6 +93,10 @@ function fakeDeps(overrides: Partial<PanelDeps> = {}): { deps: PanelDeps; calls:
       return true;
     },
     reopenEvent: async () => "none",
+    moveImportedEvent: async (_t, before, after) => {
+      calls.movedImported.push({ before, after });
+      return { synced: true };
+    },
     replaceEvent: async (_t, v) => {
       calls.eventsReplaced++;
       return { ...v, externalEventId: "evt-2" } as VisitRow;
@@ -334,23 +339,52 @@ test("a status change that is not a reopen does nothing here", async () => {
   assert.equal(calls.reopened.length + calls.eventsReplaced, 0);
 });
 
-// ── Imported visits (ticket #189 part 1): the panel changes the visit, never the business's Google event ──────────
+// ── Imported visits (ticket #189; plan importadas-mover-google part 1 v14): a move reaches the event, only its time ──
 
 const imported = (overrides: Partial<VisitRow> = {}) => visit({ bookingChannel: "IMPORT", ...overrides });
 
-test("moving an imported visit: saved, zero calendar calls, the answer says it came from the calendar", async () => {
+test("moving an imported visit: saved, its event follows through the move path only (owner, 19-dic)", async () => {
   const { deps, calls } = fakeDeps();
+  const before = imported();
   const res = await editCore(
-    { role: "STAFF", tenantId: "t1", appointment: imported(), body: { appointmentDate: "2026-11-16T11:00:00-06:00" }, now: NOW },
+    { role: "STAFF", tenantId: "t1", appointment: before, body: { appointmentDate: "2026-11-16T11:00:00-06:00" }, now: NOW },
     deps
   );
   assert.equal(res.status, 200);
   assert.equal(calls.updated.length, 1);
   assert.equal(calls.eventsUpdated.length, 0);
   assert.equal(calls.eventsReplaced, 0);
+  assert.equal(calls.movedImported.length, 1);
+  assert.equal(calls.movedImported[0].before.appointmentDate.getTime(), before.appointmentDate.getTime());
+  assert.equal(calls.movedImported[0].after.appointmentDate.toISOString(), "2026-11-16T17:00:00.000Z");
   assert.equal(res.body.calendarSynced, true);
   assert.equal(res.body.calendarState, "imported");
   assert.equal(res.body.externalEventId, "evt-1");
+  assert.equal(res.body.calendarNote, undefined);
+});
+
+test("moving an imported visit whose event was changed in the calendar: saved, and the answer says so", async () => {
+  const { deps } = fakeDeps({ moveImportedEvent: async () => ({ synced: false, note: "calendar_changed" }) });
+  const res = await editCore(
+    { role: "STAFF", tenantId: "t1", appointment: imported(), body: { appointmentDate: "2026-11-16T11:00:00-06:00" }, now: NOW },
+    deps
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.body.calendarSynced, false);
+  assert.equal(res.body.calendarNote, "calendar_changed");
+});
+
+test("moving an imported visit whose event is gone: the stored visit (link cleared) is what comes back (owner, Q29)", async () => {
+  const { deps } = fakeDeps({
+    moveImportedEvent: async () => ({ synced: true, linkCleared: true }),
+    reloadVisit: async (_t, id) => imported({ id, externalProvider: null, externalEventId: null }),
+  });
+  const res = await editCore(
+    { role: "STAFF", tenantId: "t1", appointment: imported(), body: { appointmentDate: "2026-11-16T11:00:00-06:00" }, now: NOW },
+    deps
+  );
+  assert.equal(res.body.externalEventId, null);
+  assert.equal(res.body.calendarSynced, true);
 });
 
 test("editing the text or the modality of an imported visit never touches its event", async () => {

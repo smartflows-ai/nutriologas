@@ -29,8 +29,11 @@ interface Options {
   readonly target: FormTarget;
   /** Owner only: may save outside business hours or on top of another visit after confirming. */
   readonly canOverbook: boolean;
-  /** `calendarSynced: false` when a connected calendar could not be updated (the visit itself was saved). */
-  readonly onSaved: (kind: "created" | "updated", calendarSynced: boolean) => void;
+  /**
+   * `calendarSynced: false` when a connected calendar could not be updated (the visit itself was saved). `note`
+   * "calendar_changed": an imported visit moved, but its event had been changed in the calendar (plan v14).
+   */
+  readonly onSaved: (kind: "created" | "updated", calendarSynced: boolean, note?: "calendar_changed") => void;
 }
 
 function useKnownPatient(phone: string, enabled: boolean) {
@@ -259,7 +262,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        onSaved(visit ? "updated" : "created", data.calendarSynced !== false);
+        onSaved(visit ? "updated" : "created", data.calendarSynced !== false, data.calendarNote === "calendar_changed" ? "calendar_changed" : undefined);
         return;
       }
       if (REFUSED_WITH_TIMES.has(data.error)) {

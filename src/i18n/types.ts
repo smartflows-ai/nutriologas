@@ -1654,6 +1654,8 @@ export interface Translations {
     importedBadgeHint: string;
     importedNoEvent: string;
     importedNoEventHint: string;
+    importMismatch: string;
+    importMismatchHint: string;
     modalityInPerson: string;
     modalityOnline: string;
     ageYears: string;
@@ -1723,6 +1725,7 @@ export interface Translations {
     toastDeleted: string;
     toastRestored: string;
     toastCalendarNotUpdated: string;
+    toastCalendarChangedThere: string;
     alternativesTitle: string;
     alternativesHint: string;
     alternativesNone: string;

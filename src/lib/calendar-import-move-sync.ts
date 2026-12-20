@@ -1,0 +1,46 @@
+// src/lib/calendar-import-move-sync.ts
+// The real calls behind calendar-import-move.ts: the business's Google key, Google itself and the visit's link.
+// Every database write is limited by tenantId.
+import { prisma } from "@/lib/db";
+import { getAppToken } from "@/lib/connected-apps";
+import { getCalendarEvent, patchCalendarEvent } from "@/lib/google-calendar";
+import { getTenantTimeZone } from "@/lib/tenant-time-zone";
+import {
+  moveImportedEventCore,
+  type ImportMoveDeps,
+  type ImportMoveResult,
+  type ImportMoveVisit,
+  type VisitTimes,
+} from "@/lib/calendar-import-move";
+
+function depsFor(tenantId: string): ImportMoveDeps {
+  return {
+    googleToken: (id) => getAppToken(id, "GOOGLE"),
+    readEvent: getCalendarEvent,
+    patchTimes: async (token, eventId, range) => {
+      const timeZone = await getTenantTimeZone(tenantId);
+      // Only the time: color, marks, title, description and guests stay. The guests are the business's: no email.
+      await patchCalendarEvent(
+        token,
+        eventId,
+        {
+          start: { dateTime: range.start.toISOString(), timeZone },
+          end: { dateTime: range.end.toISOString(), timeZone },
+        },
+        "none",
+      );
+    },
+    clearLink: async (id, visitId) => {
+      await prisma.appointment.updateMany({
+        where: { id: visitId, tenantId: id, deletedAt: null },
+        data: { externalProvider: null, externalEventId: null },
+      });
+    },
+    log: (message) => console.error(message),
+  };
+}
+
+/** Moving an imported visit from the panel or the bot: its event follows (plan importadas-mover-google, part 1 v14). */
+export function moveImportedEvent(tenantId: string, before: ImportMoveVisit, after: VisitTimes): Promise<ImportMoveResult> {
+  return moveImportedEventCore(depsFor(tenantId), tenantId, before, after);
+}

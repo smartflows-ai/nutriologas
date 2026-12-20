@@ -17,6 +17,7 @@ import { buildCalendarText } from "@/lib/appointment-calendar-text";
 import type { SlotConflict } from "@/lib/slot-capacity";
 import { calendarStateOf, isImported, type CalendarState } from "@/lib/calendar-import-rule";
 import type { ReopenEventOutcome } from "@/lib/calendar-cancel-sync-core";
+import type { ImportMoveResult } from "@/lib/calendar-import-move";
 import { isBookableByTeam } from "@/lib/bookable";
 import { parseBusinessHours, slotWithinHours, type BusinessHours } from "@/lib/business-hours";
 import { clinicDateKeyOf, clinicTimeOf, DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/clinic-time";
@@ -92,6 +93,8 @@ export interface VisitRow {
   /** WHATSAPP, WEB, PANEL or IMPORT; an imported visit is never written to the calendar (#189). */
   readonly bookingChannel: string | null;
   readonly internalNotes?: string | null;
+  /** When the visit was stored; for an imported visit, when it was imported (the move rule reads it). */
+  readonly createdAt?: Date;
 }
 
 export interface FreeSlotRef {
@@ -168,6 +171,8 @@ export interface PanelDeps {
    * clears an imported visit's link; a native visit then gets a new event as before.
    */
   reopenEvent(tenantId: string, visit: VisitRow): Promise<ReopenEventOutcome>;
+  /** An imported visit moved: its event follows, only the time (plan importadas-mover-google, part 1 v14). */
+  moveImportedEvent(tenantId: string, before: VisitRow, after: VisitRow): Promise<ImportMoveResult>;
   /** Removes the event (if any) and creates a new one; null when either step failed. */
   replaceEvent(tenantId: string, visit: VisitRow, event: EventDetails): Promise<VisitRow | null>;
   reloadVisit(tenantId: string, id: string): Promise<VisitRow | null>;
@@ -211,13 +216,14 @@ function attendeeOf(email: string | null): string {
   return email && !isSyntheticEmail(email) ? email : "";
 }
 
-function visitBody(role: string, visit: VisitRow, calendarSynced: boolean): Record<string, unknown> {
-  // "imported": the change stays in the app; the business's own event is not touched (#189).
+function visitBody(role: string, visit: VisitRow, calendarSynced: boolean, calendarNote?: "calendar_changed"): Record<string, unknown> {
+  // "imported": the visit copies an event of the business (#189); only a move writes its time (plan v14, part 1).
   const calendarState: CalendarState = isImported(visit) ? "imported" : calendarSynced ? "synced" : "not_synced";
   return {
     ...omitClinicalNotes(role, omitReminderError(visit as VisitRow & { reminderLastError?: unknown })),
     calendarSynced,
     calendarState,
+    ...(calendarNote ? { calendarNote } : {}),
   };
 }
 
@@ -363,10 +369,16 @@ async function syncEditedEvent(
   before: VisitRow,
   after: VisitRow,
   extra: { productName: string; petName: string | null }
-): Promise<{ visit: VisitRow; synced: boolean }> {
+): Promise<{ visit: VisitRow; synced: boolean; note?: "calendar_changed" }> {
+  // An imported visit: only a new time or duration reaches its event, and only the time (plan v14, part 1). A change
+  // of modality or email never rebuilds the business's event; text changes stay in the app (#189).
+  if (isImported(after)) {
+    const moved = await deps.moveImportedEvent(tenant.id, before, after);
+    const visit = moved.linkCleared ? (await deps.reloadVisit(tenant.id, after.id)) ?? after : after;
+    return { visit, synced: moved.synced, note: moved.note };
+  }
   const effect = calendarEffectOf(calendarFieldsOf(before), calendarFieldsOf(after));
-  // An imported visit changes in the app only; its event in the business's calendar stays as it was (#189).
-  if (effect === "none" || isImported(after)) return { visit: after, synced: true };
+  if (effect === "none") return { visit: after, synced: true };
   const text = textFor(after, extra.productName, extra.petName);
   const range = { start: after.appointmentDate, end: endOf(after.appointmentDate, after.durationMinutes) };
   if (effect === "update") return { visit: after, synced: await deps.updateEvent(tenant.id, after, range, text) };
@@ -493,8 +505,8 @@ export async function editCore(
     return result.reason === "not_found" ? fail(404, "appointment_not_found") : slotRefused(deps, "slot_unavailable", 409, slot, result.conflict);
   }
 
-  const { visit, synced } = await syncEditedEvent(deps, tenant, appointment, result.appointment, { productName: product.name, petName });
-  return { status: 200, body: { ...visitBody(role, visit, synced), minorsNotice: panelMinorsNotice(companion.input) } };
+  const { visit, synced, note } = await syncEditedEvent(deps, tenant, appointment, result.appointment, { productName: product.name, petName });
+  return { status: 200, body: { ...visitBody(role, visit, synced, note), minorsNotice: panelMinorsNotice(companion.input) } };
 }
 
 // ── Reopen (owner decision of 2026-11-14) ────────────────────────────────────

@@ -3,7 +3,7 @@
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { linkKey } from "@/lib/calendar-sync";
 import { listGoogleCalendarEvents } from "@/lib/google-event-pages";
-import { driftedImportEvents, hiddenImportEvents, linkedImportEvents } from "@/lib/calendar-import-rule";
+import { driftedImportEvents, hiddenImportEvents, linkedImportEvents, mismatchedImportEvents } from "@/lib/calendar-import-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
 import { CANCELLED_IN_CALENDAR, calendarEventStatus, type CalendarEventStatus } from "@/lib/agenda-calendar-rows";
 import { cancelSettingFor } from "@/lib/calendar-cancel-data";
@@ -30,6 +30,8 @@ export interface ExternalAppointmentItem {
   importLinked?: boolean;
   /** That event was changed in Google after the import (a mark for #189 part 2). */
   importDrift?: boolean;
+  /** A live imported visit links this event at another time: labelled "No coincide con la cita" (plan v14, Q28). */
+  importMismatch?: boolean;
   product: {
     id: string;
     name: string;
@@ -92,6 +94,7 @@ async function withoutImportedEvents(tenantId: string, items: GoogleItem[]): Pro
   const hidden = hiddenImportEvents("GOOGLE", events, links);
   const linked = linkedImportEvents("GOOGLE", events, links);
   const drifted = driftedImportEvents("GOOGLE", events, links);
+  const mismatched = mismatchedImportEvents("GOOGLE", events, links);
   const marks = agendaCancelMarks(
     await cancelSettingFor(tenantId),
     events.map((event: any) => ({ id: event.id, colorId: event.colorId ?? null, onPrimary: event.onPrimary === true })),
@@ -102,7 +105,14 @@ async function withoutImportedEvents(tenantId: string, items: GoogleItem[]): Pro
     if (hidden.has(key) || marks.freedByState.has(item.externalEventId)) return [];
     if (marks.paintedCancelled.has(item.externalEventId)) return [{ ...item, status: CANCELLED_IN_CALENDAR }];
     if (!linked.has(key)) return [item];
-    return [{ ...item, importLinked: true, ...(drifted.has(key) ? { importDrift: true } : {}) }];
+    return [
+      {
+        ...item,
+        importLinked: true,
+        ...(drifted.has(key) ? { importDrift: true } : {}),
+        ...(mismatched.has(key) ? { importMismatch: true } : {}),
+      },
+    ];
   });
 }
 

@@ -145,3 +145,49 @@ test("create: inside the day lock, an event some visit already links is refused 
   assert.ok(lock > 0 && guard > lock && guard < insert, "the linked-event check must run inside the lock, before the insert");
   assert.match(SERVICE, /\| \{ ok: false; reason: "slot_unavailable" \| "already_imported"; conflict\?: SlotConflict \}/);
 });
+
+// ── Plan importadas-mover-google, part 1 v14 (owner, 2026-12-19): a move reaches the event, only its time ──────────
+
+test("move: the panel edit sends an imported visit through the move path, before any rebuild of the event", () => {
+  const core = read("src/lib/panel-appointments-core.ts");
+  const start = core.indexOf("async function syncEditedEvent(");
+  const body = core.slice(start, core.indexOf("\n}\n", start));
+  const guard = body.search(/if \(isImported\(after\)\) \{/);
+  assert.ok(guard > 0, "syncEditedEvent has no import branch");
+  assert.ok(guard < body.search(/deps\.moveImportedEvent\(/), "the import branch must call the move path");
+  assert.ok(body.search(/deps\.moveImportedEvent\(/) < body.search(/deps\.updateEvent\(/), "an imported visit must stop before updateEvent");
+  assert.ok(body.search(/deps\.moveImportedEvent\(/) < body.search(/deps\.replaceEvent\(/), "an imported visit must stop before replaceEvent");
+  assert.match(read("src/lib/panel-appointments.ts"), /moveImportedEvent: \(tenantId, before, after\) => moveImportedEvent\(tenantId, before, after\),/);
+});
+
+test("move: the bot reschedule sends an imported visit through the same move path, never syncCalendarUpdate", () => {
+  const body = fnBody(SERVICE, "rescheduleAppointment");
+  assert.match(body, /if \(isImported\(appointment\)\) \{\s*(\/\/[^\n]*\n\s*)*await moveImportedEvent\(input\.tenantId, appointment,/);
+  assert.match(body, /\} else \{\s*await syncCalendarUpdate\(/);
+  // The bot route passes the whole stored row (with createdAt and appointmentDate) as the visit before the move.
+  assert.match(read("src/app/api/internal/bot/reschedule/route.ts"), /rescheduleAppointment\(\{\s*tenantId: bot\.tenantId,\s*appointment,/);
+});
+
+test("move: only start and end, on the primary calendar, with sendUpdates=none; the event is read first", () => {
+  const sync = read("src/lib/calendar-import-move-sync.ts");
+  assert.match(sync, /readEvent: getCalendarEvent,/);
+  assert.match(sync, /patchCalendarEvent\(\s*token,\s*eventId,\s*\{\s*start: \{ dateTime: range\.start\.toISOString\(\), timeZone \},\s*end: \{ dateTime: range\.end\.toISOString\(\), timeZone \},\s*\},\s*"none",\s*\)/);
+  const code = sync.replace(/\/\/[^\n]*/g, "");
+  assert.doesNotMatch(code, /colorId|summary|description|attendees|extendedProperties/);
+  assert.match(sync, /where: \{ id: visitId, tenantId: id, deletedAt: null \}/);
+  // Both Google helpers address the primary calendar.
+  assert.match(read("src/lib/google-calendar.ts"), /const eventUrl = \(eventId: string\) => `https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/primary\/events\//);
+});
+
+test("move: the agenda labels an event left at another time, and the panel tells a change made there", () => {
+  const external = read("src/lib/external-calendar.ts");
+  assert.match(external, /const mismatched = mismatchedImportEvents\("GOOGLE", events, links\);/);
+  assert.match(external, /mismatched\.has\(key\) \? \{ importMismatch: true \} : \{\}/);
+  const card = read("src/components/admin/appointments/AppointmentCard.tsx");
+  assert.match(card, /isExternal && appt\.importMismatch && \(/);
+  assert.match(card, /\{t\.agenda\.importMismatch\}/);
+  const page = read("src/app/admin/citas/page.tsx");
+  assert.match(page, /const notice = calendarNoticeOf\(calendarSynced, note\);/);
+  assert.match(page, /t\.agenda\.toastCalendarChangedThere/);
+  assert.match(read("src/components/admin/appointments/useAppointmentForm.ts"), /data\.calendarNote === "calendar_changed"/);
+});

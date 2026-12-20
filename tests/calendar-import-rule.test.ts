@@ -16,6 +16,7 @@ import {
   importReminderSentAt,
   isImported,
   linkClearOnDelete,
+  mismatchedImportEvents,
   newCustomersWhere,
 } from "../src/lib/calendar-import-rule";
 
@@ -203,6 +204,33 @@ test("drifted events: only the imported events changed in Google after the impor
     event({ id: "evt-3", updated: "2026-12-02T10:00:00.000Z", start: { dateTime: "2026-12-10T18:00:00.000Z" } }),
   ];
   assert.deepEqual(Array.from(driftedImportEvents("GOOGLE", events, links as Parameters<typeof driftedImportEvents>[2])), ["GOOGLE:evt-2"]);
+});
+
+test("label 'No coincide con la cita' (owner, Q28): a live imported visit whose event is at another time", () => {
+  const link = (overrides: Record<string, unknown> = {}) => ({
+    ...visit,
+    externalProvider: "GOOGLE" as const,
+    externalEventId: "evt-1",
+    status: "PENDING",
+    deletedAt: null,
+    ...overrides,
+  });
+  const moved = { appointmentDate: new Date(START.getTime() + 7 * 86_400_000) };
+  const keys = (events: any[], links: any[]) => Array.from(mismatchedImportEvents("GOOGLE", events, links));
+  // The visit moved in the app, the event stayed behind: labelled.
+  assert.deepEqual(keys([event()], [link(moved)]), ["GOOGLE:evt-1"]);
+  // Only the duration differs: labelled too.
+  assert.deepEqual(keys([event()], [link({ durationMinutes: 45 })]), ["GOOGLE:evt-1"]);
+  // The exact double: no label (it is hidden anyway).
+  assert.deepEqual(keys([event()], [link()]), []);
+  // A deleted or cancelled visit, or an event cancelled in Google: no label.
+  assert.deepEqual(keys([event()], [link({ ...moved, deletedAt: new Date() })]), []);
+  assert.deepEqual(keys([event()], [link({ ...moved, status: "CANCELLED" })]), []);
+  assert.deepEqual(keys([event({ status: "cancelled" })], [link(moved)]), []);
+  // An event no visit links: no label.
+  assert.deepEqual(keys([event({ id: "evt-9" })], [link(moved)]), []);
+  // Attended or no-show at another time still count as live (the same as the exact double rule).
+  assert.deepEqual(keys([event()], [link({ ...moved, status: "COMPLETED" })]), ["GOOGLE:evt-1"]);
 });
 
 test("delete: an imported visit keeps its link; any other visit has it cleared", () => {
