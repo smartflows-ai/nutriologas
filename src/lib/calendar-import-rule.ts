@@ -43,6 +43,8 @@ export interface ImportedVisitTimes {
 
 /** One stored imported visit and the event it copies. */
 export interface ImportLink extends ImportedVisitTimes {
+  /** The visit's id (#225: the agenda sends a mismatched event with its visit). */
+  readonly id?: string;
   readonly externalProvider: AppProvider | null;
   readonly externalEventId: string | null;
   readonly status: string;

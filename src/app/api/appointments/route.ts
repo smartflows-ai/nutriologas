@@ -12,13 +12,15 @@ import { createAppointment } from "@/lib/appointments-service";
 import { createFromPanel } from "@/lib/panel-appointments";
 import { rateLimited } from "@/lib/rate-limit";
 import { dateKeyInClinicZone, linkedEventKeys } from "@/lib/calendar-sync";
-import { clinicDateKeyOf, clinicDateTime, clinicTimeOf } from "@/lib/clinic-time";
+import { clinicDateKeyOf, clinicTimeOf } from "@/lib/clinic-time";
 import { patientKeyOf } from "@/lib/patient-key";
 import { checkWebVisitLimit } from "@/lib/booking-limit-data";
 import { parseBusinessHours, slotWithinHours } from "@/lib/business-hours";
 import { isBookable } from "@/lib/bookable";
 import { needsStaff } from "@/lib/item-handoff";
-import { dropLinkedExternal, fetchExternalAppointments } from "@/lib/external-calendar";
+import { dropLinkedExternal, fetchExternalAgenda } from "@/lib/external-calendar";
+import { calendarColorSettingsFor } from "@/lib/calendar-cancel-data";
+import { calendarColorViewOf, colorContextOf, ownColorChoices } from "@/lib/visit-own-color";
 import { agendaCounts, matchesAgendaFilter } from "@/lib/agenda-calendar-rows";
 import { omitReminderError } from "@/lib/reminder-state";
 import { optedOutKeysOf, whatsappPermissionOf } from "@/lib/whatsapp-permission";
@@ -29,6 +31,9 @@ import { isPlausibleFullName } from "@/lib/full-name";
 import { decideMinors, minorsPolicyOf, minorsWebError, omitCompanion, showsAgeUnknown } from "@/lib/minors-policy";
 import { getTenantTimeZone, usableTimeZone } from "@/lib/tenant-time-zone";
 import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
+import { cancelNoticeOf, dragNoticesOf } from "@/lib/agenda-drag-notices";
+import { noticeEnabled } from "@/lib/notice-switches";
+import { MAX_RANGE_ITEMS, monthRange, parseAgendaRange, rangeBounds } from "@/lib/agenda-range";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 // Panel bookings per user per minute (security review S5): plenty for a front desk, a stop for a runaway loop.
@@ -36,16 +41,36 @@ const PANEL_BOOKINGS_PER_MINUTE = 30;
 const MINUTE_MS = 60_000;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** The visits of the mismatched events (#225): those already read, plus one query for the rest. */
+async function importVisitsFor<V extends { id: string }>(
+  events: readonly { importVisitId?: string }[],
+  known: readonly V[],
+  readMissing: (ids: string[]) => Promise<V[]>,
+): Promise<Map<string, V>> {
+  const wanted = new Set(events.flatMap((e) => (e.importVisitId ? [e.importVisitId] : [])));
+  if (wanted.size === 0) return new Map();
+  const found = new Map(known.filter((v) => wanted.has(v.id)).map((v) => [v.id, v] as const));
+  const missing = Array.from(wanted).filter((id) => !found.has(id));
+  if (missing.length > 0) for (const v of await readMissing(missing)) found.set(v.id, v);
+  return found;
+}
+
 /**
  * Admin agenda: one month of native and external (Google / Microsoft) appointments.
  * Status, search and day filters run on the server. Day markers always cover the whole month, so the calendar
  * keeps its dots. Counts (status tabs and KPI cards) cover the chosen day, or the whole month when no day is chosen;
  * they ignore the status and search filters.
  * Query: month=YYYY-MM, day=YYYY-MM-DD, status=ALL|PENDING|CONFIRMED|COMPLETED|CANCELLED|IN_CALENDAR|DELETED, q, page,
- * pageSize. A calendar event that is not a visit (#210) lists only under ALL and IN_CALENDAR and counts only in ALL and
+ * pageSize.
+ * A calendar event that is not a visit (#210) lists only under ALL and IN_CALENDAR and counts only in ALL and
  * IN_CALENDAR; VISITS counts the visits alone (the TOTAL card).
  * DELETED (roles with "appointments.delete") lists the month's deleted visits with their delete / restore trail;
  * deleted visits never appear in the other tabs, the counts of those tabs or the calendar dots (ticket #103).
+ *
+ * Range read (ticket #225, the calendar view): from=YYYY-MM-DD&to=YYYY-MM-DD (business days, both included, at most
+ * MAX_RANGE_DAYS) replaces month and day. It returns every matching row up to MAX_RANGE_ITEMS (`truncated` past it),
+ * with no pages, and the counts and day markers cover the whole range: what the calendar shows is what it counts.
+ * A from or to that is not a valid range answers 400; it never falls back to the month.
  */
 async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) {
   const sp = new URL(req.url).searchParams;
@@ -57,17 +82,18 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   const defaultMonth = clinicDateKeyOf(now, zone).slice(0, 7);
   const monthParam = sp.get("month") ?? "";
   const month = MONTH_RE.test(monthParam) ? monthParam : defaultMonth;
+  const range = parseAgendaRange(sp.get("from"), sp.get("to"));
+  // A broken range must not answer another period without saying so.
+  if (!range && (sp.has("from") || sp.has("to"))) return apiError("validation_failed", 400);
   const dayParam = sp.get("day") ?? "";
-  const day = DAY_RE.test(dayParam) ? dayParam : "";
+  // A range read covers its days whole: the day filter belongs to the month read only.
+  const day = !range && DAY_RE.test(dayParam) ? dayParam : "";
   const status = sp.get("status") || "ALL";
   const q = (sp.get("q") || "").trim().toLowerCase();
   const page = Math.max(1, parseInt(sp.get("page") || "1") || 1);
   const pageSize = Math.min(100, Math.max(1, parseInt(sp.get("pageSize") || "20") || 20));
 
-  const [year, monthIndex] = month.split("-").map(Number);
-  const nextMonth = monthIndex === 12 ? `${year + 1}-01` : `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
-  const start = new Date(clinicDateTime(`${month}-01`, "00:00", zone));
-  const end = new Date(new Date(clinicDateTime(`${nextMonth}-01`, "00:00", zone)).getTime() - 1);
+  const { start, end } = rangeBounds(range ?? monthRange(month), zone);
 
   const include = {
     product: {
@@ -104,14 +130,20 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   const optedOutChats = await prisma.whatsAppChat.findMany({ where: { tenantId, optedOutAt: { not: null } }, select: { remoteJid: true } });
   const optedOutKeys = optedOutKeysOf(optedOutChats.map((c) => c.remoteJid));
   // The label "edad sin registrar" (#177): only in a business with a minors policy.
-  const policyRow = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { minorsPolicy: true } });
+  const policyRow = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { minorsPolicy: true, businessHours: true, movedNoticeEnabled: true, cancelledNoticeEnabled: true } });
   const minorsPolicy = minorsPolicyOf(policyRow?.minorsPolicy);
 
   // Clinical notes only reach roles with "appointments.notes" (STAFF sees the agenda without them).
+  const movedNoticeOn = noticeEnabled(policyRow, "moved");
+  const cancelledNoticeOn = noticeEnabled(policyRow, "cancelled");
   const format = (a: (typeof nativeAppointments)[number]) => ({
     ...omitClinicalNotes(role, omitReminderError(a)),
     source: "native" as const,
     whatsappPermission: whatsappPermissionOf(a, patientKeyOf(a.customerPhone), optedOutKeys),
+    // What the calendar's question before a drag or a stretch may promise (#225), from the stored email.
+    dragNotices: dragNoticesOf(a, whatsappPermissionOf(a, patientKeyOf(a.customerPhone), optedOutKeys), movedNoticeOn),
+    // Whether "¿Cancelar la cita?" may say the patient will be told (#225): the rule of notifyCancelledFromPanel.
+    cancelNotice: cancelNoticeOf(a, whatsappPermissionOf(a, patientKeyOf(a.customerPhone), optedOutKeys), cancelledNoticeOn),
     ageUnknown: showsAgeUnknown(minorsPolicy, a.customerAge),
     customerName: a.customerName || a.user?.name || "Paciente",
     customerPhone: a.customerPhone || null,
@@ -119,7 +151,7 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
     appointmentDate: a.appointmentDate.toISOString(),
     createdAt: a.createdAt.toISOString(),
   });
-  const formattedNative = nativeAppointments.map(format);
+  let formattedNative: any[] = nativeAppointments.map(format);
   const formattedDeleted = deletedAppointments.map(({ trail, ...a }) => ({
     ...format(a),
     deletedAt: a.deletedAt?.toISOString() ?? null,
@@ -129,13 +161,28 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   // Calendar events that mirror a native booking are already listed as native rows; skip them here.
   let externalAppointments: any[] = [];
   try {
-    const fetched = await fetchExternalAppointments(tenantId, start.toISOString(), end.toISOString());
+    const { items: fetched, eventMarks } = await fetchExternalAgenda(tenantId, start.toISOString(), end.toISOString());
+    // Each visit's own color, from its Google event (plan color-de-cita). Google not read: no color, no error.
+    if (eventMarks) formattedNative = await withCalendarColors(tenantId, formattedNative, eventMarks);
     // External events reuse internalNotes for the event location; same rule as native rows.
     externalAppointments = dropLinkedExternal(fetched, linkedEventKeys(nativeAppointments)).map((e) =>
       omitClinicalNotes(role, e),
     );
   } catch (extErr) {
     console.warn("[GET /api/appointments] Error fetching external calendar:", extErr);
+  }
+
+  // A mismatched event carries its visit (#225), for its two fixes: the visit may be outside this period. Nested in the
+  // event row, it never counts twice (counts read the top-level rows only).
+  try {
+    const visits = await importVisitsFor(externalAppointments, formattedNative, (ids) =>
+      prisma.appointment.findMany({ where: { tenantId, deletedAt: null, id: { in: ids } }, include }).then((rows) => rows.map(format)),
+    );
+    externalAppointments = externalAppointments.map((e) =>
+      e.importVisitId && visits.has(e.importVisitId) ? { ...e, importVisit: visits.get(e.importVisitId) } : e,
+    );
+  } catch (visitErr) {
+    console.warn("[GET /api/appointments] Could not read the visits of mismatched events:", visitErr);
   }
 
   const all: any[] = [...formattedNative, ...externalAppointments].sort(
@@ -171,6 +218,20 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
       matchesSearch(a)
   );
 
+  if (range) {
+    return NextResponse.json({
+      items: filtered.slice(0, MAX_RANGE_ITEMS),
+      total: filtered.length,
+      truncated: filtered.length > MAX_RANGE_ITEMS,
+      range,
+      // The calendar greys the hours the business is closed (#225).
+      hours: parseBusinessHours(policyRow?.businessHours),
+      counts,
+      days,
+      timeZone: zone,
+    });
+  }
+
   return NextResponse.json({
     items: filtered.slice((page - 1) * pageSize, page * pageSize),
     total: filtered.length,
@@ -180,6 +241,32 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
     days,
     timeZone: zone,
   });
+}
+
+/**
+ * Adds `calendarColor` to each visit linked to an event on the primary Google calendar (plan color-de-cita): its own
+ * color, if any, and the colors the panel offers. A failure leaves the rows as they were.
+ */
+async function withCalendarColors(
+  tenantId: string,
+  rows: any[],
+  eventMarks: ReadonlyMap<string, import("@/lib/visit-own-color").ColorMarks>,
+): Promise<any[]> {
+  try {
+    const [{ colors, handColors }, tenant] = await Promise.all([
+      calendarColorSettingsFor(tenantId),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { theme: { select: { primaryColor: true } } } }),
+    ]);
+    const ctx = colorContextOf(colors, handColors);
+    const choices = ownColorChoices(colors, tenant?.theme?.primaryColor ?? null);
+    return rows.map((row) => {
+      const marks = row.externalProvider === "GOOGLE" && row.externalEventId ? eventMarks.get(row.externalEventId) : undefined;
+      return marks ? { ...row, calendarColor: calendarColorViewOf(marks, ctx, choices) } : row;
+    });
+  } catch (err) {
+    console.warn("[GET /api/appointments] Could not read the calendar colors:", err instanceof Error ? err.message : "error");
+    return rows;
+  }
 }
 
 export async function GET(req: NextRequest) {

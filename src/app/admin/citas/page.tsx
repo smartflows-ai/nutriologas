@@ -2,7 +2,8 @@
 // src/app/admin/citas/page.tsx
 // Centralized Agenda & Scheduling Hub: one unified view with all appointments
 // (native CRM bookings, WhatsApp reservations, and Google / Outlook Calendar events combined)
-import { useState, useEffect, useRef, Suspense, useMemo } from "react";
+import { useState, useEffect, useRef, Suspense, useMemo, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { Calendar as CalendarIcon, CalendarArrowDown, Clock, Search, RefreshCw, CheckCircle2, Plus, Settings2 } from "lucide-react";
 import { localeFor, fill } from "@/lib/utils";
 import { useTranslation } from "@/i18n";
@@ -12,7 +13,10 @@ import Pagination from "@/components/admin/Pagination";
 import VisitNoteDialog from "@/components/admin/VisitNoteDialog";
 import ConfirmModal from "@/components/shared/ConfirmModal";
 import { useCan, useCanOpen, useTenantMeta } from "@/components/admin/TenantMeta";
-import AppointmentCard from "@/components/admin/appointments/AppointmentCard";
+import AppointmentCard, { type VisitViewProps } from "@/components/admin/appointments/AppointmentCard";
+import VisitDetail from "@/components/admin/appointments/calendar/VisitDetail";
+import CancelVisitConfirm from "@/components/admin/appointments/CancelVisitConfirm";
+import MismatchFix from "@/components/admin/appointments/MismatchFix";
 import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFormPanel";
 import { AlternativesPicker } from "@/components/admin/appointments/SlotGrid";
 import type { FormTarget } from "@/components/admin/appointments/useAppointmentForm";
@@ -20,10 +24,17 @@ import type { AppointmentItem, FreeSlot, VisitStatus } from "@/components/admin/
 import { IN_CALENDAR } from "@/lib/agenda-calendar-rows";
 import { clinicDateKeyOf } from "@/lib/clinic-time";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
+import { importLinkOf } from "@/lib/import-focus";
 import FilterChip from "@/components/ui/FilterChip";
 import { toast } from "sonner";
 import Link from "next/link";
 import { calendarNoticeOf } from "@/lib/calendar-import-move";
+import AgendaViewSwitch, { type AgendaViewName } from "@/components/admin/appointments/calendar/AgendaViewSwitch";
+
+// The calendar view (#225) loads only in the browser and only when chosen: FullCalendar measures the page.
+const AgendaCalendar = dynamic(() => import("@/components/admin/appointments/calendar/AgendaCalendar"), { ssr: false });
+// Phones open on the day view; larger screens on the week (owner, #225).
+const PHONE_QUERY = "(max-width: 639px)";
 
 /** Mini-calendar for interactive date navigation */
 function MiniCalendar({
@@ -197,8 +208,27 @@ function CitasContent() {
   const { isBookingEnabled } = useTenantMeta();
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null);
   const [deleting, setDeleting] = useState<AppointmentItem | null>(null);
+  // "¿Cancelar la cita?" (#225, owner 2026-12-20): cancelling asks first, in the list and in the calendar's panel.
+  const [cancelAsk, setCancelAsk] = useState<AppointmentItem | null>(null);
   const [restoring, setRestoring] = useState<{ visit: AppointmentItem; alternatives: FreeSlot[] } | null>(null);
   const refresh = () => setRefreshKey((k) => k + 1);
+  // #225: month, week and day show the calendar; "list" is the cards below the mini calendar, as before.
+  const [agendaView, setAgendaView] = useState<AgendaViewName>("timeGridWeek");
+  const [calendarItems, setCalendarItems] = useState<AppointmentItem[]>([]);
+  // The date the calendar shows, kept here so a trip through Lista comes back to it (#225).
+  const [calendarDate, setCalendarDate] = useState<string | undefined>(undefined);
+  const onCalendarNavigate = useCallback((view: AgendaViewName, date: string) => {
+    setAgendaView((current) => (current === view ? current : view));
+    setCalendarDate(date);
+  }, []);
+  const isList = agendaView === "list";
+  useEffect(() => {
+    if (window.matchMedia(PHONE_QUERY).matches) setAgendaView("timeGridDay");
+  }, []);
+  const onCalendarData = useCallback((data: { counts: Record<string, number>; items: AppointmentItem[] }) => {
+    setCounts(data.counts);
+    setCalendarItems(data.items);
+  }, []);
 
   // Escape closes the free-times dialog, like the other dialogs of the panel.
   useEffect(() => {
@@ -231,8 +261,9 @@ function CitasContent() {
   // Set when the last load was triggered by an update (refreshKey), not by a filter change.
   const lastRefreshKey = useRef(refreshKey);
 
-  // Loads the viewed month with the current filters. Stale responses are ignored.
+  // Loads the viewed month with the current filters. Stale responses are ignored. The calendar view reads its own range.
   useEffect(() => {
+    if (!isList) return;
     let ignore = false;
     // An update only refreshes the list: keep the rows on screen instead of showing the full loader.
     const isUpdateRefresh = lastRefreshKey.current !== refreshKey;
@@ -267,7 +298,7 @@ function CitasContent() {
       ignore = true;
       clearTimeout(timer);
     };
-  }, [viewYear, viewMonth, activeTab, selectedDate, searchTerm, page, refreshKey]);
+  }, [viewYear, viewMonth, activeTab, selectedDate, searchTerm, page, refreshKey, isList]);
 
   // Any filter change starts again from the first page
   const changeMonth = (year: number, month: number) => {
@@ -425,6 +456,87 @@ function CitasContent() {
     ? new Date(selectedDate + "T12:00:00").toLocaleDateString(locale, { day: "numeric", month: "long" })
     : "";
 
+  // The rows of the view on screen. `items` is the list's last read and is not refreshed while the calendar shows, so
+  // the cancel question and the notes dialog look a visit up only here, never in both views at once (arch, #225).
+  const shownRows = isList ? items : calendarItems;
+  // A status button: "Cancelar" opens its question first; the others act at once, as before.
+  const onStatusAsked = (id: string, status: VisitStatus) => {
+    if (status !== "CANCELLED") return void updateStatus(id, status);
+    const visit = shownRows.find((a) => a.id === id);
+    if (visit) setCancelAsk(visit);
+  };
+  // One visit's facts and actions: the list's card and the calendar's detail panel take the same ones (#225).
+  const visitProps = (appt: AppointmentItem): VisitViewProps => ({
+    appt,
+    locale,
+    canNotes,
+    busy: updatingId === appt.id,
+    busyStatus: updatingId === appt.id ? updatingStatus : null,
+    onStatus: onStatusAsked,
+    onRequestConfirmation: requestConfirmation,
+    onNotes: setEditingNotesId,
+    onEdit: canEdit ? (a) => setFormTarget({ mode: "edit", visit: a }) : undefined,
+    onDelete: canDelete ? setDeleting : undefined,
+    onRestore: canDelete ? (a) => void restoreVisit(a) : undefined,
+    importHref: canImport && importAvailable ? importLinkOf(appt, new Date(), zone) : null,
+    // "Color" in the panel (plan color-de-cita): who may move a visit may paint it; the agenda is read again after.
+    onColorChanged: canEdit ? refresh : undefined,
+    mismatchFix: appt.importMismatch ? (
+      <MismatchFix
+        event={appt}
+        zone={zone}
+        locale={locale}
+        canEdit={canEdit}
+        canOverbook={canOverbook}
+        onMoved={(synced, note) => onFormSaved("updated", synced, note)}
+        onRestored={(gone) => {
+          toast.success(gone ? t.agenda.mismatch.restoredGone : t.agenda.mismatch.restored);
+          refresh();
+        }}
+      />
+    ) : null,
+  });
+  const cardFor = (appt: AppointmentItem) => <AppointmentCard key={appt.id} {...visitProps(appt)} />;
+  const detailFor = (appt: AppointmentItem) => <VisitDetail {...visitProps(appt)} />;
+  const noteVisit = editingNotesId ? shownRows.find((a) => a.id === editingNotesId) ?? null : null;
+
+  // The status chips and the search box serve the list and the calendar alike (#225): same rows, same counts.
+  const statusRow = (
+    <div className="flex items-start gap-3">
+      <span className="w-14 shrink-0 py-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
+        {t.agenda.filterStatus}
+      </span>
+      <div role="group" aria-label={t.agenda.filterStatus} className="flex flex-wrap items-center gap-1.5">
+        {[
+          { id: "ALL", label: t.agenda.tabAll, count: totalCount },
+          { id: "PENDING", label: t.agenda.tabPending, count: pendingCount },
+          { id: "CONFIRMED", label: t.agenda.tabConfirmed, count: confirmedCount },
+          { id: "COMPLETED", label: t.agenda.tabCompleted, count: completedCount },
+          { id: "CANCELLED", label: t.agenda.tabCancelled, count: cancelledCount },
+          ...(showCalendarTab ? [{ id: IN_CALENDAR, label: t.agenda.tabInCalendar, count: inCalendarCount }] : []),
+          ...(canDelete ? [{ id: "DELETED", label: t.agenda.tabDeleted, count: counts.DELETED ?? 0 }] : []),
+        ].map((tab) => (
+          <FilterChip key={tab.id} active={activeTab === tab.id} onClick={() => changeTab(tab.id)}>
+            {tab.label} {tab.count > 0 && `(${tab.count})`}
+          </FilterChip>
+        ))}
+      </div>
+    </div>
+  );
+  const searchBox = (
+    <div className="relative min-w-[220px]">
+      <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
+      <input
+        type="text"
+        placeholder={t.agenda.searchPlaceholder}
+        aria-label={t.agenda.searchPlaceholder}
+        value={searchTerm}
+        onChange={(e) => changeSearch(e.target.value)}
+        className="input pl-9 text-xs py-2 w-full bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 rounded-xl"
+      />
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       {/* ── HEADER ── */}
@@ -530,7 +642,36 @@ function CitasContent() {
         </div>
       </div>
 
+      {/* ── View: month, week, day (calendar, #225) or list ── */}
+      <AgendaViewSwitch value={agendaView} onChange={setAgendaView} />
+
+      {agendaView !== "list" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="min-w-0">{statusRow}</div>
+            {searchBox}
+          </div>
+          <AgendaCalendar
+            view={agendaView}
+            status={activeTab}
+            q={searchTerm}
+            refreshKey={refreshKey}
+            paused={Boolean(formTarget || deleting || restoring || editingNotesId)}
+            onData={onCalendarData}
+            onCreateAt={canBook && isBookingEnabled ? (slot) => setFormTarget({ mode: "create", slot }) : undefined}
+            renderVisit={detailFor}
+            initialDate={calendarDate}
+            onNavigate={onCalendarNavigate}
+            canMove={canEdit}
+            canOverbook={canOverbook}
+            onMoved={(synced, note) => onFormSaved("updated", synced, note)}
+            onDragRefused={(message) => toast.error(message)}
+          />
+        </div>
+      )}
+
       {/* ── Agenda workspace (mini calendar + unified list) ── */}
+      {isList && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left column: mini calendar picker */}
         {/* Pinned only beside the list (large screens); on a phone it scrolls away instead of covering the visits. */}
@@ -577,38 +718,9 @@ function CitasContent() {
                   ))}
                 </div>
               </div>
-              <div className="flex items-start gap-3">
-                <span className="w-14 shrink-0 py-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {t.agenda.filterStatus}
-                </span>
-                <div role="group" aria-label={t.agenda.filterStatus} className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { id: "ALL", label: t.agenda.tabAll, count: totalCount },
-                    { id: "PENDING", label: t.agenda.tabPending, count: pendingCount },
-                    { id: "CONFIRMED", label: t.agenda.tabConfirmed, count: confirmedCount },
-                    { id: "COMPLETED", label: t.agenda.tabCompleted, count: completedCount },
-                    { id: "CANCELLED", label: t.agenda.tabCancelled, count: cancelledCount },
-                    ...(showCalendarTab ? [{ id: IN_CALENDAR, label: t.agenda.tabInCalendar, count: inCalendarCount }] : []),
-                    ...(canDelete ? [{ id: "DELETED", label: t.agenda.tabDeleted, count: counts.DELETED ?? 0 }] : []),
-                  ].map((tab) => (
-                    <FilterChip key={tab.id} active={activeTab === tab.id} onClick={() => changeTab(tab.id)}>
-                      {tab.label} {tab.count > 0 && `(${tab.count})`}
-                    </FilterChip>
-                  ))}
-                </div>
-              </div>
+              {statusRow}
             </div>
-            <div className="relative min-w-[220px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
-              <input
-                type="text"
-                placeholder={t.agenda.searchPlaceholder}
-                aria-label={t.agenda.searchPlaceholder}
-                value={searchTerm}
-                onChange={(e) => changeSearch(e.target.value)}
-                className="input pl-9 text-xs py-2 w-full bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 rounded-xl"
-              />
-            </div>
+            {searchBox}
           </div>
 
           {/* Appointment list */}
@@ -627,22 +739,7 @@ function CitasContent() {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3">
-              {filteredAppointments.map((appt) => (
-                <AppointmentCard
-                  key={appt.id}
-                  appt={appt}
-                  locale={locale}
-                  canNotes={canNotes}
-                  busy={updatingId === appt.id}
-                  busyStatus={updatingId === appt.id ? updatingStatus : null}
-                  onStatus={updateStatus}
-                  onRequestConfirmation={requestConfirmation}
-                  onNotes={setEditingNotesId}
-                  onEdit={canEdit ? (a) => setFormTarget({ mode: "edit", visit: a }) : undefined}
-                  onDelete={canDelete ? setDeleting : undefined}
-                  onRestore={canDelete ? (a) => void restoreVisit(a) : undefined}
-                />
-              ))}
+              {filteredAppointments.map(cardFor)}
             </div>
           )}
           {!loading && totalPages > 1 && (
@@ -650,12 +747,13 @@ function CitasContent() {
           )}
         </div>
       </div>
+      )}
 
       {/* ── Clinical notes (shared with the patient page) ── */}
-      {canNotes && editingNotesId && items.find((a) => a.id === editingNotesId) && (
+      {canNotes && editingNotesId && noteVisit && (
         <VisitNoteDialog
           visitId={editingNotesId}
-          initialText={items.find((a) => a.id === editingNotesId)?.internalNotes || ""}
+          initialText={noteVisit.internalNotes || ""}
           onClose={() => setEditingNotesId(null)}
           onSaved={() => setRefreshKey((k) => k + 1)}
         />
@@ -669,6 +767,21 @@ function CitasContent() {
           locale={locale}
           onClose={() => setFormTarget(null)}
           onSaved={onFormSaved}
+        />
+      )}
+
+      {/* ── Cancel: asked first (#225); nothing is sent until "Sí, cancelar" ── */}
+      {cancelAsk && (
+        <CancelVisitConfirm
+          visit={cancelAsk}
+          zone={zone}
+          locale={locale}
+          busy={updatingId === cancelAsk.id}
+          onConfirm={() => {
+            const id = cancelAsk.id;
+            void updateStatus(id, "CANCELLED").finally(() => setCancelAsk(null));
+          }}
+          onCancel={() => setCancelAsk(null)}
         />
       )}
 

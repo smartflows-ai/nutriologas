@@ -5,6 +5,51 @@
 
 ---
 
+## 2026-12-20 — Claude — A visit can have its own color, in the app and in Google
+
+- Trigger (owner): paint a visit in a color that shows both in the app and in Google Calendar.
+- Decision (owner): chosen on both sides (the panel paints Google; a color painted in Google shows in the app). The own color wins over confirm; cancel still paints the cancel color (it frees the hour) and reopen brings the own color back. Inside #225.
+- Decision (owner, P4): the panel never offers the cancel color or the confirmed color. (P5): a switch "Respetar los colores que pongo a mano en Google", per business, off by default: off, confirm, cancel and reopen do exactly what they did for a color painted by hand; a panel color is respected always.
+- Decision (owner, P1–P3 with arch): only visits with a Google event (no column, no SQL); painting an imported event from the panel is allowed (the one exception to "never painted"); "Sin color propio" goes back to the visits' color, to the confirmed color on a confirmed visit, and on an imported event to the color it had before.
+- Arch's conditions: marks, never the value alone, decide what is ours (`naOwnColor`, `naRestColor`, `naColorOriginal`); the cancel color is never own; a panel paint clears our old confirmed mark; a rebuilt event carries the own color; the color is read before linked events are hidden, primary calendar only; the route reads the event first and creates nothing when it is gone.
+
+---
+
+## 2026-12-20 — Claude — The calendar's visit panel reads top to bottom; "Cancelar" asks first
+
+- Trigger (owner): the calendar's detail panel reused the list's wide card in a narrow column (an empty date column, the buttons crowded in a corner). The list keeps its card.
+- Decision (owner, via /impeccable layout): status, service and the whole time range on one line at the top (no date tile; "Todo el día" for an all-day event, never an hour); then the labels, the ones that ask for attention with their explanation, the patient, the notes; "Cancelar" and "Eliminar" apart; the main buttons at the panel's foot.
+- Decision (owner, through arch): "Cancelar" asks "¿Cancelar la cita?" first, in the list and in the panel (patient, service, day and time; "Sí, cancelar" and "No, regresar"; the WhatsApp line only when the cancellation notice would be tried). The other status buttons and "Eliminar" keep their behavior.
+- Arch's conditions: one pure rule for which buttons exist (`lib/visit-actions.ts`) read by the list and the panel, with the panel's levels (before the hour Confirmar and Pedir confirmación lead; once it has come, Atendida and No vino); the foot never covers the content and follows it on a short screen, with the safe-area inset; no transform or filter above MismatchFix's questions; Escape closes only the top question; the WhatsApp line comes from the server with the rule of `notifyCancelledFromPanel`; the ten old card tests now demand the same of the shared pieces in both places.
+
+---
+
+## 2026-12-20 — Claude — Moving a visit asks whether to tell the patient by WhatsApp
+
+- Decision (owner): a checkbox "Avisar al paciente por WhatsApp", checked on open, everywhere a visit is moved from the panel (drag question, "Usar la hora de tu calendario", "Editar" when the day or time changes). Shown only where the notice would be tried (phone, the business's "moved" switch on, no opt-out).
+- Arch's conditions: only the boolean `notifyPatient: false` skips the notice (missing or any other value tells, as before); it is not an edit key; the choice survives a refusal, an override and a picked free time; a length-only change sends nothing; unchecking never touches the reminders, and the screen says "Los recordatorios de la cita siguen igual" because a moved visit inside the reminder window can still get its reminder.
+
+---
+
+## 2026-12-20 — Claude — "No coincide con la cita" gets two fixes; the person chooses which time stays
+
+- Trigger (owner): an imported event moved in Google (1:00 → 1:15) showed "No coincide con la cita" with no way to fix it from the app; the reload button only reads again, and the event card has no "Editar" (the visit's own card does).
+- Decision (owner): two buttons on the mismatched event, inside #225. "Usar la hora de tu calendario" moves the visit to the event's time through the drag question; "Regresar tu calendario a la hora de la cita" puts the event back. The label no longer says the app's time is the right one.
+- Arch's conditions: send the start and the length each only when it changed; use the event's real end, not its rounded length; no other free times in that question; the new route checks permission, usage, tenant, `deletedAt`, Google import, an editable status and a future start, and takes the time from the database; no fix on an all-day event; docs updated.
+- Revises 2026-12-19 in one case only: "never written over a change made in Google" now has an exception, when the person asks for it with the button. A normal move is unchanged.
+
+---
+
+## 2026-12-20 — Claude — #225 calendar view: drag and stretch follow "Editar", and a new length keeps the confirmation
+
+- Decisions (owner): Semana on a computer, Día on a phone; cancelled visits faint and struck through; the numbers count what is visible; Mes shows only its month; a tapped spot is marked and confirmed in a card before "Nueva cita"; an importable event gets a button to its row in the import.
+- Decisions (arch): a move sends only the start, a stretch only the length; the question promises WhatsApp only on a move the server would try, and the calendar's email to the guest whenever the visit's own event has one (Google `sendUpdates=all` is kept); a duration-only change keeps the confirmation and the reminder; limits on the length and the same day; past rules as "Editar"; no undo; the refresh waits while dragging.
+- Implementation: `resetsConfirmation` in `updateVisit` keeps main's rule (a new start, or a new length with another service, resets; another service with the same length keeps) and adds one exception: a new length alone keeps. The same-day rule applies only to a stretch. The notice facts are computed on the server per row (`dragNotices`), never guessed by the browser.
+- Arch review: whatever may send WhatsApp is said before; a refused stretch that offers other times shows the WhatsApp line, and a new start of a confirmed visit says it goes back to "Agendada".
+- Lesson: FullCalendar compares most options by identity; an inline object or handler re-sent during a drag (after a refresh) silently lost the drop. Every option is now created once, with a wiring test.
+
+---
+
 ## 2026-12-19 — Claude — Moving an imported visit moves its Google event (revises 2026-11-28 for moves)
 
 - Decision (owner, via arch, after a real case): when the bot or the panel moves an imported visit, its Google event follows, only its time, on the primary calendar, with `sendUpdates=none` (the guests are the business's, as for cancel in P12). Reverses "no quiero que google calendar se toque" (28-nov) for moves only; create stays forbidden and restore at another time still does not touch Google.

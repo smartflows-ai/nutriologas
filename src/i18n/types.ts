@@ -850,6 +850,8 @@ export interface Translations {
         confirmedColorDesc: string;
         confirmedColorBrand: string;
         confirmedColorBrandNone: string;
+        handColorsTitle: string;
+        handColorsDesc: string;
         previewLoading: string;
         saving: string;
         confirmOne: string;
@@ -1614,6 +1616,49 @@ export interface Translations {
     cancelVisitAction: string;
   };
   agenda: {
+    calendarView: {
+      viewSwitch: string;
+      viewMonth: string;
+      viewWeek: string;
+      viewDay: string;
+      viewList: string;
+      today: string;
+      prev: string;
+      next: string;
+      allDay: string;
+      loading: string;
+      loadError: string;
+      truncated: string;
+      legendTitle: string;
+      legendDeleted: string;
+      moreLink: string;
+      detailTitle: string;
+      detailEventTitle: string;
+      close: string;
+      emptyPeriod: string;
+      tappedUnavailable: string;
+      pickTitle: string;
+      pickCreateHere: string;
+      pickCreateDay: string;
+      pickOpenDay: string;
+      pickPast: string;
+      pickPastDay: string;
+      pickOutsideHours: string;
+      pickClosedDay: string;
+      dragMoveTitle: string;
+      dragResizeTitle: string;
+      dragBefore: string;
+      dragAfter: string;
+      dragWhatsapp: string;
+      dragGuestEmail: string;
+      dragMove: string;
+      dragSaveLength: string;
+      dragSaving: string;
+      dragOverride: string;
+      dragMinutes: string;
+      dragBackToScheduled: string;
+      newHere: string;
+    };
     title: string;
     subtitle: string;
     gcalSynced: string;
@@ -1656,6 +1701,44 @@ export interface Translations {
     importedNoEventHint: string;
     importMismatch: string;
     importMismatchHint: string;
+    detail: {
+      patient: string;
+      allDay: string;
+    };
+    ownColor: {
+      title: string;
+      none: string;
+      chip: string;
+      byHand: string;
+      hint: string;
+      saved: string;
+      failed: string;
+    };
+    cancelAsk: {
+      title: string;
+      patient: string;
+      service: string;
+      when: string;
+      whatsapp: string;
+      yes: string;
+      no: string;
+    };
+    mismatch: {
+      useCalendar: string;
+      useCalendarTitle: string;
+      restoreCalendar: string;
+      restoreTitle: string;
+      restoreBody: string;
+      restoreNoEmail: string;
+      restoreConfirm: string;
+      restored: string;
+      restoredGone: string;
+      blockAllDay: string;
+      blockOtherCalendar: string;
+      blockEventPast: string;
+      blockLength: string;
+      blockCrossesDay: string;
+    };
     modalityInPerson: string;
     modalityOnline: string;
     ageYears: string;
@@ -1710,6 +1793,8 @@ export interface Translations {
     // Ticket #103: create, edit, delete and restore visits from /admin/citas.
     newAppointment: string;
     importFromCalendar: string;
+    /** #225: on a calendar event of the agenda, opens the import screen on that event. */
+    importThisEvent: string;
     editAction: string;
     deleteAction: string;
     restoreAction: string;
@@ -1754,6 +1839,9 @@ export interface Translations {
       day: string;
       time: string;
       chooseService: string;
+      timeHeld: string;
+      notifyPatient: string;
+      remindersUnchanged: string;
       chooseTime: string;
       loadingSlots: string;
       noSlots: string;
@@ -1806,6 +1894,8 @@ export interface Translations {
     subtitle: string;
     howTo: string;
     back: string;
+    /** #225: the event opened from the agenda is not among the rows read. */
+    focusMissing: string;
     windowLine: string;
     rangeLabel: string;
     rangeNext30: string;
@@ -2350,7 +2440,12 @@ export interface Translations {
     modality_not_available: string;
     patient_not_found: string;
     outside_business_hours: string;
+    duration_invalid: string;
+    duration_crosses_day: string;
     date_in_past: string;
+    calendar_event_not_linked: string;
+    calendar_event_all_day: string;
+    calendar_time_failed: string;
     // Ticket #103: visits created, edited, deleted and restored from /admin/citas.
     name_required: string;
     full_name_required: string;
@@ -2430,6 +2525,11 @@ export interface Translations {
     cancel_color_invalid: string;
     event_color_invalid: string;
     confirmed_color_invalid: string;
+    hand_colors_invalid: string;
+    calendar_color_invalid: string;
+    calendar_color_not_allowed: string;
+    calendar_color_gone: string;
+    calendar_color_failed: string;
     calendar_colors_same: string;
     quick_service_name_required: string;
     quick_service_duration_required: string;

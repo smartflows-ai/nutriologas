@@ -24,13 +24,22 @@ export function autoTickable(row: AutoTickRow): boolean {
  * The selection with every auto-tickable row added, except the ones unticked by hand. It only adds: unticking an
  * incomplete or hidden row is done elsewhere, and a row ticked on another page stays ticked. Returns the same set
  * when nothing is added.
+ * With `onlyEventId` (the screen opened from one event of the agenda, #225) only that row ticks itself: the person
+ * asked for one visit, so the button must not say "Importar 6". A new read or other dates bring the rule back.
  */
 export function withAutoTicks(
   selected: ReadonlySet<string>,
   rows: readonly AutoTickRow[],
-  untickedByHand: ReadonlySet<string>
+  untickedByHand: ReadonlySet<string>,
+  onlyEventId: string | null = null
 ): ReadonlySet<string> {
-  const added = rows.filter((row) => autoTickable(row) && !selected.has(row.eventId) && !untickedByHand.has(row.eventId));
+  const added = rows.filter(
+    (row) =>
+      (onlyEventId === null || row.eventId === onlyEventId) &&
+      autoTickable(row) &&
+      !selected.has(row.eventId) &&
+      !untickedByHand.has(row.eventId)
+  );
   return added.length === 0 ? selected : new Set([...Array.from(selected), ...added.map((row) => row.eventId)]);
 }
 

@@ -13,6 +13,7 @@ export async function importLinksFor(tenantId: string, provider: AppProvider, ev
   return prisma.appointment.findMany({
     where: { tenantId, bookingChannel: IMPORT_CHANNEL, externalProvider: provider, externalEventId: { in: ids } },
     select: {
+      id: true,
       externalProvider: true,
       externalEventId: true,
       createdAt: true,

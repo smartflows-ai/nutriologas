@@ -5,7 +5,7 @@
 import type { AppProvider } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { CancelSetting } from "@/lib/calendar-cancel-mode";
-import { calendarColorsOf, NO_COLORS, type CalendarColors } from "@/lib/calendar-event-color";
+import { calendarColorsOf, handColorsOf, NO_COLORS, type CalendarColors } from "@/lib/calendar-event-color";
 import type { EventLinkState } from "@/lib/calendar-cancel-rule";
 
 /**
@@ -28,6 +28,20 @@ export async function calendarColorsFor(tenantId: string): Promise<CalendarColor
 /** The business's choice. No Google connection, or it cannot be read: delete, as today. */
 export async function cancelSettingFor(tenantId: string): Promise<CancelSetting> {
   return (await calendarColorsFor(tenantId)).cancel;
+}
+
+/** The colors and the hand-colors switch (plan color-de-cita), in one read. Unreadable: no colors, switch off. */
+export async function calendarColorSettingsFor(tenantId: string): Promise<{ colors: CalendarColors; handColors: boolean }> {
+  try {
+    const row = await prisma.connectedApp.findUnique({
+      where: { tenantId_provider: { tenantId, provider: "GOOGLE" } },
+      select: { metadata: true },
+    });
+    return { colors: calendarColorsOf(row?.metadata ?? null), handColors: handColorsOf(row?.metadata ?? null) };
+  } catch (err) {
+    console.error("[calendar-color] Could not read the calendar colors; using none:", err instanceof Error ? err.message : "error");
+    return { colors: NO_COLORS, handColors: false };
+  }
 }
 
 /** The visits (not deleted, any channel) linked to these events, with their status. */

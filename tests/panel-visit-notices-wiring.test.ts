@@ -33,9 +33,11 @@ test("the agenda sends each visit's WhatsApp permission", () => {
 });
 
 test("the card shows the permission badge with an icon and a word", () => {
-  const card = code("src/components/admin/appointments/AppointmentCard.tsx");
+  // #225: shared by the list card (a chip) and the calendar's panel (with its explanation).
+  const card = code("src/components/admin/appointments/VisitParts.tsx");
   assert.match(card, /needsPermissionBadge\(/);
-  assert.match(card, /ShieldAlert size=/);
+  assert.match(card, /icon: ShieldAlert,/);
+  assert.match(card, /<Icon size=\{12\} strokeWidth=\{2\} aria-hidden="true" \/>\s*\{label\}/);
   assert.match(card, /t\.crm\.waRisk\.noPermissionBadge/);
   assert.match(card, /t\.crm\.waRisk\.optedOutBadge/);
 });

@@ -5,6 +5,7 @@
 // One action at a time: a double click never creates two visits.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n";
+import { withNoticeChoice } from "@/lib/move-notice-choice";
 import { translateApiError } from "@/i18n/validation";
 import { markSlots } from "@/lib/business-hours";
 import { clinicDateKeyOf, clinicDateTime, clinicTimeOf } from "@/lib/clinic-time";
@@ -15,15 +16,19 @@ import { patientKeyOf } from "@/lib/patient-key";
 import { buildFullPhone, defaultDialCodeForZone, splitFullPhone } from "@/lib/phone";
 import type { VisitPrefill } from "@/lib/chat-appointment";
 import { isPlausibleFullName } from "@/lib/full-name";
+import { tappedTimeOutcome } from "@/lib/agenda-tapped-time";
 import type { AppointmentItem, FreeSlot, ServiceOption, VisitModality } from "./types";
 
 export type FormTarget =
-  /** prefill: a new visit started from a WhatsApp chat (src/lib/chat-appointment.ts). */
-  | { readonly mode: "create"; readonly prefill?: VisitPrefill }
+  /**
+   * prefill: a new visit started from a WhatsApp chat (src/lib/chat-appointment.ts). slot: the day and time tapped on
+   * the agenda calendar (#225); the time is checked like any other on save.
+   */
+  | { readonly mode: "create"; readonly prefill?: VisitPrefill; readonly slot?: { readonly day: string; readonly time: string } }
   | { readonly mode: "edit"; readonly visit: AppointmentItem };
 
 const LOOKUP_DELAY_MS = 500;
-const REFUSED_WITH_TIMES = new Set(["slot_unavailable", "slot_calendar_busy", "slot_same_patient", "slot_space_full", "outside_business_hours"]);
+export const REFUSED_WITH_TIMES = new Set(["slot_unavailable", "slot_calendar_busy", "slot_same_patient", "slot_space_full", "outside_business_hours"]);
 
 interface Options {
   readonly target: FormTarget;
@@ -81,6 +86,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   }, [visit, zone]);
 
   const prefill = target.mode === "create" ? target.prefill : undefined;
+  const slot = target.mode === "create" ? target.slot : undefined;
   const prefillPhone = prefill?.phone ? splitFullPhone(prefill.phone) : null;
 
   const [services, setServices] = useState<ServiceOption[] | null>(null);
@@ -89,11 +95,19 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   const [businessModes, setBusinessModes] = useState<"IN_PERSON" | "ONLINE" | "BOTH">("IN_PERSON");
   const [minorsPolicy, setMinorsPolicy] = useState<MinorsPolicy>("ALLOWED");
   const [productId, setProductId] = useState(original?.productId ?? prefill?.productId ?? "");
-  const [day, setDay] = useState(original?.day ?? clinicDateKeyOf(new Date(), zone));
-  const [time, setTime] = useState(original?.time ?? "");
+  const [day, setDay] = useState(original?.day ?? slot?.day ?? clinicDateKeyOf(new Date(), zone));
+  const [time, setTime] = useState(original?.time ?? slot?.time ?? "");
   const [manualTime, setManualTime] = useState(false);
+  // "Avisar al paciente por WhatsApp" (owner, 2026-12-20): checked on open; shown only on a new day or time of a visit
+  // whose notice the server would try (moveNoticeAt).
+  const [notifyPatient, setNotifyPatient] = useState(true);
   const [slots, setSlots] = useState<{ time: string; available: boolean }[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
+  // A time tapped on the calendar that the service does not offer that day (#225): said once, under the grid.
+  const [tappedUnavailable, setTappedUnavailable] = useState<string | null>(null);
+  const [tappedChecked, setTappedChecked] = useState(false);
+  // Which service and day the loaded free times belong to: the tapped time is checked only against its own.
+  const [slotsFor, setSlotsFor] = useState("");
   // First dial code: the country of the business zone (ticket #120).
   const [dial, setDial] = useState(() => prefillPhone?.dial ?? defaultDialCodeForZone(zone));
   const [phone, setPhone] = useState(prefillPhone?.local ?? "");
@@ -174,7 +188,9 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     fetch(`/api/appointments/availability?productId=${encodeURIComponent(productId)}&date=${day}${exclude}`)
       .then((r) => r.json())
       .then((d) => {
-        if (!ignore) setSlots(markSlots(d.allSlots ?? [], d.availableSlots ?? []));
+        if (ignore) return;
+        setSlots(markSlots(d.allSlots ?? [], d.availableSlots ?? []));
+        setSlotsFor(`${productId}|${day}`);
       })
       .catch(() => !ignore && setSlots([]))
       .finally(() => !ignore && setLoadingSlots(false));
@@ -182,6 +198,19 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
       ignore = true;
     };
   }, [productId, day, visit]);
+
+  // The tapped time meets the service's free times once (#225): chosen if free, kept as a typed time for the owner,
+  // otherwise let go with a line, so the form never sends a time nobody can see.
+  useEffect(() => {
+    if (!slot || tappedChecked || !slot.time || day !== slot.day || time !== slot.time) return;
+    if (slotsFor !== `${productId}|${day}`) return;
+    setTappedChecked(true);
+    const outcome = tappedTimeOutcome(slot.time, slots, canOverbook);
+    if (outcome === "selected") return;
+    setTappedUnavailable(slot.time);
+    if (outcome === "manual") setManualTime(true);
+    else setTime("");
+  }, [slot, tappedChecked, slotsFor, productId, day, time, slots, canOverbook]);
 
   const createBody = (at: string, override: boolean) => ({
     productId,
@@ -201,6 +230,15 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     petSpecies: usesPets ? petSpecies : undefined,
   });
 
+  const noticeTried = visit?.dragNotices?.whatsapp === true;
+  // A new day or time on the form; back at the original time it hides again (arch).
+  const timeChanged = time !== "" && (day !== original?.day || time !== original?.time);
+  // Where the checkbox shows: beside the free times when a refusal offers them (picking one moves the visit even if
+  // only the service changed, arch), otherwise under the time when it changed. Never for a new visit.
+  const offersAlternatives = (alternatives?.length ?? 0) > 0;
+  const moveNoticeAt: "time" | "refusal" | null =
+    !original || !noticeTried ? null : offersAlternatives ? "refusal" : timeChanged ? "time" : null;
+
   // Only what changed, so an edit never touches fields nobody looked at.
   const editBody = (at: string, override: boolean): Record<string, unknown> | null => {
     if (!original || !visit) return null;
@@ -214,7 +252,9 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     if (modality !== original.modality) body.modality = modality;
     if (notes !== original.notes) body.notes = notes;
     if (Object.keys(body).length === 0) return null;
-    return { ...body, override };
+    // The choice goes only with a new time of a visit whose notice would be tried; a missing field means "avisa".
+    const asked = body.appointmentDate !== undefined && noticeTried;
+    return withNoticeChoice({ ...body, override }, notifyPatient || !asked);
   };
 
   // A new visit, or an edit that changes the name, needs a first name and a surname (ticket #113). An older visit
@@ -300,15 +340,24 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     usesPets,
     asksCompanion,
     minorsNotice,
-    fields: { productId, day, time, manualTime, dial, phone, name, nameIssue, age, companion, companionIssue, email, modality, notes, alreadyConfirmed, whatsappConsent, petName, petSpecies, forOther, requesterDial, requesterPhone },
+    moveNoticeAt,
+    fields: { notifyPatient, productId, day, time, manualTime, dial, phone, name, nameIssue, age, companion, companionIssue, email, modality, notes, alreadyConfirmed, whatsappConsent, petName, petSpecies, forOther, requesterDial, requesterPhone },
     set: {
       productId: (v: string) => {
         setProductId(v);
-        setTime("");
+        // A time tapped on the calendar (#225) stays while its day stays, and meets the new service's free times again.
+        const keepsTapped = Boolean(slot && day === slot.day);
+        setTime(keepsTapped && slot ? slot.time : "");
+        if (keepsTapped) {
+          setTappedChecked(false);
+          setTappedUnavailable(null);
+          setManualTime(false);
+        }
       },
       day: (v: string) => {
         setDay(v);
         setTime("");
+        setTappedUnavailable(null);
       },
       time: setTime,
       manualTime: setManualTime,
@@ -323,6 +372,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
       modality: setModality,
       notes: setNotes,
       alreadyConfirmed: setAlreadyConfirmed,
+      notifyPatient: setNotifyPatient,
       whatsappConsent: setWhatsappConsent,
       petName: setPetName,
       petSpecies: setPetSpecies,
@@ -332,6 +382,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     },
     slots,
     loadingSlots,
+    tappedUnavailable,
     knownPatient: known,
     requesterName: requester?.name ?? null,
     busy,

@@ -45,9 +45,14 @@ test("cancelling from the panel runs the calendar removal and the notice at the 
 });
 
 test("the agenda button being saved shows a spinner and Cancelando", () => {
-  const card = read("src/components/admin/appointments/AppointmentCard.tsx");
+  // #225: one label helper for the list card and the calendar's panel.
+  const card = read("src/components/admin/appointments/VisitParts.tsx");
   assert.match(card, /busyStatus === status/);
   assert.match(card, /t\.agenda\.cancelling/);
   assert.match(card, /animate-spin/);
-  assert.match(read("src/app/admin/citas/page.tsx"), /busyStatus=\{updatingId === appt\.id \? updatingStatus : null\}/);
+  for (const place of ["src/components/admin/appointments/AppointmentCard.tsx", "src/components/admin/appointments/calendar/VisitDetail.tsx"]) {
+    assert.match(read(place), /const actionLabel = useActionLabel\(busy, busyStatus\);/, place);
+    assert.match(read(place), /actionLabel\("CANCELLED", /, place);
+  }
+  assert.match(read("src/app/admin/citas/page.tsx"), /busyStatus: updatingId === appt\.id \? updatingStatus : null,/);
 });

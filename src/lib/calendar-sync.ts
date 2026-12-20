@@ -3,10 +3,11 @@
 // The DB row is the source of truth. The sync helpers are best-effort: a calendar failure is
 // logged and never fails a booking.
 import { AppProvider, Prisma } from "@prisma/client";
-import { categoriesChange, googleColorChange } from "@/lib/calendar-color";
+import { categoriesChange } from "@/lib/calendar-color";
+import { colorContextOf, colorMarksOf, confirmColorPatch, createColorOf, respectedOwnColor } from "@/lib/visit-own-color";
 import { prisma } from "@/lib/db";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
-import { createCalendarEvent, getCalendarEventColor, setCalendarEventColor, deleteCalendarEvent, fetchCalendarEvents, updateCalendarEvent } from "@/lib/google-calendar";
+import { createCalendarEvent, getCalendarEvent, setCalendarEventColor, deleteCalendarEvent, fetchCalendarEvents, updateCalendarEvent } from "@/lib/google-calendar";
 import {
   createMicrosoftEvent, getMicrosoftEventCategories, setMicrosoftEventCategories,
   deleteMicrosoftEvent,
@@ -20,7 +21,7 @@ import { getTenantTimeZone } from "@/lib/tenant-time-zone";
 import { hiddenImportEvents, isImported } from "@/lib/calendar-import-rule";
 import { mirroredEventIds, withoutMirroredEvents } from "@/lib/calendar-mirror-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
-import { calendarColorsFor, cancelSettingFor, eventLinkStatesFor } from "@/lib/calendar-cancel-data";
+import { calendarColorSettingsFor, calendarColorsFor, cancelSettingFor, eventLinkStatesFor } from "@/lib/calendar-cancel-data";
 import { confirmedColorFor } from "@/lib/calendar-event-color";
 import { freedEventIds } from "@/lib/calendar-cancel-rule";
 import type { BusySpan } from "@/lib/slot-capacity";
@@ -52,6 +53,8 @@ export interface CalendarEventInput {
   location?: string | null;
   /** Channel of the visit the event is for: an imported visit never gets a new event. */
   bookingChannel: string | null;
+  /** An own color carried from the event this one replaces (plan color-de-cita, arch 3). */
+  ownColorId?: string | null;
 }
 
 /** A busy stretch: a booked visit (with its patient and the spaces it uses) or an event of the connected calendar. */
@@ -268,8 +271,10 @@ export async function syncCalendarCreate(
 
     if (provider === "GOOGLE") {
       const timeZone = await getTenantTimeZone(tenantId);
-      // The visits' color chosen by the admin (plan §C): new, restored and rebuilt events all pass here.
+      // The visits' color chosen by the admin (plan §C): new, restored and rebuilt events all pass here. A rebuilt event
+      // keeps the visit's own color (plan color-de-cita). Each color carries its mark.
       const { eventColorId } = await calendarColorsFor(tenantId);
+      const color = createColorOf(input.ownColorId ?? null, eventColorId);
       const event = await createCalendarEvent(token, {
         summary: input.summary,
         description: input.description,
@@ -279,7 +284,8 @@ export async function syncCalendarCreate(
         withMeet: input.modality !== "IN_PERSON",
         location: input.modality === "IN_PERSON" ? input.location ?? undefined : undefined,
         timeZone,
-        colorId: eventColorId,
+        colorId: color.colorId,
+        privateMarks: color.private,
       });
       return { externalProvider: "GOOGLE", externalEventId: event.id, meetLink: event.hangoutLink ?? null };
     }
@@ -340,6 +346,26 @@ export async function syncCalendarUpdate(
 }
 
 /**
+ * The own color to carry when the app rebuilds a Google event (plan color-de-cita, arch 3): a panel color, or a hand
+ * color with the switch on. Null for any other event, or when Google cannot be read (the new event gets the visits'
+ * color, as before).
+ */
+export async function ownColorToCarry(tenantId: string, link: SyncTarget): Promise<string | null> {
+  if (link.externalProvider !== "GOOGLE" || !link.externalEventId) return null;
+  try {
+    const token = await getAppToken(tenantId, "GOOGLE");
+    if (!token) return null;
+    const event = await getCalendarEvent(token, link.externalEventId);
+    if (!event) return null;
+    const { colors, handColors } = await calendarColorSettingsFor(tenantId);
+    return respectedOwnColor(colorMarksOf(event), colorContextOf(colors, handColors))?.colorId ?? null;
+  } catch (err) {
+    console.error("[calendar-sync] Could not read the event's color:", err instanceof Error ? err.message : "error");
+    return null;
+  }
+}
+
+/**
  * Removes the mirror event of a linked appointment. Returns false only when the provider call
  * failed, so the caller can keep the link for a retry.
  */
@@ -381,13 +407,14 @@ export async function syncCalendarConfirmed(
     const token = await getAppToken(tenantId, link.externalProvider);
     if (!token) return;
     if (link.externalProvider === "GOOGLE") {
-      const current = await getCalendarEventColor(token, link.externalEventId);
+      const event = await getCalendarEvent(token, link.externalEventId);
+      if (!event) return;
       // The chosen confirmed color, else the brand's tone skipping the cancel and visits' colors (owner, fb-215 and
-      // v12); unconfirmed, back to the visits' color.
-      const colors = await calendarColorsFor(tenantId);
+      // v12); unconfirmed, back to the visits' color. A respected own color stays (plan color-de-cita).
+      const { colors, handColors } = await calendarColorSettingsFor(tenantId);
       const ours = confirmedColorFor(mark.primaryColor, colors);
-      const next = googleColorChange(current, ours, mark.confirmed, colors.eventColorId);
-      if (next) await setCalendarEventColor(token, link.externalEventId, next);
+      const patch = confirmColorPatch(colorMarksOf(event), ours, mark.confirmed, colorContextOf(colors, handColors));
+      if (patch) await setCalendarEventColor(token, link.externalEventId, patch);
     } else {
       const current = await getMicrosoftEventCategories(token, link.externalEventId);
       const next = categoriesChange(current, mark.label, mark.ourLabels, mark.confirmed);

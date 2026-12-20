@@ -13,6 +13,7 @@ import { phoneParts } from "@/lib/import-phone";
 import { DEFAULT_DIAL_CODE, defaultDialCodeForZone } from "@/lib/phone";
 import type { MinorsPolicy } from "@/lib/minors-policy";
 import { forgetUntick, rememberToggle, sameIds, withAutoTicks } from "@/lib/import-auto-tick";
+import type { ImportFocus } from "@/lib/import-focus";
 
 export interface ImportData {
   /** The calendar days read (business calendar, end day included). */
@@ -82,7 +83,7 @@ async function postBatch(mode: "preview" | "import", rows: unknown[]): Promise<{
   return body;
 }
 
-export function useImportTable() {
+export function useImportTable(focus: ImportFocus | null = null) {
   const [data, setData] = useState<ImportData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,13 +102,16 @@ export function useImportTable() {
   // The rows of the last read: a new read compares against what the table had pre-filled.
   const lastRows = useRef<ImportViewRow[]>([]);
   // The dates being read; null until the person picks some (the server then reads today and the next 30 days).
-  const range = useRef<{ from: string; to: string } | null>(null);
+  const range = useRef<{ from: string; to: string } | null>(focus ? { from: focus.day, to: focus.day } : null);
+  // Opened from one event of the agenda (#225): only that row ticks itself, until the person reads again or picks
+  // other dates.
+  const [focusId, setFocusId] = useState<string | null>(focus?.eventId ?? null);
   // The service list above the rows (owner, 30-nov): it fills every row with no service, also rows read later.
   const [defaultService, setDefaultServiceState] = useState("");
   const defaultRef = useRef("");
   // The business's dial code, from its zone: the first code of every phone field.
   const dialRef = useRef(DEFAULT_DIAL_CODE);
-  const [requestedRange, setRequestedRange] = useState<{ from: string; to: string } | null>(null);
+  const [requestedRange, setRequestedRange] = useState<{ from: string; to: string } | null>(range.current);
 
   /** Reads the calendar again; with new dates, reads those from now on. */
   const load = useCallback(async (dates?: { from: string; to: string }) => {
@@ -195,8 +199,8 @@ export function useImportTable() {
       state: stateOf(row).state,
       onPage: pageIds.has(row.eventId),
     }));
-    setSelected((current) => withAutoTicks(current, rows, untickedByHand));
-  }, [data, pageIds, phase, stateOf, untickedByHand]);
+    setSelected((current) => withAutoTicks(current, rows, untickedByHand, focusId));
+  }, [data, pageIds, phase, stateOf, untickedByHand, focusId]);
 
   const toggle = useCallback((eventId: string, on: boolean) => {
     setUntickedByHand((current) => rememberToggle(current, eventId, on));
@@ -385,8 +389,16 @@ export function useImportTable() {
     data,
     loading,
     loadError,
-    reload: () => load(),
-    loadRange: (dates: { from: string; to: string }) => load(dates),
+    reload: () => {
+      setFocusId(null);
+      return load();
+    },
+    loadRange: (dates: { from: string; to: string }) => {
+      setFocusId(null);
+      return load(dates);
+    },
+    /** The event the screen was opened on from the agenda (#225), until another read. */
+    focusId,
     editedRowIds,
     answers,
     /** The dates last asked for (null: the default, today and the next 30 days). */

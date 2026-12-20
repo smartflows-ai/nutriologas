@@ -23,6 +23,7 @@ import {
   withCancelColorChoice,
   withConfirmedColorChoice,
   withEventColorChoice,
+  withHandColorsChoice,
   withModeChoice,
   type CountResult,
   type SavedSettings,
@@ -148,6 +149,48 @@ async function countEvents(colorId: string): Promise<CountResult> {
   }
 }
 
+/**
+ * "Respetar los colores que pongo a mano en Google" (plan color-de-cita, owner P5): off by default. On, a color painted
+ * by hand in Google is kept when a visit is confirmed or reopened; the app shows it either way.
+ */
+function HandColorsSwitch({
+  checked,
+  title,
+  description,
+  onChange,
+}: {
+  checked: boolean;
+  title: string;
+  description: string;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-4 min-h-11">
+      <span className="min-w-0">
+        <span id="hand-colors-title" className="block text-sm font-semibold text-gray-900 dark:text-white">{title}</span>
+        <span className="mt-1 block text-xs leading-relaxed text-gray-500 dark:text-gray-400">{description}</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-checked={checked}
+        aria-labelledby="hand-colors-title"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden="true"
+        className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-gray-950 ${
+          checked ? "bg-primary" : "bg-gray-300 dark:bg-gray-700"
+        }`}
+      >
+        <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : "translate-x-0.5"}`} />
+      </span>
+    </label>
+  );
+}
+
 export default function CalendarCancelSettings({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const copy = t.crm.apps.cancelSettings;
@@ -190,7 +233,12 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
       })
       .then((reply) => {
         if (!alive) return;
-        const saved = { setting: reply.setting, eventColorId: reply.eventColorId, confirmedColorId: reply.confirmedColorId ?? null };
+        const saved = {
+          setting: reply.setting,
+          eventColorId: reply.eventColorId,
+          confirmedColorId: reply.confirmedColorId ?? null,
+          handColors: reply.handColors === true,
+        };
         setBrandColor(reply.brandColor ?? null);
         stored.current = saved;
         expected.current = saved;
@@ -203,10 +251,8 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
   }, []);
 
   const patch = async (next: SavedSettings): Promise<SaveResult> => {
-    const body =
-      next.setting.mode === "keep"
-        ? { mode: "keep", colorId: next.setting.colorId, eventColorId: next.eventColorId, confirmedColorId: next.confirmedColorId }
-        : { mode: "delete", eventColorId: next.eventColorId, confirmedColorId: next.confirmedColorId };
+    const colors = { eventColorId: next.eventColorId, confirmedColorId: next.confirmedColorId, handColorsRespected: next.handColors === true };
+    const body = next.setting.mode === "keep" ? { mode: "keep", colorId: next.setting.colorId, ...colors } : { mode: "delete", ...colors };
     try {
       const res = await fetch(SETTINGS_URL, {
         method: "PATCH",
@@ -217,7 +263,12 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
       if (!res.ok) return { ok: false, message: translateApiError(t, reply?.error) ?? copy.loadError };
       return {
         ok: true,
-        saved: { setting: reply.setting, eventColorId: reply.eventColorId ?? null, confirmedColorId: reply.confirmedColorId ?? null },
+        saved: {
+          setting: reply.setting,
+          eventColorId: reply.eventColorId ?? null,
+          confirmedColorId: reply.confirmedColorId ?? null,
+          handColors: reply.handColors === true,
+        },
       };
     } catch {
       return { ok: false, message: copy.loadError };
@@ -383,6 +434,13 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
                 labelOf={(id) => (id ? colorName(id) : brandLabel)}
                 onChoose={(id) => void choose(withConfirmedColorChoice(shown, id))}
                 noneShows={brandConfirmedId}
+              />
+
+              <HandColorsSwitch
+                checked={shown.handColors === true}
+                title={copy.handColorsTitle}
+                description={copy.handColorsDesc}
+                onChange={(on) => void choose(withHandColorsChoice(shown, on))}
               />
               </div>
 

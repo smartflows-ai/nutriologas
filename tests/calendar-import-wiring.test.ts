@@ -182,10 +182,15 @@ test("move: only start and end, on the primary calendar, with sendUpdates=none; 
 test("move: the agenda labels an event left at another time, and the panel tells a change made there", () => {
   const external = read("src/lib/external-calendar.ts");
   assert.match(external, /const mismatched = mismatchedImportEvents\("GOOGLE", events, links\);/);
-  assert.match(external, /mismatched\.has\(key\) \? \{ importMismatch: true \} : \{\}/);
-  const card = read("src/components/admin/appointments/AppointmentCard.tsx");
-  assert.match(card, /isExternal && appt\.importMismatch && \(/);
-  assert.match(card, /\{t\.agenda\.importMismatch\}/);
+  // #225: the mark also carries the visit id and the real end, for the two fixes (tests/import-mismatch.test.ts).
+  assert.match(external, /mismatched\.has\(key\) \? mismatchFieldsOf\(_event, visitIdByEvent\.get\(item\.externalEventId\)\) : \{\}/);
+  assert.match(external, /importMismatch: true as const/);
+  const card = read("src/components/admin/appointments/VisitParts.tsx");
+  assert.match(card, /if \(isExternal && appt\.importMismatch\) \{/);
+  assert.match(card, /label: t\.agenda\.importMismatch, hint: t\.agenda\.importMismatchHint/);
+  // The list shows it as a chip, the calendar's panel with its explanation (#225).
+  assert.match(read("src/components/admin/appointments/AppointmentCard.tsx"), /<VisitBadges appt=\{appt\} locale=\{locale\} warnings \/>/);
+  assert.match(read("src/components/admin/appointments/calendar/VisitDetail.tsx"), /const warnings = useVisitWarnings\(appt\);/);
   const page = read("src/app/admin/citas/page.tsx");
   assert.match(page, /const notice = calendarNoticeOf\(calendarSynced, note\);/);
   assert.match(page, /t\.agenda\.toastCalendarChangedThere/);
