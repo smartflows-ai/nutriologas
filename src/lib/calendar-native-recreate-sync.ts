@@ -5,7 +5,8 @@ import { prisma } from "@/lib/db";
 import { appointmentInclude, syncVisitColor } from "@/lib/appointments-service";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { getCalendarEvent } from "@/lib/google-calendar";
-import { CALENDAR_PROVIDERS, syncCalendarCreate, syncCalendarDelete } from "@/lib/calendar-sync";
+import { CALENDAR_PROVIDERS, createEventForImportedVisit, syncCalendarCreate, syncCalendarDelete } from "@/lib/calendar-sync";
+import { isImported } from "@/lib/calendar-import-rule";
 import { newMeetShortCode } from "@/lib/short-links";
 import { eventDetailsOf, type VisitRow } from "@/lib/panel-appointments-core";
 import {
@@ -53,6 +54,11 @@ const DEPS: RecreateDeps = {
     return getCalendarEvent(token, eventId);
   },
   createEvent: async (tenantId, visit, details) => {
+    // D8: an imported visit has its own path (no guest, no video); `syncCalendarCreate` refuses it on every other path.
+    if (isImported(visit)) {
+      const made = await createEventForImportedVisit(tenantId, details);
+      return made ? { ...made, meetLink: null } : null;
+    }
     const synced = await syncCalendarCreate(tenantId, { ...details, bookingChannel: visit.bookingChannel });
     return synced ? { externalProvider: synced.externalProvider as string, externalEventId: synced.externalEventId as string, meetLink: synced.meetLink } : null;
   },
@@ -60,7 +66,8 @@ const DEPS: RecreateDeps = {
     // Only an online visit keeps a video link; the old one died with the old event. The short link the patient already
     // has (/online/<code>) keeps working: it redirects to the stored meetUrl, so only the meetUrl changes. A new code
     // is drawn only when the visit had none.
-    const meetUrl = details.modality === "IN_PERSON" ? null : link.meetLink;
+    // An imported visit never gets a video call or a short code (D8): the event is the business's.
+    const meetUrl = isImported(visit) || details.modality === "IN_PERSON" ? null : link.meetLink;
     let code = meetUrl ? visit.meetShortCode ?? newMeetShortCode() : null;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -84,6 +91,8 @@ const DEPS: RecreateDeps = {
     }
   },
   removeCreated: async (tenantId, link: CreatedEventLink) => {
+    // The channel is null on purpose: this removes the event THIS press just made, which the imported-visit guard of
+    // `syncCalendarDelete` (it protects the business's own events) must not block (D8).
     return syncCalendarDelete(tenantId, {
       externalProvider: link.externalProvider as "GOOGLE",
       externalEventId: link.externalEventId,

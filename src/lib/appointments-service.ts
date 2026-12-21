@@ -492,7 +492,8 @@ export async function restoreAppointment(input: RestoreInput): Promise<RestoreRe
     return done ? ("restored" as const) : ("not_found" as const);
   });
   if (restored !== "restored") return { ok: false, reason: restored };
-  // The business's event of an imported visit was never removed: no new event (#189).
+  // An imported visit gets no new event here, whether or not its event is still there (#189). Its only way back to a
+  // calendar event is the button "Crear el evento de nuevo" (#245, D8), pressed by a person.
   if (isImported(visit)) return { ok: true, appointment: await reloadVisit(input.appointmentId) };
 
   const calendar = input.calendarFor({ ...visit, appointmentDate: start });

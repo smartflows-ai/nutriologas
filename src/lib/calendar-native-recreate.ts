@@ -1,6 +1,7 @@
 // src/lib/calendar-native-recreate.ts
-// Ticket #245, D6: "Crear el evento de nuevo" on a visit made in the app whose Google event is gone. Only a person
-// presses it; the app never does it alone. Order of the rule: (1) refuse what cannot be done before Google is touched;
+// Ticket #245, D6 and D8: "Crear el evento de nuevo" on a visit made in the app whose Google event is gone (D6), or on
+// an imported visit that is alive and has no event (D8, owner 2026-12-20: the one exception to "an imported visit never
+// gets a new event"). Only a person presses it; the app never does it alone. Order of the rule: (1) refuse what cannot be done before Google is touched;
 // (2) read the old event, and when it still lives create nothing (someone brought it back since the warning) and when
 // the read fails create nothing either (it could be a duplicate); (3) create; (4) change the link with a full condition
 // (visit, business, not deleted, the old link) so that two presses at once leave one event: the one that loses removes
@@ -39,7 +40,7 @@ export interface RecreateDeps {
   readEvent(tenantId: string, eventId: string): Promise<{ status?: string } | null>;
   /** Null when there is no calendar, no key, or Google refused. */
   createEvent(tenantId: string, visit: RecreateVisit, details: EventDetails): Promise<CreatedEventLink | null>;
-  /** Changes the link only while it still is the old one; false when nothing was written (lost the race, deleted). */
+  /** Changes the link only while it still is the old one (D8: still empty); false when nothing was written (lost the race, deleted). */
   relink(tenantId: string, visit: RecreateVisit, link: CreatedEventLink, details: EventDetails): Promise<boolean>;
   /** False when the extra event could not be removed (it stays in the calendar until someone removes it). */
   removeCreated(tenantId: string, link: CreatedEventLink): Promise<boolean>;
@@ -67,7 +68,11 @@ export async function recreateNativeEventCore(deps: RecreateDeps, tenantId: stri
   if (!visit) return { ok: false, code: "appointment_not_found", status: 404 };
   if (!isEditableStatus(visit.status)) return { ok: false, code: "appointment_not_editable", status: 409 };
   if (visit.appointmentDate.getTime() <= now.getTime()) return { ok: false, code: "date_in_past", status: 400 };
-  if (isImported(visit) || !visit.externalEventId || visit.externalProvider !== "GOOGLE") {
+  const imported = isImported(visit);
+  // D8: an imported visit must have no link at all (with one, its case is the "No coincide" warning). D6: a visit made
+  // in the app needs its Google link, and a visit made in the app with no link at all is out of scope.
+  if (imported && visit.externalEventId) return { ok: false, code: "calendar_event_exists", status: 409 };
+  if (!imported && (!visit.externalEventId || visit.externalProvider !== "GOOGLE")) {
     return { ok: false, code: "calendar_event_not_linked", status: 409 };
   }
   // The new event goes to the connected calendar: only Google is in scope (D4). Nothing is read or made otherwise.
@@ -75,12 +80,15 @@ export async function recreateNativeEventCore(deps: RecreateDeps, tenantId: stri
   const details = await deps.detailsOf(tenantId, visit);
   if (!details) return { ok: false, code: "appointment_not_found", status: 404 };
 
-  try {
-    const old = await deps.readEvent(tenantId, visit.externalEventId);
-    if (old && old.status !== "cancelled") return { ok: false, code: "calendar_event_exists", status: 409 };
-  } catch (err) {
-    deps.log(`[calendar-native-recreate] Visit ${visit.id}: could not read the old event: ${errorName(err)}`);
-    return { ok: false, code: "calendar_event_failed", status: 502 };
+  // An imported visit has no old event to read (D8).
+  if (visit.externalEventId) {
+    try {
+      const old = await deps.readEvent(tenantId, visit.externalEventId);
+      if (old && old.status !== "cancelled") return { ok: false, code: "calendar_event_exists", status: 409 };
+    } catch (err) {
+      deps.log(`[calendar-native-recreate] Visit ${visit.id}: could not read the old event: ${errorName(err)}`);
+      return { ok: false, code: "calendar_event_failed", status: 502 };
+    }
   }
 
   const created = await deps.createEvent(tenantId, visit, details);

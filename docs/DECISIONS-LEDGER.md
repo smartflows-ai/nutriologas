@@ -1149,4 +1149,6 @@ Decision: for a visit made in the app, linked to Google: D1, a moved event's new
 
 Why: the owner (20-dic) saw one visit with two different days, one in the app and one in Google, and the app did not say so. Answers: warn, keep the new hour busy, let a person choose which time stays, never fix by itself.
 
+D8 (same day): "Crear el evento de nuevo" is also offered for an imported visit that is alive, to come and has no event (what cancelling with "Eliminar" leaves). A person presses it; the event is made with no guest, no Google notice and no video; the link is written only while the visit still has none; the visit stays imported. This changes the 18-dic rule that an imported visit never gets a new event; what "Eliminar" does is unchanged.
+
 Consequences: no SQL. The agenda reads up to 25 events by id per request when linked events are missing from the range. A few seconds after a move the warning may show once. An event moved in Google to a visit's hour no longer hides: it is busy twice only if the hours differ.

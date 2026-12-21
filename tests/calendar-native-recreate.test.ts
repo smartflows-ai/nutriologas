@@ -5,6 +5,7 @@
 // Pure rule with fake Google and database calls. Run with: npx tsx --test tests/calendar-native-recreate.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
+import { hiddenImportEvents, linkedImportEvents } from "../src/lib/calendar-import-rule";
 import { recreateNativeEventCore, type RecreateDeps, type RecreateVisit } from "../src/lib/calendar-native-recreate";
 
 const NOW = new Date("2026-12-20T18:00:00.000Z");
@@ -18,6 +19,7 @@ const VISIT: RecreateVisit = {
   externalEventId: "old1",
   meetShortCode: null,
 };
+// relink calls print the old link as "null" when there was none (D8).
 const DETAILS = { summary: "Consulta", description: "Notas", start: VISIT.appointmentDate, end: new Date("2026-12-21T23:00:00.000Z"), attendeeEmail: "", modality: null, location: null };
 
 interface Opts {
@@ -47,7 +49,7 @@ function fakes(opts: Opts = {}) {
       return opts.created === undefined ? { externalProvider: "GOOGLE", externalEventId: "new1", meetLink: null } : opts.created;
     },
     relink: async (_t, visit, link) => {
-      calls.push(`relink ${visit.externalEventId}->${link.externalEventId}`);
+      calls.push(`relink ${visit.externalEventId ?? "null"}->${link.externalEventId}`);
       if (opts.relinkThrows) throw new Error("db down");
       return opts.relinked ?? true;
     },
@@ -93,13 +95,14 @@ test("a press that loses the race removes the event it just created and says the
   assert.deepEqual(calls.slice(-2), ["relink old1->new1", "remove new1"]);
 });
 
-test("refused before Google is touched: another business, attended, past, imported, no Google link", async () => {
+test("refused before Google is touched: another business, attended, past, imported with a link, no Google link", async () => {
   const cases: [RecreateVisit | null, string, number][] = [
     [null, "appointment_not_found", 404],
     [{ ...VISIT, status: "COMPLETED" }, "appointment_not_editable", 409],
     [{ ...VISIT, status: "CANCELLED" }, "appointment_not_editable", 409],
     [{ ...VISIT, appointmentDate: new Date("2026-12-20T17:00:00.000Z") }, "date_in_past", 400],
-    [{ ...VISIT, bookingChannel: "IMPORT" }, "calendar_event_not_linked", 409],
+    // An imported visit WITH a link is not this button's case any more (D8 answers "already has its event").
+    [{ ...VISIT, bookingChannel: "IMPORT" }, "calendar_event_exists", 409],
     [{ ...VISIT, externalEventId: null }, "calendar_event_not_linked", 409],
     [{ ...VISIT, externalProvider: "MICROSOFT" }, "calendar_event_not_linked", 409],
   ];
@@ -137,4 +140,67 @@ test("the extra event cannot be removed: it is logged so it can be cleaned by ha
   const failed = fakes({ old: null, relinkThrows: true, removeFails: true });
   assert.deepEqual(await recreateNativeEventCore(failed.deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_failed", status: 502 });
   assert.deepEqual(failed.calls.slice(-3), ["log", "remove new1", "log"]);
+});
+
+// ── D8: an imported visit that is alive and has no event ──────────────────────────────────────────────────────────────
+
+const IMPORTED_NO_EVENT: RecreateVisit = { ...VISIT, bookingChannel: "IMPORT", externalProvider: null, externalEventId: null };
+
+test("D8: an imported visit without an event gets one; no old event is read, and the link is written only if still empty", async () => {
+  const { deps, calls } = fakes({ visit: IMPORTED_NO_EVENT });
+  assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: true });
+  assert.deepEqual(calls, ["find t1 v1", "create", "relink null->new1"]);
+});
+
+test("D8: two presses at once leave one event: the one that finds the link taken removes its own", async () => {
+  const { deps, calls } = fakes({ visit: IMPORTED_NO_EVENT, relinked: false });
+  assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_exists", status: 409 });
+  assert.deepEqual(calls.slice(-2), ["relink null->new1", "remove new1"]);
+});
+
+test("D8: an imported visit that has a link is refused (its case is the 'No coincide' warning)", async () => {
+  const { deps, calls } = fakes({ visit: { ...IMPORTED_NO_EVENT, externalProvider: "GOOGLE", externalEventId: "ev1" } });
+  assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_exists", status: 409 });
+  assert.deepEqual(calls, ["find t1 v1"]);
+});
+
+test("D8: cancelled, attended, past or deleted: refused before Google; Outlook or no calendar: refused too", async () => {
+  const cases: [Partial<Opts>, string, number][] = [
+    [{ visit: { ...IMPORTED_NO_EVENT, status: "CANCELLED" } }, "appointment_not_editable", 409],
+    [{ visit: { ...IMPORTED_NO_EVENT, status: "NO_SHOW" } }, "appointment_not_editable", 409],
+    [{ visit: { ...IMPORTED_NO_EVENT, appointmentDate: new Date("2026-12-20T17:00:00.000Z") } }, "date_in_past", 400],
+    [{ visit: null }, "appointment_not_found", 404],
+    [{ visit: IMPORTED_NO_EVENT, provider: "MICROSOFT" }, "calendar_event_not_linked", 409],
+    [{ visit: IMPORTED_NO_EVENT, provider: null }, "calendar_event_not_linked", 409],
+  ];
+  for (const [opts, code, status] of cases) {
+    const { deps, calls } = fakes(opts);
+    assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code, status });
+    assert.ok(!calls.includes("create"));
+  }
+});
+
+test("D8: a visit made in the app without a link stays out of scope", async () => {
+  const { deps, calls } = fakes({ visit: { ...VISIT, externalProvider: null, externalEventId: null } });
+  assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_not_linked", status: 409 });
+  assert.deepEqual(calls, ["find t1 v1"]);
+});
+
+test("D8: the new event of an imported visit is its exact double: hidden from the busy hours and the import list, not counted twice", () => {
+  const link = {
+    id: "v1",
+    externalProvider: "GOOGLE" as const,
+    externalEventId: "new1",
+    status: "CONFIRMED",
+    deletedAt: null,
+    createdAt: new Date("2026-12-01T12:00:00.000Z"),
+    appointmentDate: VISIT.appointmentDate,
+    durationMinutes: 60,
+  };
+  const exact = { id: "new1", status: "confirmed", start: { dateTime: "2026-12-21T22:00:00.000Z" }, end: { dateTime: "2026-12-21T23:00:00.000Z" } };
+  assert.deepEqual(Array.from(hiddenImportEvents("GOOGLE", [exact], [link])), ["GOOGLE:new1"]);
+  // A linked event is never offered for import again, even when it was moved afterwards.
+  const moved = { ...exact, start: { dateTime: "2026-12-25T21:00:00.000Z" }, end: { dateTime: "2026-12-25T22:00:00.000Z" } };
+  assert.deepEqual(Array.from(linkedImportEvents("GOOGLE", [moved], [link])), ["GOOGLE:new1"]);
+  assert.deepEqual(Array.from(hiddenImportEvents("GOOGLE", [moved], [link])), []);
 });

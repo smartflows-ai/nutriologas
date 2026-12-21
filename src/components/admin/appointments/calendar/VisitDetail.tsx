@@ -173,7 +173,7 @@ export default function VisitDetail({ appt, locale, canNotes, busy, busyStatus =
                   <p className="text-sm font-semibold text-gray-900 dark:text-white">{label}</p>
                   <p className="text-sm text-gray-600 dark:text-gray-300">{hint}</p>
                   {/* "No coincide": its two fixes live with the explanation they answer. */}
-                  {(key === "mismatch" || key === "nativeMismatch") && mismatchFix && <div className="flex flex-wrap items-center gap-2 pt-2.5 [&_p]:text-left">{mismatchFix}</div>}
+                  {(key === "mismatch" || key === "nativeMismatch" || key === "noEvent") && mismatchFix && <div className="flex flex-wrap items-center gap-2 pt-2.5 [&_p]:text-left">{mismatchFix}</div>}
                 </div>
               </li>
             ))}

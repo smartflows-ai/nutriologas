@@ -343,9 +343,9 @@ test("the range read sends the linked visit with each mismatched event, apart fr
 
 test("the card shows the fixes beside the mark, with their own texts", () => {
   const card = read("src/components/admin/appointments/AppointmentCard.tsx");
-  assert.match(card, /\{\(isExternal \|\| appt\.calendarMismatch\) && mismatchFix\}/);
+  assert.match(card, /\{mismatchFix\}/);
   // The calendar's panel puts them inside the "No coincide" explanation (#225).
-  assert.match(read("src/components/admin/appointments/calendar/VisitDetail.tsx"), /\(key === "mismatch" \|\| key === "nativeMismatch"\) && mismatchFix &&/);
+  assert.match(read("src/components/admin/appointments/calendar/VisitDetail.tsx"), /\(key === "mismatch" \|\| key === "nativeMismatch" \|\| key === "noEvent"\) && mismatchFix &&/);
   const fix = read("src/components/admin/appointments/MismatchFix.tsx");
   assert.match(fix, /tm\.useCalendar\b/);
   assert.match(fix, /t\.agenda\.mismatch;/);

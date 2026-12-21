@@ -1744,6 +1744,8 @@ export interface Translations {
       recreateButton: string;
       recreateTitle: string;
       recreateBody: string;
+      /** D8: an imported visit with no event. */
+      recreateBodyImported: string;
       recreateConfirm: string;
       recreated: string;
       restoreConfirm: string;

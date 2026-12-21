@@ -19,6 +19,7 @@ import CancelVisitConfirm from "@/components/admin/appointments/CancelVisitConfi
 import MismatchFix, { startText } from "@/components/admin/appointments/MismatchFix";
 import RecreateEvent from "@/components/admin/appointments/RecreateEvent";
 import { nativeFixEventOf } from "@/lib/native-mismatch-fix";
+import { recreateEventOffered } from "@/lib/recreate-event-offer";
 import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFormPanel";
 import { AlternativesPicker } from "@/components/admin/appointments/SlotGrid";
 import type { FormTarget } from "@/components/admin/appointments/useAppointmentForm";
@@ -499,10 +500,11 @@ function CitasContent() {
       <MismatchFix event={appt} {...mismatchFixProps} />
     ) : nativeFixEventOf(appt) ? (
       <MismatchFix native event={nativeFixEventOf(appt)!} {...mismatchFixProps} />
-    ) : appt.calendarMismatch?.kind === "absent" && canEdit ? (
-      // The event is gone: only a person's press makes it again (#245, D6).
+    ) : recreateEventOffered(appt, canEdit, new Date()) ? (
+      // The event is gone (D6), or an imported visit has none (D8): only a person's press makes it again (#245).
       <RecreateEvent
         visitId={appt.id}
+        imported={appt.bookingChannel === "IMPORT"}
         when={startText(appt.appointmentDate, zone, locale)}
         onDone={() => {
           toast.success(t.agenda.mismatch.recreated);

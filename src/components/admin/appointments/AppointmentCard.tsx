@@ -124,7 +124,7 @@ export default function AppointmentCard({ appt, locale, canNotes, busy, busyStat
               </Link>
             )}
 
-            {(isExternal || appt.calendarMismatch) && mismatchFix}
+            {mismatchFix}
 
             {/* External event direct link */}
             {has("openCalendar") && (

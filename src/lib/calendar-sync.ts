@@ -308,6 +308,41 @@ export async function syncCalendarCreate(
 }
 
 /**
+ * D8 (#245, owner 2026-12-20): the event of an imported visit that is alive and has none. Its own path, used only by the
+ * route behind the button "Crear el evento de nuevo" and only when a person presses it; `syncCalendarCreate` still
+ * refuses an imported visit for every other path (import, recover, reopen). The business owns the calendar: the event
+ * has no guest, so Google tells nobody, and no video call. It gets the visits' color like any event the app makes.
+ * Google only; returns null when there is no key or Google refused.
+ */
+export async function createEventForImportedVisit(
+  tenantId: string,
+  input: { summary: string; description: string; start: Date; end: Date },
+): Promise<{ externalProvider: "GOOGLE"; externalEventId: string } | null> {
+  try {
+    const token = await getAppToken(tenantId, "GOOGLE");
+    if (!token) return null;
+    const timeZone = await getTenantTimeZone(tenantId);
+    const { eventColorId } = await calendarColorsFor(tenantId);
+    const color = createColorOf(null, eventColorId);
+    const event = await createCalendarEvent(token, {
+      summary: input.summary,
+      description: input.description,
+      startDateTime: input.start.toISOString(),
+      endDateTime: input.end.toISOString(),
+      attendeeEmail: "",
+      withMeet: false,
+      timeZone,
+      colorId: color.colorId,
+      privateMarks: color.private,
+    });
+    return { externalProvider: "GOOGLE", externalEventId: event.id };
+  } catch (err) {
+    console.error("[calendar-sync] Could not create the event of an imported visit:", err instanceof Error ? err.message : "error");
+    return null;
+  }
+}
+
+/**
  * Moves the mirror event of a linked appointment. Uses the provider the row was linked with,
  * even if the tenant has since connected a different calendar.
  */

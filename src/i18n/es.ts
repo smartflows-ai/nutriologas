@@ -1952,6 +1952,7 @@ export const es: Translations = {
       recreateButton: "Crear el evento de nuevo",
       recreateTitle: "¿Crear el evento de nuevo en tu calendario?",
       recreateBody: "Se creará un evento nuevo en tu calendario principal para la cita de {when}. Si el evento sigue en otro calendario, se queda allí. La cita pierde su color propio. Si es en línea, el enlace corto que ya recibió el paciente sigue sirviendo y lleva a la nueva videollamada. Si el paciente tiene correo, tu calendario puede avisarle; no se le envía WhatsApp.",
+      recreateBodyImported: "Se creará un evento nuevo en tu calendario principal para la cita de {when}, porque esta cita no tiene evento. Si ya lo creaste a mano en Google, quedarán dos. No se invita al paciente, no lleva videollamada y no se envía correo ni WhatsApp. La cita sigue siendo importada.",
       recreateConfirm: "Crear evento",
       recreated: "Listo: la cita tiene su evento otra vez en tu calendario.",
       restoreEmailNative: "Si el paciente tiene correo, tu calendario puede avisarle del cambio de hora. No se le envía WhatsApp.",

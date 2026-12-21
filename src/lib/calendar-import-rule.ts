@@ -1,6 +1,7 @@
 // src/lib/calendar-import-rule.ts
 // Ticket #189 part 1: a visit imported from the business's Google Calendar is a copy of an event the business owns.
-// The app never creates that event (owner, 28-nov: "no quiero que google calendar se toque"). Exceptions decided
+// The app never creates that event (owner, 28-nov: "no quiero que google calendar se toque"), except when a person presses
+// "Crear el evento de nuevo" on a live imported visit that has none (#245 D8, owner 20-dic). Other exceptions decided
 // later: cancel deletes or paints it per the business's setting (P12, 18-dic), and moving the visit moves its time
 // (plan importadas-mover-google part 1 v14, owner 19-dic; calendar-import-move.ts). The calendar rules (owner, 30-nov:
 // "manda el calendario"): the event is hidden only while it is the exact double of a live imported visit; any other

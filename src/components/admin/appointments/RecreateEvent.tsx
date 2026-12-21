@@ -11,6 +11,8 @@ import { useTopDialog } from "./calendar/useTopDialog";
 
 interface Props {
   readonly visitId: string;
+  /** An imported visit with no event (D8): the question says what is different for it. */
+  readonly imported?: boolean;
   /** The visit's time on the business clock, already formatted. */
   readonly when: string;
   readonly onDone: () => void;
@@ -19,7 +21,7 @@ interface Props {
 const BUTTON = "px-3 py-1.5 min-h-11 sm:min-h-0 rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50";
 const DIALOG_BUTTON = "inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-lg px-4 text-sm font-semibold transition-colors disabled:opacity-50";
 
-export default function RecreateEvent({ visitId, when, onDone }: Props) {
+export default function RecreateEvent({ visitId, imported = false, when, onDone }: Props) {
   const { t } = useTranslation();
   const tm = t.agenda.mismatch;
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -75,7 +77,7 @@ export default function RecreateEvent({ visitId, when, onDone }: Props) {
                 <h2 id="recreate-event-title" className="text-base font-semibold text-gray-900 dark:text-white">
                   {tm.recreateTitle}
                 </h2>
-                <p className="text-sm text-gray-700 dark:text-gray-200">{fill(tm.recreateBody, { when })}</p>
+                <p className="text-sm text-gray-700 dark:text-gray-200">{fill(imported ? tm.recreateBodyImported : tm.recreateBody, { when })}</p>
               </div>
             </div>
             {error && (

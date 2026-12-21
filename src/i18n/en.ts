@@ -1951,6 +1951,7 @@ export const en: Translations = {
       recreateButton: "Create the event again",
       recreateTitle: "Create the event again in your calendar?",
       recreateBody: "A new event will be created in your main calendar for the visit of {when}. If the event is still in another calendar, it stays there. The visit loses its own color. If it is online, the short link the patient already has keeps working and goes to the new video call. If the patient has an email, your calendar may tell them; no WhatsApp is sent.",
+      recreateBodyImported: "A new event will be created in your main calendar for the visit of {when}, because this visit has no event. If you already created it by hand in Google, there will be two. The patient is not invited, there is no video call, and no email or WhatsApp is sent. The visit stays imported.",
       recreateConfirm: "Create event",
       recreated: "Done: the visit has its event in your calendar again.",
       restoreEmailNative: "If the patient has an email, your calendar may tell them about the change of time. No WhatsApp is sent.",
