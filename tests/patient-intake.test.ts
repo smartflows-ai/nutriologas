@@ -19,8 +19,13 @@ import {
   referralOf,
   resolveBookingPhone,
   resolveModality,
+  resolveVisitAge,
   visitsOfSender,
 } from "../src/lib/patient-intake";
+import { NO_AGE } from "../src/lib/age-account";
+
+const ZONE = "America/Bogota";
+const NOW = new Date("2026-12-21T15:00:00Z");
 
 test("a business that sees patients one way never asks the modality", () => {
   assert.equal(modalityModeOf("IN_PERSON"), "IN_PERSON");
@@ -77,43 +82,65 @@ test("a stored full name with a title or particles is not asked again", () => {
 });
 
 test("bot/context shows a stored name only when it is a full name", () => {
-  assert.deepEqual(contextPatientView(null), { known: false });
-  assert.deepEqual(contextPatientView({ name: "Ana Lopez", email: "ana@example.com", age: 30 }), {
+  assert.deepEqual(contextPatientView(null, NOW, ZONE), { known: false });
+  assert.deepEqual(contextPatientView({ name: "Ana Lopez", email: "ana@example.com", age: 30 }, NOW, ZONE), {
     known: true,
     name: "Ana Lopez",
     age: 30,
+    birthYear: null,
     email: "ana@example.com",
   });
-  assert.deepEqual(contextPatientView({ name: "Ana", email: null, age: 30 }), { known: true, name: null, age: 30, email: null });
-  assert.deepEqual(contextPatientView({ name: "Paciente", email: null, age: null }), { known: true, name: null, age: null, email: null });
+  assert.deepEqual(contextPatientView({ name: "Ana", email: null, age: 30 }, NOW, ZONE), { known: true, name: null, age: 30, birthYear: null, email: null });
+  assert.deepEqual(contextPatientView({ name: "Paciente", email: null, age: null }, NOW, ZONE), { known: true, name: null, age: null, birthYear: null, email: null });
 });
 
-test("a new patient is asked for name and age, and offered the optional email", () => {
+// #247: the context shows what the patient said; an age that was dated advances, a birth year is never turned into an age.
+test("bot/context shows a stated age advanced to today, and a birth year as a year (the old script reads patient.age)", () => {
+  const dated = { ...NO_AGE, customerAge: 17, customerAgeStatedOn: new Date("2025-12-01T15:00:00Z") };
+  assert.deepEqual(contextPatientView({ name: "Ana Lopez", email: null, age: 17, stored: dated }, NOW, ZONE), {
+    known: true, name: "Ana Lopez", age: 18, birthYear: null, email: null,
+  });
+  const year = { ...NO_AGE, customerBirthYear: 2008 };
+  assert.deepEqual(contextPatientView({ name: "Ana Lopez", email: null, age: null, stored: year }, NOW, ZONE), {
+    known: true, name: "Ana Lopez", age: null, birthYear: 2008, email: null,
+  });
+});
+
+test("a new patient is asked for the name, offered the optional age or year and the optional email (#247)", () => {
   assert.deepEqual(intakeNeeds(null), { askName: true, askAge: true, askEmail: true });
-  assert.deepEqual(missingIntake(null, {}), ["name", "age"]);
-  assert.deepEqual(missingIntake(null, { name: "Ana Lopez" }), ["age"]);
-  assert.deepEqual(missingIntake(null, { name: "Ana Lopez", age: 31 }), []);
-  assert.deepEqual(missingIntake(null, { name: "  ", age: 31 }), ["name"]);
-  assert.deepEqual(missingIntake(null, { name: "Ana Lopez", age: 400 }), ["age"]);
+  assert.deepEqual(missingIntake(null, {}), ["name"]);
+  assert.deepEqual(missingIntake(null, { name: "Ana Lopez" }), [], "the age never blocks a booking");
+  assert.deepEqual(missingIntake(null, { name: "  " }), ["name"]);
+});
+
+test("a registered patient is never asked the age, with or without one on record (#247: asked once)", () => {
+  assert.equal(intakeNeeds({ name: "Ana Lopez", email: null, age: null }).askAge, false);
+  assert.equal(intakeNeeds({ name: "Ana Lopez", email: null, age: 9 }).askAge, false);
 });
 
 test("an optional email never blocks a new patient", () => {
-  assert.deepEqual(missingIntake(null, { name: "Ana Lopez", age: 31, email: "" }), []);
+  assert.deepEqual(missingIntake(null, { name: "Ana Lopez", email: "" }), []);
 });
 
 test("the stored record fills what the agent left out, and what the agent sends wins", () => {
   const known = { name: "Ana Lopez", email: "ana@example.com", age: 31 };
-  assert.deepEqual(mergePatient(known, {}), { name: "Ana Lopez", email: "ana@example.com", age: 31 });
-  assert.deepEqual(mergePatient(known, { email: "nueva@example.com", age: 32 }), {
-    name: "Ana Lopez",
-    email: "nueva@example.com",
-    age: 32,
-  });
-  assert.deepEqual(mergePatient(null, { name: " Ana  Lopez ", age: "31" }), {
-    name: "Ana Lopez",
-    email: null,
-    age: 31,
-  });
+  assert.deepEqual(mergePatient(known, {}), { name: "Ana Lopez", email: "ana@example.com" });
+  assert.deepEqual(mergePatient(known, { email: "nueva@example.com" }), { name: "Ana Lopez", email: "nueva@example.com" });
+  assert.deepEqual(mergePatient(null, { name: " Ana  Lopez " }), { name: "Ana Lopez", email: null });
+});
+
+// #247 rule 5: the last thing said wins; nothing said keeps what the patient had (dated, so it advances).
+test("resolveVisitAge: what is said wins, nothing said carries the record, something unusable is refused", () => {
+  const dated = { ...NO_AGE, customerAge: 17, customerAgeStatedOn: new Date("2026-06-01T15:00:00Z") };
+  const known = { name: "Ana Lopez", email: null, age: 17, stored: dated };
+  assert.deepEqual(resolveVisitAge(known, {}, NOW, ZONE), { ok: true, stored: dated });
+  assert.deepEqual(resolveVisitAge(known, { birthYear: 2001 }, NOW, ZONE), { ok: true, stored: { ...NO_AGE, customerBirthYear: 2001 } });
+  assert.deepEqual(resolveVisitAge(known, { age: "40" }, NOW, ZONE), { ok: true, stored: { ...NO_AGE, customerAge: 40, customerAgeStatedOn: NOW } });
+  assert.deepEqual(resolveVisitAge(null, {}, NOW, ZONE), { ok: true, stored: NO_AGE });
+  assert.deepEqual(resolveVisitAge(null, { age: "2090" }, NOW, ZONE), { ok: false });
+  // an age on record from before #247 has no date: it is dated with the visit it came from
+  const old = { name: "Ana Lopez", email: null, age: 17, stored: { ...NO_AGE, customerAge: 17, customerAgeStatedOn: new Date("2026-12-10T15:00:00Z") } };
+  assert.deepEqual(resolveVisitAge(old, {}, NOW, ZONE), { ok: true, stored: old.stored });
 });
 
 test("a patient without email gets a stable guest address, recognised as not real", () => {

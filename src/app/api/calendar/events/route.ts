@@ -91,7 +91,7 @@ export async function GET(req: NextRequest) {
           status,
           appointmentStatus: a.status,
           source: "native",
-          description: `Servicio: ${serviceName}\nPaciente: ${patientName}${a.customerPhone ? `\nTel: ${a.customerPhone}` : ""}${a.customerAge != null ? `\nEdad: ${a.customerAge} años` : ""}${a.modality ? `\nModalidad: ${a.modality === "ONLINE" ? "En línea" : "Presencial"}` : ""}${a.notes ? `\nMotivo: ${a.notes}` : ""}${canNotes && a.internalNotes ? `\nNotas Clínicas: ${a.internalNotes}` : ""}`,
+          description: `Servicio: ${serviceName}\nPaciente: ${patientName}${a.customerPhone ? `\nTel: ${a.customerPhone}` : ""}${a.customerBirthYear != null ? `\nAño de nacimiento: ${a.customerBirthYear}` : a.customerAge != null ? `\nEdad: ${a.customerAge} años` : ""}${a.modality ? `\nModalidad: ${a.modality === "ONLINE" ? "En línea" : "Presencial"}` : ""}${a.notes ? `\nMotivo: ${a.notes}` : ""}${canNotes && a.internalNotes ? `\nNotas Clínicas: ${a.internalNotes}` : ""}`,
           // Older visits (no modality) keep the previous generic label.
           location:
             a.modality === "ONLINE"

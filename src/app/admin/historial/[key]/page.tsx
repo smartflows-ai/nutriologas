@@ -9,6 +9,8 @@ import { useTranslation } from "@/i18n";
 import { useCan, useTenantMeta } from "@/components/admin/TenantMeta";
 import { getVerticalProfile } from "@/lib/vertical-profile";
 import { localeFor, fill } from "@/lib/utils";
+import { ageDisplayOf } from "@/lib/age-account";
+import { ageLineOf } from "@/lib/age-display-text";
 import VisitNoteDialog from "@/components/admin/VisitNoteDialog";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 
@@ -27,7 +29,7 @@ interface Visit {
 }
 
 interface Timeline {
-  patient: { patientKey: string; name: string | null; phone: string | null; emails: string[]; age: number | null; referredBy: { key: string; name: string | null } | null; lastSeenAt: string | null };
+  patient: { patientKey: string; name: string | null; phone: string | null; emails: string[]; age: number | null; ageFacts?: { customerAge: number | null; customerBirthYear: number | null; customerAgeStatedOn: string | null }; referredBy: { key: string; name: string | null } | null; lastSeenAt: string | null };
   visits: Visit[];
   pets: { id: string; name: string; species: string | null }[];
   orphanNotes: { id: string; body: string; authorName: string | null; createdAt: string }[];
@@ -127,6 +129,15 @@ export default function PatientHistoryPage() {
   }
 
   const { patient, visits, orphanNotes } = timeline;
+  // The age or year the patient gave, as they gave it (#247).
+  const facts = patient.ageFacts;
+  const ageLine = facts
+    ? ageLineOf(
+        ageDisplayOf({ ...facts, customerAgeStatedOn: facts.customerAgeStatedOn ? new Date(facts.customerAgeStatedOn) : null }, new Date(), zone),
+        t.agenda,
+        locale,
+      )
+    : null;
   const first = visits.length > 0 ? visits[visits.length - 1] : null;
   const editingVisit = visits.find((v) => v.id === editingVisitId) ?? null;
   const whatsappDigits = patient.phone ? patient.phone.replace(/\D/g, "") : null;
@@ -156,7 +167,7 @@ export default function PatientHistoryPage() {
             <Mail size={14} aria-hidden="true" />
             {patient.emails.length > 0 ? patient.emails.join(", ") : t.crm.history.noEmail}
           </span>
-          {patient.age !== null && <span>{fill(t.agenda.ageYears, { age: patient.age })}</span>}
+          {ageLine && <span>{ageLine}</span>}
           {patient.referredBy && (
             <span>{fill(t.agenda.referredBy, { name: patient.referredBy.name || `+${patient.referredBy.key}` })}</span>
           )}

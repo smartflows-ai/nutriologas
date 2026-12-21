@@ -62,22 +62,36 @@ export interface MinorsInput {
   companionName?: unknown;
 }
 
+/**
+ * The business's general rule, said when the person did not give an age (#247 rule 4): a business that asks for a
+ * companion, or one that does not serve minors. Null when there is nothing to say.
+ */
+export type MinorsRuleNotice = "companion" | "not_served";
+
 export type MinorsDecision =
-  | { kind: "book"; companionName: string | null }
-  | { kind: "age_required" }
+  | { kind: "book"; companionName: string | null; ruleNotice?: MinorsRuleNotice }
   | { kind: "companion_required" }
   | { kind: "companion_full_name_required" }
   | { kind: "not_served" };
 
+/** The general rule to tell a person who gave no age: only under a policy, only with an unknown age. */
+export function minorsRuleNoticeOf(policy: MinorsPolicy, age: number | null): MinorsRuleNotice | null {
+  if (age !== null) return null;
+  if (policy === "WITH_COMPANION") return "companion";
+  return policy === "NOT_SERVED" ? "not_served" : null;
+}
+
 /**
- * What a booking door does. ALLOWED books as today. Under the other two policies an unknown age is asked first;
- * an adult books as today; a minor needs a companion with first name and surname (WITH_COMPANION) or is not
- * served (NOT_SERVED). The companion is returned only when it is kept: a minor under WITH_COMPANION.
+ * What a booking door does with the age that counts (the safe age of `age-account.ts`, or null when none was given).
+ * ALLOWED books as today. An unknown age books too and carries the business's general rule (#247: the age is
+ * optional everywhere); an adult books as today; a minor needs a companion with first name and surname
+ * (WITH_COMPANION) or is not served (NOT_SERVED). The companion is returned only when it is kept: a minor under
+ * WITH_COMPANION.
  */
 export function decideMinors(input: MinorsInput): MinorsDecision {
   const { policy, age } = input;
   if (policy === "ALLOWED") return { kind: "book", companionName: null };
-  if (age === null) return { kind: "age_required" };
+  if (age === null) return { kind: "book", companionName: null, ruleNotice: minorsRuleNoticeOf(policy, age) ?? undefined };
   if (!isMinor(age)) return { kind: "book", companionName: null };
   if (policy === "NOT_SERVED") return { kind: "not_served" };
   const companionName = cleanCompanionName(input.companionName);
@@ -118,20 +132,13 @@ export function showsAgeUnknown(policy: MinorsPolicy, age: number | null): boole
   return policy !== "ALLOWED" && age === null;
 }
 
-/** The general minors line in a reminder or confirmation: WITH_COMPANION and a visit without age. */
-export function needsGeneralMinorsLine(policy: MinorsPolicy, age: number | null): boolean {
-  return policy === "WITH_COMPANION" && age === null;
-}
-
 /** Coded API errors of the public booking, one per decision that does not book (translated by t.apiErrors). */
-export type MinorsWebError = "age_required" | "companion_required" | "companion_full_name_required" | "minors_not_served";
+export type MinorsWebError = "companion_required" | "companion_full_name_required" | "minors_not_served";
 
 export function minorsWebError(decision: MinorsDecision): MinorsWebError | null {
   switch (decision.kind) {
     case "book":
       return null;
-    case "age_required":
-      return "age_required";
     case "companion_required":
       return "companion_required";
     case "companion_full_name_required":

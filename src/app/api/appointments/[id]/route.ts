@@ -20,6 +20,7 @@ import { AppointmentStatus } from "@prisma/client";
 import { withBookedBy } from "@/lib/reminder-messages";
 import { customerMeetUrl } from "@/lib/short-links";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
+import { safeAgeOfRow } from "@/lib/age-account";
 
 const APPOINTMENT_STATUSES: readonly string[] = Object.values(AppointmentStatus);
 
@@ -223,7 +224,7 @@ export async function PATCH(
             locationText: placeTextOf(tenant),
             // The minors line (#177).
             companionName: updated.companionName,
-            customerAge: updated.customerAge,
+            customerAge: safeAgeOfRow(updated, new Date(), usableTimeZone(tenant.timeZone)),
             minorsPolicy: tenant.minorsPolicy,
           }),
           updated,

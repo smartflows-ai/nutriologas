@@ -53,8 +53,11 @@ export interface CreateAppointmentInput {
   customerName: string | null;
   customerPhone: string | null;
   customerEmail: string | null;
-  /** Patient age, collected on the first booking and copied forward (see patient-intake.ts). */
+  /** Patient age, copied forward from the patient's latest visit unless a new one is said (see patient-intake.ts). */
   customerAge?: number | null;
+  /** #247: the birth year a person said instead of an age, and when customerAge was said (see age-account.ts). */
+  customerBirthYear?: number | null;
+  customerAgeStatedOn?: Date | null;
   /** Adult who comes with a minor (#177): only under WITH_COMPANION, otherwise null. */
   companionName?: string | null;
   /** In person or online; null for callers that do not ask (older flows). */
@@ -222,6 +225,8 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
         petId,
         customerEmail: input.customerEmail,
         customerAge: input.customerAge ?? null,
+        customerBirthYear: input.customerBirthYear ?? null,
+        customerAgeStatedOn: input.customerAgeStatedOn ?? null,
         companionName: input.companionName ?? null,
         modality: input.modality ?? null,
         referredByKey: input.referredByKey ?? null,
@@ -387,6 +392,7 @@ export interface RestorableVisit {
   readonly customerPhone: string | null;
   readonly customerEmail: string | null;
   readonly customerAge: number | null;
+  readonly customerBirthYear?: number | null;
   readonly modality: Modality | null;
   readonly notes: string | null;
   readonly product: { readonly name: string };
@@ -453,6 +459,7 @@ export async function restoreAppointment(input: RestoreInput): Promise<RestoreRe
       customerPhone: true,
       customerEmail: true,
       customerAge: true,
+      customerBirthYear: true,
       modality: true,
       notes: true,
       bookingChannel: true,

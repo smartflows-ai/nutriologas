@@ -8,7 +8,7 @@ import { es } from "@/i18n/es";
 import { en } from "@/i18n/en";
 import { LABEL_TO_KEY, hasDeadlineTag, hasVisitDetailTags, lastDetailLine, templateProblem, type TemplateKind } from "@/lib/reminder-template-rules";
 import { fill } from "@/lib/utils";
-import { minorsPolicyOf, needsGeneralMinorsLine } from "@/lib/minors-policy";
+import { minorsPolicyOf, minorsRuleNoticeOf, type MinorsRuleNotice } from "@/lib/minors-policy";
 
 // The rules live in a module without server code so the settings card can run them too; re-exported here.
 export {
@@ -235,8 +235,10 @@ ${name ? fill(texts.bookedByLine, { nombre: name }) : texts.bookedByAnon}`;
 
 /**
  * The minors line of a reminder or a confirmation (#177). A visit with a companion names them (stored only for a minor
- * under WITH_COMPANION). A visit without age in a business that asks for a companion gets a general line. Otherwise the
- * text is unchanged. Neutral for every kind of business: "la persona menor de edad", never "paciente".
+ * under WITH_COMPANION). A visit without an age gets the business's general rule: the companion line where it asks for
+ * one, the "not served" line where it does not serve minors (#247). `customerAge` is the safe age of `age-account.ts`
+ * (null with no data). Otherwise the text is unchanged. Neutral for every kind of business: "la persona menor de edad",
+ * never "paciente".
  */
 export function withMinorsLine(
   text: string,
@@ -247,8 +249,9 @@ export function withMinorsLine(
   const texts = customerTexts(language);
   const companion = visit.companionName?.trim();
   if (companion) return `${text}\n\n${fill(texts.companionLine, { nombre: companion })}`;
-  if (needsGeneralMinorsLine(minorsPolicyOf(policy), visit.customerAge ?? null)) return `${text}\n\n${texts.minorsGeneralLine}`;
-  return text;
+  const notice = minorsRuleNoticeOf(minorsPolicyOf(policy), visit.customerAge ?? null);
+  if (notice === "companion") return `${text}\n\n${texts.minorsGeneralLine}`;
+  return notice === "not_served" ? `${text}\n\n${texts.minorsNotServedLine}` : text;
 }
 
 /** Long date in the business zone, in the business language. */
@@ -330,4 +333,22 @@ export function cancellationText(
   onFallback?: (problem: string) => void,
 ): string {
   return renderTemplate(usableTemplate(stored, "cancellation", customerTexts(language).cancellationTemplate, onFallback), values);
+}
+
+/** The optional question the bot asks a new patient, once (#247): the age or the year of birth, never required. */
+export function agePromptText(language: string): string {
+  return customerTexts(language).agePrompt;
+}
+
+/** What a registered patient said about their age, to show it back for confirmation; null when nothing is on record. */
+export function patientAgeText(view: { age: number | null; birthYear: number | null }, language: string): string | null {
+  const texts = customerTexts(language);
+  if (view.birthYear !== null) return fill(texts.ageLineBirthYear, { year: String(view.birthYear) });
+  return view.age !== null ? fill(texts.ageLineYears, { n: String(view.age) }) : null;
+}
+
+/** The business's general rule, in its language, said to a person who gave no age (#247 rule 4). */
+export function minorsRuleText(kind: MinorsRuleNotice, language: string): string {
+  const texts = customerTexts(language);
+  return kind === "companion" ? texts.minorsGeneralLine : texts.minorsNotServedLine;
 }

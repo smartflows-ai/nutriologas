@@ -2,6 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+/* A fixed layer (side panel, dialog, dark backdrop) must not inherit the spacing of its container (ticket #248).
+   Tailwind 3.4 puts the margin of `space-y-*` / `space-x-*` on every sibling that is not the first, a fixed one
+   included; with `inset-0` and no height of its own that margin shrinks the layer from the top (12 px under
+   `space-y-3`, 24 px under `space-y-6`) and leaves a light strip. Only the container's own axis is cleared, both
+   sides because `space-*-reverse` puts the spacing on the opposite side. `!important` is needed to beat Tailwind's
+   rule, so a fixed layer with its own margin on that axis would lose it. Not covered: `lg:fixed` (a layer that is
+   fixed only from a breakpoint). */
+[class*="space-y-"] > .fixed {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+[class*="space-x-"] > .fixed {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
 /* Marketing page — typography & scroll */
 #marketing-root h1,
 #marketing-root h2,

@@ -272,8 +272,14 @@ export default function AppointmentFormPanel({ target, canOverbook, locale, onCl
               )}
             </div>
             <div>
-              <label htmlFor="appt-age" className={LABEL}>{t.agenda.form.age}</label>
-              <input id="appt-age" type="number" inputMode="numeric" min={0} max={120} value={v.age} onChange={(e) => set.age(e.target.value)} placeholder={t.booking.agePlaceholder} className={INPUT} required />
+              <label htmlFor="appt-age" className={LABEL}>
+                {t.agenda.form.age} <span className="font-normal text-gray-500 dark:text-gray-400">{t.agenda.form.emailOptional}</span>
+              </label>
+              {/* An age (0 to 120) or a year of birth, never required (#247): text, so a year fits. */}
+              <input id="appt-age" type="text" inputMode="numeric" maxLength={4} value={v.age} onChange={(e) => set.age(e.target.value.replace(/\D/g, ""))} placeholder={t.agenda.form.agePlaceholder} aria-describedby="appt-age-help" className={INPUT} />
+              <p id="appt-age-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                {f.usesPets ? t.agenda.form.ageHelpPets : t.agenda.form.ageHelp}
+              </p>
             </div>
 
             {f.asksCompanion && (

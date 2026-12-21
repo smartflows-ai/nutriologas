@@ -37,7 +37,9 @@ export interface VisitChanges {
   readonly durationMinutes?: number;
   readonly appointmentDate?: Date;
   readonly customerName?: string;
-  readonly customerAge?: number;
+  readonly customerAge?: number | null;
+  readonly customerBirthYear?: number | null;
+  readonly customerAgeStatedOn?: Date | null;
   /** Adult who comes with a minor (#177); null removes it. */
   readonly companionName?: string | null;
   readonly customerEmail?: string | null;

@@ -11,7 +11,8 @@ import { isBookable } from "@/lib/bookable";
 import { productKindOf } from "@/lib/product-kind";
 import { getCreditStatus } from "@/lib/credits";
 import { INTRO_WINDOW_HOURS, buildGreetingReply, introRequired } from "@/lib/greeting";
-import { contextPatientView, effectiveModes, intakeNeeds, modalityModeFor, modalityModeOf } from "@/lib/patient-intake";
+import { contextPatientView, effectiveModes, intakeNeeds, modalityModeFor, modalityModeOf, type KnownPatient } from "@/lib/patient-intake";
+import { agePromptText, patientAgeText } from "@/lib/reminder-messages";
 import { patientKeyOf } from "@/lib/patient-key";
 import { getKnownPatient } from "@/lib/patients";
 import { currencyForTimeZone } from "@/lib/currency";
@@ -117,10 +118,13 @@ export async function POST(req: NextRequest) {
     // IN_PERSON, ONLINE, or ASK when the patient chooses). The stored name, age and email are shown to the patient
     // (it is their own number) so they confirm them before booking; email is null when they gave none.
     // A stored name without a surname goes out as null (ticket #128): the prompt then asks for it before booking.
-    patient: contextPatientView(known),
-    // A registered patient without age is asked it when the business has a minors policy (#177); the policy itself
-    // is never sent to the agent.
-    intake: intakeNeeds(known, bot.minorsPolicy),
+    // age: what the patient said advanced to today (the older script reads it); birthYear: a year, never turned into an
+    // age; ageText: what to show back for confirmation, in the business's language (#247).
+    patient: patientForAgent(known, bot.timeZone, bot.messageLanguage),
+    // #247: the age or the year of birth is optional and asked once, to a NEW patient only (askAge), whatever the
+    // minors policy (which is never sent to the agent). agePrompt is the question, ready to say in the business's
+    // language; null when nobody has to be asked.
+    intake: { ...intakeNeeds(known), ageOptional: true, agePrompt: known === null ? agePromptText(bot.messageLanguage) : null },
     modalityMode: modalityModeOf(bot.serviceModes),
     // Read-only catalog: the agent may quote these prices but cannot change them.
     // bookable = sold by appointment; false means information only (no date, no booking tools).
@@ -149,4 +153,10 @@ export async function POST(req: NextRequest) {
     }, p, staffOnlyText)),
     faqs,
   });
+}
+
+/** The registered patient as the agent reads it, with the age text in the business's language (#247). */
+function patientForAgent(known: KnownPatient | null, zone: string, language: string) {
+  const view = contextPatientView(known, new Date(), zone);
+  return view.known ? { ...view, ageText: patientAgeText(view, language) } : view;
 }

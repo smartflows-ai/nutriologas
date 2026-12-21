@@ -2,7 +2,7 @@
 // The answers bot/book gives the agent when the minors policy stops a booking (ticket #177). Pure, no I/O.
 // The messages are for the agent, who says them in its own words: no provider name and no word of one kind of
 // business ("la persona menor de edad", never "paciente"; in a veterinary business the age is the owner's).
-import type { MinorsDecision } from "@/lib/minors-policy";
+import type { MinorsDecision, MinorsRuleNotice } from "@/lib/minors-policy";
 
 type Refusal = Exclude<MinorsDecision, { kind: "book" }>;
 
@@ -10,15 +10,12 @@ export interface MinorsRefusal {
   status: 400 | 409;
   body: {
     success: false;
-    error: "patient_info_required" | "companion_required" | "companion_full_name_required" | "minors_not_served";
+    error: "companion_required" | "companion_full_name_required" | "minors_not_served";
     message: string;
-    missing?: ["age"];
     handedOff?: boolean;
   };
 }
 
-const AGE_MESSAGE =
-  "Falta la edad de quien va a la cita: pídela y vuelve a agendar enviándola en customerAge. No vuelvas a pedir los datos que ya están registrados.";
 const COMPANION_MESSAGE =
   "Quien va a la cita es menor de edad y debe venir con una persona mayor de edad durante toda la cita. Díselo y pide el nombre y apellido de la persona mayor de edad que acompañará; vuelve a agendar enviándolo en companionName. No uses el nombre del perfil de WhatsApp.";
 const COMPANION_FULL_NAME_MESSAGE =
@@ -31,8 +28,6 @@ const NOT_SERVED_ALONE =
 /** The refusal for each decision that does not book. `handedOff`: the chat went to a person (not_served only). */
 export function minorsRefusalBody(decision: Refusal, handedOff: boolean): MinorsRefusal {
   switch (decision.kind) {
-    case "age_required":
-      return { status: 400, body: { success: false, error: "patient_info_required", missing: ["age"], message: AGE_MESSAGE } };
     case "companion_required":
       return { status: 400, body: { success: false, error: "companion_required", message: COMPANION_MESSAGE } };
     case "companion_full_name_required":
@@ -43,4 +38,21 @@ export function minorsRefusalBody(decision: Refusal, handedOff: boolean): Minors
         body: { success: false, error: "minors_not_served", handedOff, message: handedOff ? NOT_SERVED_HANDED_OFF : NOT_SERVED_ALONE },
       };
   }
+}
+
+/** What bot/book adds to a successful booking made with no age under a policy (#247 rule 4). */
+export interface BotRuleNotice {
+  kind: MinorsRuleNotice;
+  /** The rule in the business's language, ready to show to the patient. */
+  text: string;
+  /** For the agent. */
+  message: string;
+}
+
+export function botRuleNotice(kind: MinorsRuleNotice, text: string): BotRuleNotice {
+  return {
+    kind,
+    text,
+    message: `La cita ya quedó agendada sin la edad. Dile al cliente, con tus palabras, esta regla del negocio: "${text}". No vuelvas a pedir la edad.`,
+  };
 }

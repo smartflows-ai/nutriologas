@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-21 — Claude — Age is optional; a birth year may replace it; the age advances by itself (#247)
+
+- Trigger (owner): asking the exact age on a first booking put people off; the age stored on a visit also stayed old forever.
+- Decision (owner): store the birth year and count the age each time with the business's today; someone who turns 18 this year counts as a minor until 1 January; the age or year is optional in every business, also with no minors rule; with a minors rule and no data the visit is booked and the business's general rule is told (bot reply, web confirmation, reminder, confirmation); the bot and the web ask once, as optional; a stated age is dated so it advances too; the privacy notice names "edad o año de nacimiento (opcional)" (text approved by the owner, 2026-12-21).
+- Arch's conditions: the bot never does the arithmetic (the year travels in `customerBirthYear`; a 4-digit value in the age field is a year, 1 to 3 digits in the year field are an age, the year field wins); a visit with no data never erases what the patient already said (`getKnownPatient` takes the newest visit that has data); one `now` per request; `up.sql` carries `SET LOCAL lock_timeout`; vet help line says it is the person's age, not the pet's.
+- Cost: two nullable columns and one module (`src/lib/age-account.ts`); the old n8n script keeps working but a patient registered with a year reads `patient.age` null until the script changes.
+
+---
+
 ## 2026-12-20 — Claude — A visit can have its own color, in the app and in Google
 
 - Trigger (owner): paint a visit in a color that shows both in the app and in Google Calendar.

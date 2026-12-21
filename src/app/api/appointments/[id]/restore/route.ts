@@ -69,7 +69,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           reason: visit.notes,
           fallbackReason: "Cita recuperada desde el panel",
           phone: visit.customerPhone,
-          age: visit.customerAge,
+          age: visit.customerBirthYear ? null : visit.customerAge,
+          birthYear: visit.customerBirthYear ?? null,
           modality: visit.modality,
         }),
         // A placeholder login (patients who gave no email) never gets an invitation.

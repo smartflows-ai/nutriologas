@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
 
     const result = await runImport(
       parsed.data,
-      { tenantId, now: new Date(), reminderLeadMinutes: tenant.reminderLeadMinutes, minorsPolicy: tenant.minorsPolicy },
+      { tenantId, now: new Date(), reminderLeadMinutes: tenant.reminderLeadMinutes, minorsPolicy: tenant.minorsPolicy, zone: tenant.timeZone },
       realImportDeps(tenant, token)
     );
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });

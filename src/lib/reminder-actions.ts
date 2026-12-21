@@ -11,6 +11,8 @@ import { visitSendKey } from "@/lib/confirmation-state";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { customerMeetUrl } from "@/lib/short-links";
 import { timeZoneLabel } from "@/lib/time-zones";
+import { usableTimeZone } from "@/lib/tenant-time-zone";
+import { safeAgeOfRow } from "@/lib/age-account";
 import { clinicLongDate, clinicTime, customerTexts, renderTemplate, placeText, softConfirmRequest, usableTemplate, withLocation, withMeetingLink, withMinorsLine } from "@/lib/reminder-messages";
 import { hasLocationTag, hasVisitDetailTags, type TemplateKind } from "@/lib/reminder-template-rules";
 import { cancelNoticeText } from "@/lib/cancel-notice";
@@ -307,6 +309,8 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
       meetShortCode: true,
       companionName: true,
       customerAge: true,
+      customerBirthYear: true,
+      customerAgeStatedOn: true,
       product: { select: { name: true } },
       pet: { select: { name: true } },
       tenant: { select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, reminderTemplate: true, confirmationTemplate: true, confirmedTemplate: true, movedTemplate: true, cancelledTemplate: true, minorsPolicy: true, confirmedNoticeEnabled: true, movedNoticeEnabled: true, cancelledNoticeEnabled: true } },
@@ -342,7 +346,8 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
     meetUrl: row.meetUrl ? customerMeetUrl({ meetUrl: row.meetUrl, meetShortCode: row.meetShortCode }, row.tenant) || null : null,
     locationText: placeTextOf(row.tenant),
     companionName: row.companionName,
-    customerAge: row.customerAge,
+    // The safe age of today (#247): a stated age advances, a birth year gives its lowest age.
+    customerAge: safeAgeOfRow(row, new Date(), usableTimeZone(row.tenant.timeZone)),
     minorsPolicy: row.tenant.minorsPolicy,
   };
 }

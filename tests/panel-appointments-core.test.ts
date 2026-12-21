@@ -508,3 +508,83 @@ test("D7: any edit that also changes the text, or only the text, writes as befor
     assert.deepEqual(seen, [{ onlyIfMoved: false }], JSON.stringify(body));
   }
 });
+
+// ── Age or year of birth (#247) ──────────────────────────────────────────────
+
+test("a visit created from the panel without an age or year is saved with no age data", async () => {
+  const { deps, calls } = fakeDeps();
+  const res = await createCore({ role: "STAFF", tenant: TENANT, body: createBody({ clientAge: "" }), now: NOW }, deps);
+  assert.equal(res.status, 201);
+  assert.equal(calls.created[0].customerAge, null);
+  assert.equal(calls.created[0].customerBirthYear, null);
+  assert.equal(calls.created[0].customerAgeStatedOn, null);
+});
+
+test("a stated age is stored with the moment it was said; a year is stored as a year and never as an age", async () => {
+  const a = fakeDeps();
+  await createCore({ role: "STAFF", tenant: TENANT, body: createBody({ clientAge: "17" }), now: NOW }, a.deps);
+  assert.equal(a.calls.created[0].customerAge, 17);
+  assert.equal(a.calls.created[0].customerBirthYear, null);
+  assert.deepEqual(a.calls.created[0].customerAgeStatedOn, NOW);
+  const y = fakeDeps();
+  await createCore({ role: "STAFF", tenant: TENANT, body: createBody({ clientAge: "2008" }), now: NOW }, y.deps);
+  assert.equal(y.calls.created[0].customerAge, null);
+  assert.equal(y.calls.created[0].customerBirthYear, 2008);
+  assert.equal(y.calls.created[0].customerAgeStatedOn, null);
+});
+
+test("an age or year out of range is refused and nothing is created", async () => {
+  for (const bad of ["121", "1899", "2999"]) {
+    const { deps, calls } = fakeDeps();
+    const res = await createCore({ role: "STAFF", tenant: TENANT, body: createBody({ clientAge: bad }), now: NOW }, deps);
+    assert.equal(res.status, 400, bad);
+    assert.equal((res.body as { error: string }).error, "age_invalid", bad);
+    assert.equal(calls.created.length, 0, bad);
+  }
+});
+
+test("a known patient with no age typed carries the data of their latest visit", async () => {
+  const carried = { customerAge: 16, customerBirthYear: null, customerAgeStatedOn: new Date("2026-06-01T12:00:00Z") };
+  const { deps, calls } = fakeDeps({ knownPatientAge: async () => carried });
+  await createCore({ role: "STAFF", tenant: TENANT, body: createBody({ clientAge: "" }), now: NOW }, deps);
+  assert.equal(calls.created[0].customerAge, 16);
+  assert.deepEqual(calls.created[0].customerAgeStatedOn, carried.customerAgeStatedOn);
+});
+
+test("what is typed wins over the data of the latest visit", async () => {
+  const carried = { customerAge: 16, customerBirthYear: null, customerAgeStatedOn: new Date("2026-06-01T12:00:00Z") };
+  const { deps, calls } = fakeDeps({ knownPatientAge: async () => carried });
+  await createCore({ role: "STAFF", tenant: TENANT, body: createBody({ clientAge: "1990" }), now: NOW }, deps);
+  assert.equal(calls.created[0].customerAge, null);
+  assert.equal(calls.created[0].customerBirthYear, 1990);
+});
+
+test("the minors rule reads the safe age: a birth year of 2010 is a minor, so a companion is asked under WITH_COMPANION", async () => {
+  const { deps } = fakeDeps();
+  const tenant = { ...TENANT, minorsPolicy: "WITH_COMPANION" } as PanelTenant;
+  const res = await createCore({ role: "STAFF", tenant, body: createBody({ clientAge: "2010" }), now: NOW }, deps);
+  assert.equal(res.status, 201);
+  assert.ok((res.body as { minorsNotice?: unknown }).minorsNotice, "a minor without companion gets the notice");
+});
+
+test("an edit with an age says it now; with a year replaces the age; empty removes everything", async () => {
+  const stated = visit({ customerAge: 30, customerAgeStatedOn: new Date("2026-01-01T12:00:00Z") } as Partial<VisitRow>);
+  const y = fakeDeps();
+  await editCore({ role: "STAFF", tenantId: "t1", appointment: stated, body: { clientAge: "1999" }, now: NOW }, y.deps);
+  assert.deepEqual(y.calls.updated[0].changes, { customerAge: null, customerBirthYear: 1999, customerAgeStatedOn: null });
+  const a = fakeDeps();
+  await editCore({ role: "STAFF", tenantId: "t1", appointment: stated, body: { clientAge: "41" }, now: NOW }, a.deps);
+  assert.deepEqual(a.calls.updated[0].changes, { customerAge: 41, customerBirthYear: null, customerAgeStatedOn: NOW });
+  const e = fakeDeps();
+  await editCore({ role: "STAFF", tenantId: "t1", appointment: stated, body: { clientAge: "" }, now: NOW }, e.deps);
+  assert.deepEqual(e.calls.updated[0].changes, { customerAge: null, customerBirthYear: null, customerAgeStatedOn: null });
+});
+
+test("an edit that does not send the age leaves the age data alone", async () => {
+  const { deps, calls } = fakeDeps();
+  await editCore({ role: "STAFF", tenantId: "t1", appointment: visit(), body: { notes: "x" }, now: NOW }, deps);
+  const changes = calls.updated[0].changes;
+  assert.equal("customerAge" in changes, false);
+  assert.equal("customerBirthYear" in changes, false);
+  assert.equal("customerAgeStatedOn" in changes, false);
+});

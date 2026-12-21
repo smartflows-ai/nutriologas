@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { can } from "@/lib/permissions";
 import { patientKeyOf } from "@/lib/patient-key";
-import { parseAge, type Modality } from "@/lib/patient-intake";
+import type { Modality } from "@/lib/patient-intake";
 import { isPlausibleFullName } from "@/lib/full-name";
 import { isValidVisitMinutes } from "@/lib/visit-length";
 
@@ -21,7 +21,7 @@ export type PanelRuleError =
   | "name_required"
   | "full_name_required"
   | "phone_required"
-  | "age_required"
+  | "age_invalid"
   | "email_invalid"
   | "validation_failed"
   | "requester_phone_required"
@@ -112,9 +112,17 @@ function parseModality(value: unknown): RuleResult<Modality | null> {
   return value === "IN_PERSON" || value === "ONLINE" ? { ok: true, data: value } : { ok: false, error: "validation_failed" };
 }
 
-function parseAgeField(value: unknown): RuleResult<number> {
-  const age = parseAge(value);
-  return age === null ? { ok: false, error: "age_required" } : { ok: true, data: age };
+/**
+ * The age or year of birth the panel form sends, optional (#247). Only its shape is checked here (empty, or 1 to 4
+ * digits); whether it is an age (0 to 120) or a year (1900 to this year) is decided with the business's today by
+ * `storedAgeFrom` in the core. Empty is null: no data on a new visit, "remove it" on an edit.
+ */
+function parseAgeField(value: unknown): RuleResult<string | null> {
+  if (value === undefined || value === null) return { ok: true, data: null };
+  if (typeof value !== "string" && typeof value !== "number") return { ok: false, error: "age_invalid" };
+  const typed = String(value).trim();
+  if (typed === "") return { ok: true, data: null };
+  return /^\d{1,4}$/.test(typed) ? { ok: true, data: typed } : { ok: false, error: "age_invalid" };
 }
 
 /** The visit's reason, shared by the panel and the customer's own PATCH: empty is null, too long or not text is refused. */
@@ -137,7 +145,7 @@ export interface PanelCreate {
   readonly appointmentDate: Date;
   readonly clientName: string;
   readonly clientPhone: string;
-  readonly clientAge: number;
+  readonly clientAge: string | null;
   /** Adult who comes with a minor (#177), optional; the core keeps it only under WITH_COMPANION. */
   readonly companionName: string | null;
   readonly clientEmail: string | null;
@@ -232,7 +240,7 @@ export interface PanelEdit {
   readonly productId?: string;
   readonly appointmentDate?: Date;
   readonly clientName?: string;
-  readonly clientAge?: number;
+  readonly clientAge?: string | null;
   /** Sent empty clears it; the core keeps it only for a minor under WITH_COMPANION (#177). */
   readonly companionName?: string | null;
   readonly clientEmail?: string | null;
@@ -323,6 +331,8 @@ export interface CalendarFields {
   readonly productId: string;
   readonly customerName: string | null;
   readonly customerAge: number | null;
+  /** #247: a birth year said instead of an age; part of the event's text, so a change updates it. */
+  readonly customerBirthYear?: number | null;
   readonly notes: string | null;
   readonly modality: Modality | null;
   readonly customerEmail: string | null;
@@ -339,6 +349,7 @@ export function calendarEffectOf(before: CalendarFields, after: CalendarFields):
     before.productId !== after.productId ||
     before.customerName !== after.customerName ||
     before.customerAge !== after.customerAge ||
+    (before.customerBirthYear ?? null) !== (after.customerBirthYear ?? null) ||
     before.notes !== after.notes;
   return changed ? "update" : "none";
 }

@@ -4,6 +4,7 @@
 // Run with: npx tsx --test tests/import-rows.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
+import { NO_AGE } from "../src/lib/age-account";
 import {
   IMPORT_BATCH_MAX,
   checkRow,
@@ -26,7 +27,7 @@ const codes = (result: ReturnType<typeof checkRow>) => (result.ok ? [] : result.
 test("a complete future row is ready: pending confirmation (#219), phone normalized, no optional data", () => {
   assert.deepEqual(checkRow(edits(), FUTURE), {
     ok: true,
-    row: { name: "Ana López", phoneKey: "525550001234", productId: "p1", status: "PENDING", age: null, email: null, companionName: null },
+    row: { name: "Ana López", phoneKey: "525550001234", productId: "p1", status: "PENDING", age: null, ageFacts: NO_AGE, email: null, companionName: null },
   });
 });
 
@@ -72,10 +73,14 @@ test("status: a past row is 'attended' unless changed to 'did not come'; nothing
   assert.deepEqual(codes(checkRow(edits({ status: "CANCELLED" as never }), PAST)), ["status:status_invalid"]);
 });
 
-test("age: optional, a whole number from 0 to 120", () => {
+test("age: optional, an age from 0 to 120 or a year of birth (#247)", () => {
   const result = checkRow(edits({ age: "34" }), FUTURE);
   assert.equal(result.ok && result.row.age, 34);
-  for (const age of ["-1", "121", "3.5", "treinta"]) {
+  const year = checkRow(edits({ age: "1990" }), { ...FUTURE, now: new Date("2026-12-21T15:00:00Z"), zone: "America/Bogota" });
+  assert.equal(year.ok && year.row.ageFacts.customerBirthYear, 1990);
+  assert.equal(year.ok && year.row.age, 35, "the lowest age that year can mean");
+  assert.equal(year.ok && year.row.ageFacts.customerAge, null);
+  for (const age of ["-1", "121", "3.5", "treinta", "1899", "2999"]) {
     assert.deepEqual(codes(checkRow(edits({ age }), FUTURE)), ["age:age_invalid"], age);
   }
   const empty = checkRow(edits({ age: "" }), FUTURE);

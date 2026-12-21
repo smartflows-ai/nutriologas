@@ -11,10 +11,11 @@ const read = (rel: string): string => readFileSync(path.join(__dirname, "..", re
 
 test("bot/context shows the patient through contextPatientView, so a name without a surname is asked (#128)", () => {
   const src = read("src/app/api/internal/bot/context/route.ts");
-  assert.match(src, /patient: contextPatientView\(known\)/);
+  assert.match(src, /patient: patientForAgent\(known, /);
+  assert.match(src, /contextPatientView\(known, new Date\(\), zone\)/);
   assert.doesNotMatch(src, /name: known\.name/);
-  // #177: the business's minors policy decides whether a registered patient without age is asked it.
-  assert.match(src, /intake: intakeNeeds\(known, bot\.minorsPolicy\)/);
+  // #247: the age is optional and asked once (a new patient only), whatever the minors policy.
+  assert.match(src, /\.\.\.intakeNeeds\(known\)/);
 });
 
 test("saving a new zone that shifts booked visits needs the owner's confirmation, on the server (#127)", () => {

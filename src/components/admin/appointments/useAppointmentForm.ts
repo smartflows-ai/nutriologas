@@ -10,7 +10,8 @@ import { translateApiError } from "@/i18n/validation";
 import { markSlots } from "@/lib/business-hours";
 import { clinicDateKeyOf, clinicDateTime, clinicTimeOf } from "@/lib/clinic-time";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
-import { isSyntheticEmail, parseAge } from "@/lib/patient-intake";
+import { isSyntheticEmail } from "@/lib/patient-intake";
+import { ageToSend, readAge } from "@/lib/age-account";
 import { cleanCompanionName, isMinor, isPlausibleCompanionName, panelMinorsNotice, type MinorsPolicy } from "@/lib/minors-policy";
 import { patientKeyOf } from "@/lib/patient-key";
 import { buildFullPhone, defaultDialCodeForZone, splitFullPhone } from "@/lib/phone";
@@ -42,7 +43,7 @@ interface Options {
 }
 
 function useKnownPatient(phone: string, enabled: boolean) {
-  const [patient, setPatient] = useState<{ name: string | null; age: number | null; email: string | null } | null>(null);
+  const [patient, setPatient] = useState<{ name: string | null; age: number | null; ageField: string; safeAge: number | null; email: string | null } | null>(null);
   useEffect(() => {
     setPatient(null);
     if (!enabled || !patientKeyOf(phone)) return;
@@ -77,7 +78,8 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
       day: clinicDateKeyOf(at, zone),
       time: clinicTimeOf(at, zone),
       name: visit.customerName ?? "",
-      age: visit.customerAge != null ? String(visit.customerAge) : "",
+      age: visit.customerBirthYear != null ? String(visit.customerBirthYear) : visit.customerAge != null ? String(visit.customerAge) : "",
+      safeAge: visit.safeAge ?? null,
       companion: visit.companionName ?? "",
       email,
       modality: (visit.modality ?? "") as VisitModality | "",
@@ -141,9 +143,15 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   const known = useKnownPatient(fullPhone, target.mode === "create");
   const requester = useKnownPatient(fullRequester, target.mode === "create" && forOther);
   const service = services?.find((s) => s.id === productId) ?? null;
-  const asksCompanion = minorsPolicy === "WITH_COMPANION" && isMinor(parseAge(age));
+  // The age or the year of birth, typed (#247): the minors rule reads the lowest age it can mean today.
+  // A field the form filled from the record (a known patient, or the visit being edited) and nobody touched reads
+  // as the record's age counted today, never as if it had been said today (rule 5).
+  const filledAge = original ? original.age : known?.ageField ?? "";
+  const filledSafeAge = original ? original.safeAge : known?.safeAge ?? null;
+  const typedAge = readAge({ typed: age, filled: filledAge, filledSafeAge }, new Date(), zone);
+  const asksCompanion = minorsPolicy === "WITH_COMPANION" && isMinor(typedAge);
   // A warning while typing (#177); the visit is saved anyway.
-  const minorsNotice = panelMinorsNotice({ policy: minorsPolicy, age: parseAge(age), companionName: companion });
+  const minorsNotice = panelMinorsNotice({ policy: minorsPolicy, age: typedAge, companionName: companion });
 
   // Services on open, and again after one is created from the form (plan v13, Part 5).
   const reloadServices = useCallback(
@@ -172,7 +180,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
   useEffect(() => {
     if (!known) return;
     setName((v) => v || known.name || "");
-    setAge((v) => v || (known.age != null ? String(known.age) : ""));
+    setAge((v) => v || known.ageField);
     setEmail((v) => v || known.email || "");
   }, [known]);
 
@@ -217,7 +225,7 @@ export function useAppointmentForm({ target, canOverbook, onSaved }: Options) {
     appointmentDate: at,
     clientName: name,
     clientPhone: fullPhone,
-    clientAge: age,
+    clientAge: ageToSend({ typed: age, filled: filledAge }),
     companionName: asksCompanion ? companion : undefined,
     clientEmail: email,
     modality: service?.modalityMode === "ASK" ? modality : undefined,
