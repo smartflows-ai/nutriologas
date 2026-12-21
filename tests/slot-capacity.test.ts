@@ -143,6 +143,22 @@ test("a visit being moved does not block its own slot, by id or by calendar even
   assert.equal(free([mirrored], [10, 0], [10, 30], [], caps({}), { self: { externalEventId: "ev-9" } }), true);
 });
 
+test("#245: a visit whose event was moved holds its own hour, and the event holds its new hour", () => {
+  const own = visit([10, 0], [10, 30]);
+  const moved: BusySpan = { start: at(15, 0), end: at(15, 30), externalEventId: "ev-moved" };
+  assert.equal(free([own, moved], [10, 0], [10, 30], []), false, "the old hour is still the visit's");
+  assert.equal(free([own, moved], [15, 0], [15, 30], []), false, "the new hour is busy for anyone else");
+  assert.equal(free([own, moved], [11, 0], [11, 30], []), true, "nothing else is blocked");
+});
+
+test("#245: moving the visit to where its own moved event is does not clash with that event", () => {
+  const own = visit([10, 0], [10, 30]);
+  const moved: BusySpan = { start: at(15, 0), end: at(15, 30), externalEventId: "ev-moved" };
+  const self = { appointmentId: own.appointmentId, externalEventId: "ev-moved" };
+  assert.equal(free([own, moved], [15, 0], [15, 30], [], caps({}), { self }), true);
+  assert.equal(free([own, moved], [15, 0], [15, 30], []), false, "another visit still cannot take it");
+});
+
 test("a space the business no longer has counts as one place, never as unlimited", () => {
   const spans = [visit([10, 0], [10, 10], [use("r-deleted")])];
   assert.equal(free(spans, [10, 0], [10, 10], [use("r-deleted")], caps({})), false);
