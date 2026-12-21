@@ -53,7 +53,7 @@ test("picker: a radio group whose choices say their names; one tap saves; the er
 });
 
 test("calendar block: the dot never replaces the status; its name reaches the tooltip and screen readers", () => {
-  assert.match(BLOCK, /const tip = \[word, name, service, colorText\]\.filter\(Boolean\)\.join\(" · "\);/);
+  assert.match(BLOCK, /const tip = \[word, name, service, colorText, mismatchText\]\.filter\(Boolean\)\.join\(" · "\);/);
   assert.match(BLOCK, /\{colorText && <span className="sr-only">\{colorText\}<\/span>\}/);
   assert.match(BLOCK, /<Icon size=\{11\}[^>]*\/>\s*\{ownColor && <OwnColorDot/);
 });

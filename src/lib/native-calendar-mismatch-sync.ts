@@ -4,6 +4,7 @@
 import { getAppToken } from "@/lib/connected-apps";
 import { getCalendarEvent } from "@/lib/google-calendar";
 import { nativeMismatchMarks, type MarkableVisit } from "@/lib/native-calendar-mismatch-marks";
+import { eventMatchesVisit } from "@/lib/native-calendar-mismatch";
 
 /** A formatted visit of the agenda (the route sends its date as an ISO string). */
 interface AgendaVisit {
@@ -53,5 +54,27 @@ export async function withNativeMismatches<T extends AgendaVisit>(
   } catch (err) {
     console.warn("[native-calendar-mismatch] Could not mark the visits:", err instanceof Error ? err.message : "error");
     return [...rows];
+  }
+}
+
+/**
+ * Whether the Google event of a visit made in the app already starts and ends at `range` (#245, D7), so "Usar la hora de
+ * tu calendario" writes nothing to Google. Read only. Any doubt (no link, not Google, no key, a failed read) is false:
+ * the edit then writes as it always did.
+ */
+export async function eventAlreadyAt(
+  tenantId: string,
+  visit: { readonly externalProvider: string | null; readonly externalEventId: string | null },
+  range: { readonly start: Date; readonly end: Date },
+): Promise<boolean> {
+  if (visit.externalProvider !== "GOOGLE" || !visit.externalEventId) return false;
+  try {
+    const token = await getAppToken(tenantId, "GOOGLE");
+    if (!token) return false;
+    const event = await getCalendarEvent(token, visit.externalEventId);
+    const minutes = (range.end.getTime() - range.start.getTime()) / 60_000;
+    return eventMatchesVisit({ appointmentDate: range.start, durationMinutes: minutes }, event);
+  } catch {
+    return false;
   }
 }

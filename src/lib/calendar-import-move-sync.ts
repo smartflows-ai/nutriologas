@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { getAppToken } from "@/lib/connected-apps";
 import { getCalendarEvent, patchCalendarEvent } from "@/lib/google-calendar";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
+import { restoreNativeEventCore, type NativeRestoreResult } from "@/lib/calendar-native-restore";
 import {
   moveImportedEventCore,
   restoreImportedEventCore,
@@ -19,9 +20,10 @@ function depsFor(tenantId: string): ImportMoveDeps {
   return {
     googleToken: (id) => getAppToken(id, "GOOGLE"),
     readEvent: getCalendarEvent,
-    patchTimes: async (token, eventId, range) => {
+    patchTimes: async (token, eventId, range, sendUpdates = "none") => {
       const timeZone = await getTenantTimeZone(tenantId);
-      // Only the time: color, marks, title, description and guests stay. The guests are the business's: no email.
+      // Only the time: color, marks, title, description and guests stay. An imported event's guests are the business's:
+      // no email. A visit made in the app tells its guests (#245, D5).
       await patchCalendarEvent(
         token,
         eventId,
@@ -29,7 +31,7 @@ function depsFor(tenantId: string): ImportMoveDeps {
           start: { dateTime: range.start.toISOString(), timeZone },
           end: { dateTime: range.end.toISOString(), timeZone },
         },
-        "none",
+        sendUpdates,
       );
     },
     clearLink: async (id, visitId) => {
@@ -50,4 +52,9 @@ export function moveImportedEvent(tenantId: string, before: ImportMoveVisit, aft
 /** "Regresar tu calendario a la hora de la cita" (#225): the event goes back to the visit's stored time. */
 export function restoreImportedEvent(tenantId: string, visit: ImportMoveVisit): Promise<RestoreResult> {
   return restoreImportedEventCore(depsFor(tenantId), tenantId, visit);
+}
+
+/** "Regresar tu calendario a la hora de la cita" on a visit made in the app (#245): guests are told, the link stays. */
+export function restoreNativeEvent(tenantId: string, visit: ImportMoveVisit): Promise<NativeRestoreResult> {
+  return restoreNativeEventCore(depsFor(tenantId), tenantId, visit);
 }

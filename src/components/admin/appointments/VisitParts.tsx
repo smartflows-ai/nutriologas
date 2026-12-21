@@ -16,6 +16,7 @@ import { CANCELLED_IN_CALENDAR, IN_CALENDAR } from "@/lib/agenda-calendar-rows";
 import { confirmationState } from "@/lib/confirmation-state";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import { whenLineOf } from "@/lib/visit-when";
+import { nativeMismatchLabel, shownNativeMismatch } from "@/lib/native-calendar-mismatch";
 import { STATUS_STYLE } from "./statusStyle";
 import type { AppointmentItem, TrailEntry, VisitStatus } from "./types";
 
@@ -92,12 +93,12 @@ export function useVisitWarnings(appt: AppointmentItem): readonly VisitWarning[]
     warnings.push({ key: "mismatch", icon: AlertTriangle, label: t.agenda.importMismatch, hint: t.agenda.importMismatchHint, chipClass: FILLED_CHIP });
   }
   // A visit made in the app whose Google event was moved, changed to all day or removed (#245): it only warns
-  const mismatch = appt.source === "native" && !isDeleted ? appt.calendarMismatch : undefined;
+  const mismatch = shownNativeMismatch(appt);
   if (mismatch) {
     const tn = t.agenda.nativeMismatch;
     const whenOf = (start: string, minutes: number) => whenLineOf({ appointmentDate: start, durationMinutes: minutes }, lang, zone, t.agenda.detail.allDay, t.productUi.durationUnits);
     const minutesBetween = (start: string, end: string) => Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60_000));
-    const label = mismatch.kind === "absent" ? tn.absentLabel : tn.label;
+    const label = nativeMismatchLabel(mismatch, tn);
     const hint =
       mismatch.kind === "absent"
         ? tn.absentHint

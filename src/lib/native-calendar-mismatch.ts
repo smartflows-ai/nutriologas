@@ -85,3 +85,20 @@ export function isWatchedVisit(visit: WatchableVisit, now: Date): boolean {
     visit.appointmentDate.getTime() > now.getTime()
   );
 }
+
+/**
+ * The warning a screen shows for a row: only a visit made in the app that is not deleted. The card, the panel and the
+ * calendar's block all read it here, so they never disagree (client-safe: no server import).
+ */
+export function shownNativeMismatch(row: {
+  readonly source?: string;
+  readonly deletedAt?: string | null;
+  readonly calendarMismatch?: NativeMismatch;
+}): NativeMismatch | null {
+  return row.source === "native" && !row.deletedAt && row.calendarMismatch ? row.calendarMismatch : null;
+}
+
+/** The short name of a warning: "absent" has its own; a different time and an all-day event share the other. */
+export function nativeMismatchLabel(mismatch: NativeMismatch, words: { readonly label: string; readonly absentLabel: string }): string {
+  return mismatch.kind === "absent" ? words.absentLabel : words.label;
+}

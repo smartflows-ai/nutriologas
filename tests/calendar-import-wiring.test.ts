@@ -171,7 +171,10 @@ test("move: the bot reschedule sends an imported visit through the same move pat
 test("move: only start and end, on the primary calendar, with sendUpdates=none; the event is read first", () => {
   const sync = read("src/lib/calendar-import-move-sync.ts");
   assert.match(sync, /readEvent: getCalendarEvent,/);
-  assert.match(sync, /patchCalendarEvent\(\s*token,\s*eventId,\s*\{\s*start: \{ dateTime: range\.start\.toISOString\(\), timeZone \},\s*end: \{ dateTime: range\.end\.toISOString\(\), timeZone \},\s*\},\s*"none",\s*\)/);
+  assert.match(sync, /patchCalendarEvent\(\s*token,\s*eventId,\s*\{\s*start: \{ dateTime: range\.start\.toISOString\(\), timeZone \},\s*end: \{ dateTime: range\.end\.toISOString\(\), timeZone \},\s*\},\s*sendUpdates,\s*\)/);
+  // An imported event's guests belong to the business: "none" unless a visit made in the app asks otherwise (#245, D5).
+  assert.match(sync, /patchTimes: async \(token, eventId, range, sendUpdates = "none"\)/);
+  assert.match(read("src/lib/calendar-import-move.ts"), /await deps\.patchTimes\(token, eventId, \{ start, end: new Date\(start\.getTime\(\) \+ \w+\.durationMinutes \* MINUTE_MS\) \}\);/);
   const code = sync.replace(/\/\/[^\n]*/g, "");
   assert.doesNotMatch(code, /colorId|summary|description|attendees|extendedProperties/);
   assert.match(sync, /where: \{ id: visitId, tenantId: id, deletedAt: null \}/);

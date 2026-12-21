@@ -33,5 +33,44 @@ test("the range read keeps the facts of the primary calendar's events only, befo
 
 test("the screen shows the warning for a visit made in the app that is not deleted", () => {
   const parts = read("src/components/admin/appointments/VisitParts.tsx");
-  assert.match(parts, /appt\.source === "native" && !isDeleted \? appt\.calendarMismatch : undefined/);
+  assert.match(parts, /shownNativeMismatch\(appt\)/);
+});
+
+test("the calendar's block carries the warning as an icon with an accessible name, in every length and in the month view", () => {
+  const block = read("src/components/admin/appointments/calendar/CalendarEventBlock.tsx");
+  assert.match(block, /shownNativeMismatch\(row\)/);
+  assert.match(block, /nativeMismatchLabel\(/);
+  assert.match(block, /import \{[^}]*AlertTriangle[^}]*\} from "lucide-react"/);
+  // The compact one-line block (15 minutes, the month view and the all-day row) and the taller one both show it.
+  assert.equal((block.match(/<NativeMismatchMark /g) ?? []).length, 2);
+  assert.match(block, /role="img"[\s\S]{0,80}aria-label=\{/);
+});
+
+test("the card, the panel and the block use one rule for the warning", () => {
+  const parts = read("src/components/admin/appointments/VisitParts.tsx");
+  assert.match(parts, /shownNativeMismatch\(appt\)/);
+  assert.match(parts, /nativeMismatchLabel\(/);
+});
+
+test("D3: the two buttons are mounted on a visit made in the app, for the card and the panel, with their own question", () => {
+  const page = read("src/app/admin/citas/page.tsx");
+  assert.match(page, /nativeFixEventOf\(appt\) \? \(\s*<MismatchFix native event=\{nativeFixEventOf\(appt\)!\}/);
+  assert.match(read("src/components/admin/appointments/AppointmentCard.tsx"), /\(isExternal \|\| appt\.calendarMismatch\) && mismatchFix/);
+  assert.match(read("src/components/admin/appointments/calendar/VisitDetail.tsx"), /key === "mismatch" \|\| key === "nativeMismatch"/);
+  assert.match(read("src/components/admin/appointments/MismatchFix.tsx"), /native \? tm\.restoreEmailNative : tm\.restoreNoEmail/);
+});
+
+test("D5: the guests are told only when a visit made in the app is put back; an imported visit keeps sendUpdates=none", () => {
+  const sync = read("src/lib/calendar-import-move-sync.ts");
+  assert.match(sync, /patchTimes: async \(token, eventId, range, sendUpdates = "none"\)/);
+  assert.match(sync, /sendUpdates,\s*\);/);
+  const native = read("src/lib/calendar-native-restore.ts");
+  assert.match(native, /\}, "all"\);/);
+  assert.doesNotMatch(native, /clearLink/);
+});
+
+test("D7: only an edit of the time or the length reads the event first, and a failed read still writes", () => {
+  const adapter = read("src/lib/panel-appointments.ts");
+  assert.match(adapter, /options\?\.onlyIfMoved \? await eventAlreadyAt\(tenantId, visit, range\) : false/);
+  assert.match(adapter, /alreadyThere \? true : await syncCalendarUpdate\(/);
 });

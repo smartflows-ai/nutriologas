@@ -115,3 +115,22 @@ test("isWatchedVisit: cancelled, attended, no-show, deleted, started, imported, 
   assert.equal(isWatchedVisit({ ...watched, externalProvider: "MICROSOFT" }, NOW), false);
   assert.equal(isWatchedVisit({ ...watched, externalProvider: null }, NOW), false);
 });
+
+// ── What every screen shows: the card, the panel and the calendar's block read the same rule (#245) ───────────────────
+import { nativeMismatchLabel, shownNativeMismatch } from "../src/lib/native-calendar-mismatch";
+
+const WARNING = { kind: "time", eventStart: "2026-12-25T21:00:00.000Z", eventEnd: "2026-12-25T22:00:00.000Z" } as const;
+
+test("shownNativeMismatch: a visit made in the app shows its warning; a calendar event, a deleted visit or no warning shows none", () => {
+  assert.deepEqual(shownNativeMismatch({ source: "native", calendarMismatch: WARNING }), WARNING);
+  assert.equal(shownNativeMismatch({ source: "google", calendarMismatch: WARNING }), null);
+  assert.equal(shownNativeMismatch({ source: "native", deletedAt: "2026-12-20T10:00:00.000Z", calendarMismatch: WARNING }), null);
+  assert.equal(shownNativeMismatch({ source: "native" }), null);
+});
+
+test("nativeMismatchLabel: 'absent' has its own label; a different time and an all-day event share the other", () => {
+  const words = { label: "different", absentLabel: "gone" };
+  assert.equal(nativeMismatchLabel({ kind: "absent" }, words), "gone");
+  assert.equal(nativeMismatchLabel({ kind: "all_day" }, words), "different");
+  assert.equal(nativeMismatchLabel(WARNING, words), "different");
+});
