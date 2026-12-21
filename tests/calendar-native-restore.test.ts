@@ -140,3 +140,10 @@ test("route: another business's visit is not found, and a visit that does not ne
   const { deps } = routeFakes({ synced: true });
   assert.deepEqual(await calendarTimeCore(deps, "t2", "v1", NOW), { ok: false, code: "appointment_not_found", status: 404 });
 });
+
+test("one criterion for 'the event is at the visit's time': to the second, like the warning and the busy lookup", async () => {
+  // Google keeps seconds: an event that differs from the visit by milliseconds only is already there, nothing written.
+  const { deps, calls } = fakes(eventAt(new Date(VISIT_AT.getTime() + 400).toISOString(), new Date(VISIT_END.getTime() + 400).toISOString()));
+  assert.deepEqual(await restoreNativeEventCore(deps, "t1", NATIVE), { synced: true });
+  assert.deepEqual(calls, ["read e1"]);
+});

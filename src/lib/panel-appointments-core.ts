@@ -268,6 +268,23 @@ async function calendarSyncedFor(deps: PanelDeps, tenantId: string, visit: Visit
   return calendarStateOf(visit, await deps.hasCalendar(tenantId)) === "synced";
 }
 
+/** The calendar event a visit gets when it is made again (#245, D6): the same text, guest and place as a rebuilt one. */
+export function eventDetailsOf(
+  visit: VisitRow,
+  serviceName: string,
+  petName: string | null,
+  tenant: Pick<PanelTenant, "hasPhysicalLocation" | "address">,
+): EventDetails {
+  return {
+    ...textFor(visit, serviceName, petName),
+    start: visit.appointmentDate,
+    end: endOf(visit.appointmentDate, visit.durationMinutes),
+    attendeeEmail: attendeeOf(visit.customerEmail),
+    modality: visit.modality,
+    location: tenant.hasPhysicalLocation ? tenant.address : null,
+  };
+}
+
 function textFor(visit: VisitRow, serviceName: string, petName: string | null) {
   return buildCalendarText({
     serviceName,

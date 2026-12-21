@@ -74,3 +74,27 @@ test("D7: only an edit of the time or the length reads the event first, and a fa
   assert.match(adapter, /options\?\.onlyIfMoved \? await eventAlreadyAt\(tenantId, visit, range\) : false/);
   assert.match(adapter, /alreadyThere \? true : await syncCalendarUpdate\(/);
 });
+
+test("D6: the button 'Crear el evento de nuevo' shows only on the absent warning, to someone who can move visits, and asks first", () => {
+  const page = read("src/app/admin/citas/page.tsx");
+  assert.match(page, /calendarMismatch\?\.kind === "absent" && canEdit \? \([\s\S]{0,120}<RecreateEvent/);
+  const button = read("src/components/admin/appointments/RecreateEvent.tsx");
+  assert.match(button, /fetch\(`\/api\/appointments\/\$\{visitId\}\/calendar-event`, \{ method: "POST" \}\)/);
+  assert.match(button, /role="dialog"/);
+  assert.match(button, /aria-modal="true"/);
+  assert.match(button, /disabled=\{busy\}/);
+  assert.doesNotMatch(button, /\b(green|blue|amber|purple|emerald|indigo|pink|red)-\d{2,3}\b/);
+});
+
+test("D6: the route is behind the permission, rate limited, and takes no body", () => {
+  const route = read("src/app/api/appointments/[id]/calendar-event/route.ts");
+  assert.match(route, /requirePermission\("appointments\.reschedule"\)/);
+  assert.match(route, /rateLimited\(/);
+  assert.doesNotMatch(route, /req\.json\(|request\.json\(/);
+});
+
+test("D6: the link changes with the whole condition and the loser removes its event", () => {
+  const sync = read("src/lib/calendar-native-recreate-sync.ts");
+  assert.match(sync, /where: \{ id: visit\.id, tenantId, deletedAt: null, externalEventId: visit\.externalEventId \}/);
+  assert.match(sync, /updateMany\(/);
+});

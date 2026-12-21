@@ -33,7 +33,7 @@ const BUTTON =
   "px-3 py-1.5 min-h-11 sm:min-h-0 rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50";
 
 /** "mié 23 dic, 1:00 p. m." on the business clock. */
-function startText(iso: string, zone: string, locale: string): string {
+export function startText(iso: string, zone: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
 }
 

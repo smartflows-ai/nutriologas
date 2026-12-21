@@ -16,7 +16,8 @@ import { useCan, useCanOpen, useTenantMeta } from "@/components/admin/TenantMeta
 import AppointmentCard, { type VisitViewProps } from "@/components/admin/appointments/AppointmentCard";
 import VisitDetail from "@/components/admin/appointments/calendar/VisitDetail";
 import CancelVisitConfirm from "@/components/admin/appointments/CancelVisitConfirm";
-import MismatchFix from "@/components/admin/appointments/MismatchFix";
+import MismatchFix, { startText } from "@/components/admin/appointments/MismatchFix";
+import RecreateEvent from "@/components/admin/appointments/RecreateEvent";
 import { nativeFixEventOf } from "@/lib/native-mismatch-fix";
 import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFormPanel";
 import { AlternativesPicker } from "@/components/admin/appointments/SlotGrid";
@@ -498,6 +499,16 @@ function CitasContent() {
       <MismatchFix event={appt} {...mismatchFixProps} />
     ) : nativeFixEventOf(appt) ? (
       <MismatchFix native event={nativeFixEventOf(appt)!} {...mismatchFixProps} />
+    ) : appt.calendarMismatch?.kind === "absent" && canEdit ? (
+      // The event is gone: only a person's press makes it again (#245, D6).
+      <RecreateEvent
+        visitId={appt.id}
+        when={startText(appt.appointmentDate, zone, locale)}
+        onDone={() => {
+          toast.success(t.agenda.mismatch.recreated);
+          refresh();
+        }}
+      />
     ) : null,
   });
   const cardFor = (appt: AppointmentItem) => <AppointmentCard key={appt.id} {...visitProps(appt)} />;

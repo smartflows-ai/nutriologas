@@ -5,7 +5,8 @@
 // (sendUpdates=all: the patient with an email may get Google's notice), and the link is never cleared. An event that is
 // gone is for "Crear el evento de nuevo" (D6), never silently dropped. Pure rule with injected I/O (real deps in
 // calendar-import-move-sync.ts); the imported rule (calendar-import-move.ts) is not changed.
-import { eventIsAt, type ImportMoveDeps, type ImportMoveResult, type ImportMoveVisit } from "@/lib/calendar-import-move";
+import type { ImportMoveDeps, ImportMoveResult, ImportMoveVisit } from "@/lib/calendar-import-move";
+import { eventMatchesVisit } from "@/lib/native-calendar-mismatch";
 
 const MINUTE_MS = 60_000;
 
@@ -31,7 +32,8 @@ export async function restoreNativeEventCore(deps: ImportMoveDeps, tenantId: str
     const event = await deps.readEvent(token, eventId);
     if (!event || event.status === "cancelled") return { synced: false, gone: true };
     if (!event.start?.dateTime) return { synced: false, allDay: true };
-    if (eventIsAt(event, visit)) return { synced: true };
+    // The same criterion as the warning and the busy lookup (to the second): what the warning calls a match is not rewritten.
+    if (eventMatchesVisit(visit, event)) return { synced: true };
     const start = visit.appointmentDate;
     await deps.patchTimes(token, eventId, { start, end: new Date(start.getTime() + visit.durationMinutes * MINUTE_MS) }, "all");
     return { synced: true };

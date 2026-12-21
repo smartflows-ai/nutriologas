@@ -1740,6 +1740,12 @@ export interface Translations {
       restoreNoEmail: string;
       /** #245, D5: a visit made in the app: its guests are told by the calendar. */
       restoreEmailNative: string;
+      /** #245, D6: make the visit's calendar event again. */
+      recreateButton: string;
+      recreateTitle: string;
+      recreateBody: string;
+      recreateConfirm: string;
+      recreated: string;
       restoreConfirm: string;
       restored: string;
       restoredGone: string;
@@ -2457,6 +2463,8 @@ export interface Translations {
     calendar_event_all_day: string;
     calendar_event_gone: string;
     calendar_time_failed: string;
+    calendar_event_exists: string;
+    calendar_event_failed: string;
     // Ticket #103: visits created, edited, deleted and restored from /admin/citas.
     name_required: string;
     full_name_required: string;
