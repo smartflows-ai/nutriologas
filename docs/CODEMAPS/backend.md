@@ -107,6 +107,8 @@ Cancel setting (P12) and visits' color (§C): calendar-cancel-mode.ts (pure), ca
   calendar-cancel-data.ts, calendar-cancel-sync-core.ts (I/O injected), calendar-cancel-sync.ts, calendar-cancel-sweeper.ts
 Visit's own color (plan color-de-cita): calendar-event-marks.ts (mark names), visit-own-color.ts (pure), visit-own-color-core.ts (I/O injected),
   visit-own-color-sync.ts; route api/appointments/[id]/calendar-color
+  native visit vs its Google event (#245): native-calendar-mismatch.ts (one criterion), -marks.ts / -sync.ts (agenda warning), calendar-native-restore.ts (calendar-time route),
+  calendar-native-recreate.ts / -sync.ts; route api/appointments/[id]/calendar-event
 WhatsApp files (#182, #154): wa-media-rules.ts (pure), wa-media-data.ts, wa-media-ingest.ts, wa-media-origin.ts, wa-media-storage.ts, wa-media-purge.ts, wa-media-access.ts, wa-media-summary.ts, wa-webhook-rev.ts, wa-message-content.ts
 Messaging: lib/messaging/ (evolution-adapter.ts is the only client of the connection; send policy, outbox, bot-send-response.ts)
 Address (#206): address-point.ts (pure), google-maps-browser.ts
