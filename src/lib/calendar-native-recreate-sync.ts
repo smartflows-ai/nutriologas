@@ -1,6 +1,7 @@
 // src/lib/calendar-native-recreate-sync.ts
 // The real calls behind calendar-native-recreate.ts (#245, D6): the visit (by the session's tenant, never deleted),
 // Google, and the one write that changes the link. The rule itself is tested with fakes.
+import type { AppointmentStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { appointmentInclude, syncVisitColor } from "@/lib/appointments-service";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
@@ -18,6 +19,8 @@ import {
 } from "@/lib/calendar-native-recreate";
 
 const SHORT_CODE_ATTEMPTS = 3;
+// The statuses a new link may be written on: the ones `isEditableStatus` accepts (a test keeps the two together).
+const OPEN_STATUSES: AppointmentStatus[] = ["PENDING", "CONFIRMED"];
 
 async function detailsOf(tenantId: string, visit: RecreateVisit) {
   const row = await prisma.appointment.findFirst({ where: { id: visit.id, tenantId, deletedAt: null }, include: appointmentInclude });
@@ -72,8 +75,9 @@ const DEPS: RecreateDeps = {
     for (let attempt = 0; ; attempt++) {
       try {
         const written = await prisma.appointment.updateMany({
-          // The whole condition: another press, a delete or a restore in between leaves this write at zero rows.
-          where: { id: visit.id, tenantId, deletedAt: null, externalEventId: visit.externalEventId },
+          // The whole condition: another press, a delete, a restore or a cancel in between leaves this write at zero
+          // rows (a cancelled visit must not get a live event: it would hold the hour).
+          where: { id: visit.id, tenantId, deletedAt: null, status: { in: OPEN_STATUSES }, externalEventId: visit.externalEventId },
           data: {
             externalProvider: link.externalProvider as "GOOGLE",
             externalEventId: link.externalEventId,

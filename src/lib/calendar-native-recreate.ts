@@ -4,7 +4,7 @@
 // gets a new event"). Only a person presses it; the app never does it alone. Order of the rule: (1) refuse what cannot be done before Google is touched;
 // (2) read the old event, and when it still lives create nothing (someone brought it back since the warning) and when
 // the read fails create nothing either (it could be a duplicate); (3) create; (4) change the link with a full condition
-// (visit, business, not deleted, the old link) so that two presses at once leave one event: the one that loses removes
+// (visit, business, not deleted, still pending or confirmed, the old link) so that two presses at once leave one event: the one that loses removes
 // the event it just made. Pure with injected I/O (real calls in calendar-native-recreate-sync.ts).
 import { isEditableStatus } from "@/lib/appointment-admin-rules";
 import { isImported } from "@/lib/calendar-import-rule";
@@ -63,6 +63,14 @@ async function removeExtra(deps: RecreateDeps, tenantId: string, visitId: string
   if (!removed) deps.log(`[calendar-native-recreate] Visit ${visitId}: an extra event (${link.externalEventId}) could not be removed`);
 }
 
+/** The write changed nothing: say why. The visit is read again (only on this path), so a cancel is not called a duplicate. */
+async function lostWriteOutcome(deps: RecreateDeps, tenantId: string, id: string): Promise<RecreateOutcome> {
+  const now = await deps.findVisit(tenantId, id);
+  if (!now) return { ok: false, code: "appointment_not_found", status: 404 };
+  if (!isEditableStatus(now.status)) return { ok: false, code: "appointment_not_editable", status: 409 };
+  return { ok: false, code: "calendar_event_exists", status: 409 };
+}
+
 export async function recreateNativeEventCore(deps: RecreateDeps, tenantId: string, id: string, now: Date): Promise<RecreateOutcome> {
   const visit = await deps.findVisit(tenantId, id);
   if (!visit) return { ok: false, code: "appointment_not_found", status: 404 };
@@ -105,7 +113,7 @@ export async function recreateNativeEventCore(deps: RecreateDeps, tenantId: stri
   }
   if (!linked) {
     await removeExtra(deps, tenantId, visit.id, created);
-    return { ok: false, code: "calendar_event_exists", status: 409 };
+    return lostWriteOutcome(deps, tenantId, id);
   }
   return { ok: true };
 }

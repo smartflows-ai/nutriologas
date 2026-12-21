@@ -31,12 +31,19 @@ interface Opts {
   provider?: string | null;
   relinkThrows?: boolean;
   removeFails?: boolean;
+  // What the visit looks like when it is read again after a write that changed nothing (null: gone).
+  afterwards?: RecreateVisit | null;
 }
 
 function fakes(opts: Opts = {}) {
   const calls: string[] = [];
   const deps: RecreateDeps = {
-    findVisit: async (tenantId, id) => (calls.push(`find ${tenantId} ${id}`), opts.visit === undefined ? VISIT : opts.visit),
+    findVisit: async (tenantId, id) => {
+      const reads = calls.filter((c) => c.startsWith("find ")).length;
+      calls.push(`find ${tenantId} ${id}`);
+      if (reads > 0 && opts.afterwards !== undefined) return opts.afterwards;
+      return opts.visit === undefined ? VISIT : opts.visit;
+    },
     connectedProvider: async () => (opts.provider === undefined ? "GOOGLE" : opts.provider),
     detailsOf: async () => (opts.noDetails ? null : DETAILS),
     readEvent: async (_t, id) => {
@@ -92,7 +99,8 @@ test("Google refuses to create (or there is no key): the link stays as it was", 
 test("a press that loses the race removes the event it just created and says the visit changed", async () => {
   const { deps, calls } = fakes({ old: null, relinked: false });
   assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_exists", status: 409 });
-  assert.deepEqual(calls.slice(-2), ["relink old1->new1", "remove new1"]);
+  // The visit is read once more after the lost write, to say why (#245): the writes are what this pins.
+  assert.deepEqual(calls.filter((c) => !c.startsWith("find ")).slice(-2), ["relink old1->new1", "remove new1"]);
 });
 
 test("refused before Google is touched: another business, attended, past, imported with a link, no Google link", async () => {
@@ -136,7 +144,7 @@ test("the connected calendar is not Google (or none): nothing is read or created
 test("the extra event cannot be removed: it is logged so it can be cleaned by hand, and the answer is the same", async () => {
   const lost = fakes({ old: null, relinked: false, removeFails: true });
   assert.deepEqual(await recreateNativeEventCore(lost.deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_exists", status: 409 });
-  assert.deepEqual(lost.calls.slice(-2), ["remove new1", "log"]);
+  assert.deepEqual(lost.calls.filter((c) => !c.startsWith("find ")).slice(-2), ["remove new1", "log"]);
   const failed = fakes({ old: null, relinkThrows: true, removeFails: true });
   assert.deepEqual(await recreateNativeEventCore(failed.deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_failed", status: 502 });
   assert.deepEqual(failed.calls.slice(-3), ["log", "remove new1", "log"]);
@@ -155,7 +163,7 @@ test("D8: an imported visit without an event gets one; no old event is read, and
 test("D8: two presses at once leave one event: the one that finds the link taken removes its own", async () => {
   const { deps, calls } = fakes({ visit: IMPORTED_NO_EVENT, relinked: false });
   assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_exists", status: 409 });
-  assert.deepEqual(calls.slice(-2), ["relink null->new1", "remove new1"]);
+  assert.deepEqual(calls.filter((c) => !c.startsWith("find ")).slice(-2), ["relink null->new1", "remove new1"]);
 });
 
 test("D8: an imported visit that has a link is refused (its case is the 'No coincide' warning)", async () => {
@@ -203,4 +211,28 @@ test("D8: the new event of an imported visit is its exact double: hidden from th
   const moved = { ...exact, start: { dateTime: "2026-12-25T21:00:00.000Z" }, end: { dateTime: "2026-12-25T22:00:00.000Z" } };
   assert.deepEqual(Array.from(linkedImportEvents("GOOGLE", [moved], [link])), ["GOOGLE:new1"]);
   assert.deepEqual(Array.from(hiddenImportEvents("GOOGLE", [moved], [link])), []);
+});
+
+test("a visit cancelled while the event was being made: the new event is removed and the answer says it can no longer be edited", async () => {
+  for (const status of ["CANCELLED", "COMPLETED", "NO_SHOW"]) {
+    const { deps, calls } = fakes({ old: null, relinked: false, afterwards: { ...VISIT, status } });
+    assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "appointment_not_editable", status: 409 });
+    assert.deepEqual(calls.filter((c) => c === "create" || c.startsWith("remove") || c.startsWith("relink")), ["create", "relink old1->new1", "remove new1"]);
+  }
+});
+
+test("a visit deleted while the event was being made: the new event is removed and the visit is reported as gone", async () => {
+  const { deps, calls } = fakes({ old: null, relinked: false, afterwards: null });
+  assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "appointment_not_found", status: 404 });
+  assert.ok(calls.includes("remove new1"));
+});
+
+test("the same lost write on a visit that is still open keeps saying the event exists", async () => {
+  const { deps } = fakes({ old: null, relinked: false, afterwards: { ...VISIT, status: "PENDING" } });
+  assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_exists", status: 409 });
+});
+
+test("the event removal failing does not hide why the write was lost", async () => {
+  const { deps } = fakes({ old: null, relinked: false, removeFails: true, afterwards: { ...VISIT, status: "CANCELLED" } });
+  assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "appointment_not_editable", status: 409 });
 });

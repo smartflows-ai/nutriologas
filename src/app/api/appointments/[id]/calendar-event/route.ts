@@ -1,5 +1,6 @@
 // src/app/api/appointments/[id]/calendar-event/route.ts
-// Ticket #245 (D6): "Crear el evento de nuevo" on a visit made in the app whose Google event is gone. Owner and staff
+// Ticket #245 (D6, D8): "Crear el evento de nuevo" on a visit made in the app whose Google event is gone (D6), or on an
+// imported visit that is alive and has no event (D8: no guest, no video). Owner and staff
 // who may move visits ("appointments.reschedule"). No body: everything comes from the stored visit. Only a person's
 // press reaches it. The rule lives in src/lib/calendar-native-recreate.ts.
 import { NextResponse } from "next/server";

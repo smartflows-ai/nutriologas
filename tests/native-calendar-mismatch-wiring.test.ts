@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { isEditableStatus } from "../src/lib/appointment-admin-rules";
 
 const read = (path: string): string => readFileSync(join(process.cwd(), path), "utf8").replace(/\r\n/g, "\n");
 
@@ -95,7 +96,7 @@ test("D6: the route is behind the permission, rate limited, and takes no body", 
 
 test("D6: the link changes with the whole condition and the loser removes its event", () => {
   const sync = read("src/lib/calendar-native-recreate-sync.ts");
-  assert.match(sync, /where: \{ id: visit\.id, tenantId, deletedAt: null, externalEventId: visit\.externalEventId \}/);
+  assert.match(sync, /where: \{ id: visit\.id, tenantId, deletedAt: null, status: \{ in: OPEN_STATUSES \}, externalEventId: visit\.externalEventId \}/);
   assert.match(sync, /updateMany\(/);
 });
 
@@ -142,4 +143,15 @@ test("D9: the visit panel shows 'Medio' beside the visit's data (not among the w
     const file = read(`src/i18n/${lang}.ts`);
     assert.match(file, /bookingChannel: \{\s*label:[^\n]*\n\s*whatsapp:[^\n]*\n\s*web:[^\n]*\n\s*panel:[^\n]*\n\s*import:/);
   }
+});
+
+test("the new link is only written while the visit is still open, with the same statuses the rule calls editable (#245)", () => {
+  const sync = readFileSync(new URL("../src/lib/calendar-native-recreate-sync.ts", import.meta.url), "utf8");
+  const listed = sync.match(/const OPEN_STATUSES: AppointmentStatus\[\] = \[([^\]]+)\]/);
+  assert.ok(listed, "the sync file names the statuses a link may be written on");
+  const statuses = listed![1].split(",").map((s) => s.trim().replace(/"/g, "")).filter(Boolean);
+  assert.deepEqual(statuses.sort(), ["CONFIRMED", "PENDING"]);
+  for (const status of statuses) assert.equal(isEditableStatus(status), true);
+  for (const status of ["CANCELLED", "COMPLETED", "NO_SHOW"]) assert.equal(isEditableStatus(status), false);
+  assert.match(sync, /where: \{ id: visit\.id, tenantId, deletedAt: null, status: \{ in: OPEN_STATUSES \}, externalEventId: visit\.externalEventId \}/);
 });
