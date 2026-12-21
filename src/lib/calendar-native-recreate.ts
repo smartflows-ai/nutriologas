@@ -41,7 +41,8 @@ export interface RecreateDeps {
   createEvent(tenantId: string, visit: RecreateVisit, details: EventDetails): Promise<CreatedEventLink | null>;
   /** Changes the link only while it still is the old one; false when nothing was written (lost the race, deleted). */
   relink(tenantId: string, visit: RecreateVisit, link: CreatedEventLink, details: EventDetails): Promise<boolean>;
-  removeCreated(tenantId: string, link: CreatedEventLink): Promise<void>;
+  /** False when the extra event could not be removed (it stays in the calendar until someone removes it). */
+  removeCreated(tenantId: string, link: CreatedEventLink): Promise<boolean>;
   log(message: string): void;
 }
 
@@ -54,6 +55,12 @@ export type RecreateOutcome =
     };
 
 const errorName = (err: unknown) => (err instanceof Error ? err.message : "error");
+
+/** Removes the event just made; when Google refuses, says so in the log so the extra event can be found and removed. */
+async function removeExtra(deps: RecreateDeps, tenantId: string, visitId: string, link: CreatedEventLink): Promise<void> {
+  const removed = await deps.removeCreated(tenantId, link);
+  if (!removed) deps.log(`[calendar-native-recreate] Visit ${visitId}: an extra event (${link.externalEventId}) could not be removed`);
+}
 
 export async function recreateNativeEventCore(deps: RecreateDeps, tenantId: string, id: string, now: Date): Promise<RecreateOutcome> {
   const visit = await deps.findVisit(tenantId, id);
@@ -85,11 +92,11 @@ export async function recreateNativeEventCore(deps: RecreateDeps, tenantId: stri
   } catch (err) {
     // The write failed (database, short code): the event just made would be left in Google with no visit.
     deps.log(`[calendar-native-recreate] Visit ${visit.id}: could not store the new link: ${errorName(err)}`);
-    await deps.removeCreated(tenantId, created);
+    await removeExtra(deps, tenantId, visit.id, created);
     return { ok: false, code: "calendar_event_failed", status: 502 };
   }
   if (!linked) {
-    await deps.removeCreated(tenantId, created);
+    await removeExtra(deps, tenantId, visit.id, created);
     return { ok: false, code: "calendar_event_exists", status: 409 };
   }
   return { ok: true };

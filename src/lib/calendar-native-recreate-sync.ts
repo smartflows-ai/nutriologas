@@ -84,7 +84,7 @@ const DEPS: RecreateDeps = {
     }
   },
   removeCreated: async (tenantId, link: CreatedEventLink) => {
-    await syncCalendarDelete(tenantId, {
+    return syncCalendarDelete(tenantId, {
       externalProvider: link.externalProvider as "GOOGLE",
       externalEventId: link.externalEventId,
       bookingChannel: null,

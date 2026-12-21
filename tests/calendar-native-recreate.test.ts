@@ -28,6 +28,7 @@ interface Opts {
   noDetails?: boolean;
   provider?: string | null;
   relinkThrows?: boolean;
+  removeFails?: boolean;
 }
 
 function fakes(opts: Opts = {}) {
@@ -50,7 +51,7 @@ function fakes(opts: Opts = {}) {
       if (opts.relinkThrows) throw new Error("db down");
       return opts.relinked ?? true;
     },
-    removeCreated: async (_t, link) => void calls.push(`remove ${link.externalEventId}`),
+    removeCreated: async (_t, link) => (calls.push(`remove ${link.externalEventId}`), !opts.removeFails),
     log: () => void calls.push("log"),
   };
   return { deps, calls };
@@ -127,4 +128,13 @@ test("the connected calendar is not Google (or none): nothing is read or created
     assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_not_linked", status: 409 });
     assert.deepEqual(calls, ["find t1 v1"]);
   }
+});
+
+test("the extra event cannot be removed: it is logged so it can be cleaned by hand, and the answer is the same", async () => {
+  const lost = fakes({ old: null, relinked: false, removeFails: true });
+  assert.deepEqual(await recreateNativeEventCore(lost.deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_exists", status: 409 });
+  assert.deepEqual(lost.calls.slice(-2), ["remove new1", "log"]);
+  const failed = fakes({ old: null, relinkThrows: true, removeFails: true });
+  assert.deepEqual(await recreateNativeEventCore(failed.deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_failed", status: 502 });
+  assert.deepEqual(failed.calls.slice(-3), ["log", "remove new1", "log"]);
 });
