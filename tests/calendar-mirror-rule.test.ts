@@ -92,3 +92,11 @@ test("#245: an imported visit and a visit with no link are never mirrors here", 
 test("#245: an event nobody links is never a mirror", () => {
   assert.equal(exactMirroredEventIds([link("ev-a")], [eventAt("ev-other", ...SAME)]).size, 0);
 });
+
+test("#245: a move whose Google write failed leaves the event at the old hour: it counts that hour, the visit holds the new one", () => {
+  const movedInApp = { ...link("ev-a"), appointmentDate: new Date("2026-12-23T16:00:00.000Z") };
+  const staleEvent = eventAt("ev-a", ...SAME);
+  const ids = exactMirroredEventIds([movedInApp], [staleEvent]);
+  assert.equal(ids.size, 0, "the stale event is not a mirror of the visit's new hour");
+  assert.deepEqual(withoutMirroredEvents([staleEvent], ids), [staleEvent], "so it stays busy at its old hour");
+});

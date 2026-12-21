@@ -3,6 +3,7 @@
 import type { PriceMode } from "@/lib/price-display";
 import type { CalendarEventStatus } from "@/lib/agenda-calendar-rows";
 import type { DragNotices } from "@/lib/agenda-drag";
+import type { NativeMismatch } from "@/lib/native-calendar-mismatch";
 
 export type VisitStatus = "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
 export type VisitModality = "IN_PERSON" | "ONLINE";
@@ -83,6 +84,8 @@ export interface AppointmentItem {
   bookingChannel?: string | null;
   /** The linked calendar event; an imported visit without one lost it on a cancel (P12) or in Google (plan v14). */
   externalEventId?: string | null;
+  /** A visit made in the app whose Google event is no longer the visit: moved, all day or gone (#245). */
+  calendarMismatch?: NativeMismatch;
   /** A calendar event that a live imported visit links at another time: "No coincide con la cita" (plan v14, Q28). */
   importMismatch?: boolean;
   /** On a mismatched event (#225): its visit, as the list sends any visit, for "Usar la hora de tu calendario". */

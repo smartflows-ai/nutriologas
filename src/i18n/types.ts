@@ -1701,6 +1701,14 @@ export interface Translations {
     importedNoEventHint: string;
     importMismatch: string;
     importMismatchHint: string;
+    /** #245: a visit made in the app whose Google event was moved, changed to all day or removed. */
+    nativeMismatch: {
+      label: string;
+      hintTime: string;
+      hintAllDay: string;
+      absentLabel: string;
+      absentHint: string;
+    };
     detail: {
       patient: string;
       allDay: string;

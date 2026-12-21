@@ -19,6 +19,7 @@ import { parseBusinessHours, slotWithinHours } from "@/lib/business-hours";
 import { isBookable } from "@/lib/bookable";
 import { needsStaff } from "@/lib/item-handoff";
 import { dropLinkedExternal, fetchExternalAgenda } from "@/lib/external-calendar";
+import { withNativeMismatches } from "@/lib/native-calendar-mismatch-sync";
 import { calendarColorSettingsFor } from "@/lib/calendar-cancel-data";
 import { calendarColorViewOf, colorContextOf, ownColorChoices } from "@/lib/visit-own-color";
 import { agendaCounts, matchesAgendaFilter } from "@/lib/agenda-calendar-rows";
@@ -161,9 +162,11 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   // Calendar events that mirror a native booking are already listed as native rows; skip them here.
   let externalAppointments: any[] = [];
   try {
-    const { items: fetched, eventMarks } = await fetchExternalAgenda(tenantId, start.toISOString(), end.toISOString());
+    const { items: fetched, eventMarks, eventFacts } = await fetchExternalAgenda(tenantId, start.toISOString(), end.toISOString());
     // Each visit's own color, from its Google event (plan color-de-cita). Google not read: no color, no error.
     if (eventMarks) formattedNative = await withCalendarColors(tenantId, formattedNative, eventMarks);
+    // A visit whose event was moved, shortened or removed in Google gets a warning (#245). It only warns: nothing moves.
+    formattedNative = await withNativeMismatches(tenantId, formattedNative, eventFacts);
     // External events reuse internalNotes for the event location; same rule as native rows.
     externalAppointments = dropLinkedExternal(fetched, linkedEventKeys(nativeAppointments)).map((e) =>
       omitClinicalNotes(role, e),

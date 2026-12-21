@@ -16,6 +16,18 @@ export interface ExternalAgenda {
   readonly items: ExternalAppointmentItem[];
   /** By event id; null when Google was not read (Outlook, no connection, a failure): no color is shown. */
   readonly eventMarks: ReadonlyMap<string, ColorMarks> | null;
+  /**
+   * The status, start and end of every event on the primary Google calendar, by id, read before any row is hidden
+   * (#245): a visit made in the app compares its own event with these. Null when Google was not read.
+   */
+  readonly eventFacts: ReadonlyMap<string, PrimaryEventFacts> | null;
+}
+
+/** What the warning of a visit made in the app reads from its event (src/lib/native-calendar-mismatch.ts). */
+export interface PrimaryEventFacts {
+  readonly status?: string;
+  readonly start?: { readonly dateTime?: string; readonly date?: string };
+  readonly end?: { readonly dateTime?: string; readonly date?: string };
 }
 
 export interface ExternalAppointmentItem {
@@ -74,7 +86,7 @@ export async function fetchExternalAppointments(
 
 /** The same rows, with the color of each event on the primary Google calendar, read before any row is hidden. */
 export async function fetchExternalAgenda(tenantId: string, timeMin?: string, timeMax?: string): Promise<ExternalAgenda> {
-  const none: ExternalAgenda = { items: [], eventMarks: null };
+  const none: ExternalAgenda = { items: [], eventMarks: null, eventFacts: null };
   try {
     const provider = await getConnectedProvider(tenantId, ["GOOGLE", "MICROSOFT"]);
     if (!provider) return none;
@@ -90,9 +102,13 @@ export async function fetchExternalAgenda(tenantId: string, timeMin?: string, ti
     if (provider === "GOOGLE") {
       const google = await fetchGoogleCalendarAppointments(tenantId, accessToken, min, max);
       // The color goes with its visit (plan color-de-cita, arch 6): read here, before linked events are hidden.
-      return { items: await withoutImportedEvents(tenantId, google), eventMarks: primaryEventMarks(google) };
+      return {
+        items: await withoutImportedEvents(tenantId, google),
+        eventMarks: primaryEventMarks(google),
+        eventFacts: primaryEventFacts(google),
+      };
     }
-    return { items: await fetchMicrosoftCalendarAppointments(tenantId, accessToken, min, max), eventMarks: null };
+    return { items: await fetchMicrosoftCalendarAppointments(tenantId, accessToken, min, max), eventMarks: null, eventFacts: null };
   } catch (err) {
     console.warn("[fetchExternalAppointments] Error loading external appointments:", err);
     return none;
@@ -106,6 +122,17 @@ function primaryEventMarks(items: GoogleItem[]): Map<string, ColorMarks> {
       const event = item._event as { onPrimary?: boolean; colorId?: string | null; marks?: Record<string, unknown> | null } | undefined;
       if (!event?.onPrimary) return [];
       return [[item.externalEventId, colorMarksOf({ colorId: event.colorId, extendedProperties: { private: event.marks } })] as const];
+    }),
+  );
+}
+
+/** The time and status of each event on the primary calendar, the only one the app writes (#245). */
+function primaryEventFacts(items: GoogleItem[]): Map<string, PrimaryEventFacts> {
+  return new Map(
+    items.flatMap((item) => {
+      const event = item._event as ({ onPrimary?: boolean } & PrimaryEventFacts) | undefined;
+      if (!event?.onPrimary) return [];
+      return [[item.externalEventId, { status: event.status, start: event.start, end: event.end }] as const];
     }),
   );
 }

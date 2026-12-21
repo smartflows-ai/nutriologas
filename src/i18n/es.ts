@@ -1912,6 +1912,13 @@ export const es: Translations = {
     importedNoEventHint: "Esta cita ya no tiene evento en tu calendario. La cita sigue ocupando su hora en la app.",
     importMismatch: "No coincide con la cita",
     importMismatchHint: "Este evento de tu calendario y su cita en la app tienen horas distintas. Elige cuál hora se queda.",
+    nativeMismatch: {
+      label: "La hora en tu calendario es otra",
+      hintTime: "En tu calendario: {calendar}. En la app: {app}. El recordatorio y el bot siguen con la hora de la app.",
+      hintAllDay: "En tu calendario el evento de esta cita es de todo el día. El recordatorio y el bot siguen con la hora de la app.",
+      absentLabel: "Su evento ya no está en tu calendario",
+      absentHint: "Tu cita ya no tiene su evento en el calendario. Si la cita ya no va, cancélala aquí en la app.",
+    },
     // #225 (owner, 2026-12-20): the two fixes on an event marked "No coincide con la cita".
     detail: {
       patient: "Paciente",

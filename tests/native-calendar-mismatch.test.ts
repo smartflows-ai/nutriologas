@@ -53,3 +53,65 @@ test("any length of visit matches its own event: a 5-minute and a multi-day visi
   const long = { appointmentDate: START, durationMinutes: 3 * 24 * 60 };
   assert.equal(eventMatchesVisit(long, timed("2026-12-21T16:00:00-06:00", "2026-12-24T16:00:00-06:00")), true);
 });
+
+test("milliseconds never decide: Google keeps the second, so a visit saved with milliseconds still matches its event", () => {
+  const withMs = { appointmentDate: new Date("2026-12-21T22:00:00.450Z"), durationMinutes: 60 };
+  assert.equal(eventMatchesVisit(withMs, timed("2026-12-21T16:00:00-06:00", "2026-12-21T17:00:00-06:00")), true);
+  const nextSecond = { appointmentDate: new Date("2026-12-21T22:00:01.000Z"), durationMinutes: 60 };
+  assert.equal(eventMatchesVisit(nextSecond, timed("2026-12-21T16:00:00-06:00", "2026-12-21T17:00:00-06:00")), false);
+});
+
+// ── What the agenda warns about (#245, D2) ──────────────────────────────────────────────────────────────────────────
+import { isWatchedVisit, nativeMismatchOf } from "../src/lib/native-calendar-mismatch";
+
+test("nativeMismatchOf: the same time says nothing", () => {
+  assert.equal(nativeMismatchOf(visit, timed("2026-12-21T16:00:00-06:00", "2026-12-21T17:00:00-06:00")), null);
+});
+
+test("nativeMismatchOf: another start or end is 'time', with the event's own instants", () => {
+  const moved = nativeMismatchOf(visit, timed("2026-12-25T15:00:00-06:00", "2026-12-25T16:00:00-06:00"));
+  assert.deepEqual(moved, { kind: "time", eventStart: "2026-12-25T21:00:00.000Z", eventEnd: "2026-12-25T22:00:00.000Z" });
+  const shorter = nativeMismatchOf(visit, timed("2026-12-21T16:00:00-06:00", "2026-12-21T16:30:00-06:00"));
+  assert.equal(shorter?.kind, "time");
+});
+
+test("nativeMismatchOf: an all-day event is 'all_day' and carries no hour", () => {
+  const allDay = { id: "ev-1", status: "confirmed", start: { date: "2026-12-21" }, end: { date: "2026-12-22" } };
+  assert.deepEqual(nativeMismatchOf(visit, allDay), { kind: "all_day" });
+});
+
+test("nativeMismatchOf: no event, or a cancelled one, is 'absent' (D2: deleted, cancelled or another calendar)", () => {
+  assert.deepEqual(nativeMismatchOf(visit, null), { kind: "absent" });
+  assert.deepEqual(nativeMismatchOf(visit, timed("2026-12-21T16:00:00-06:00", "2026-12-21T17:00:00-06:00", { status: "cancelled" })), { kind: "absent" });
+});
+
+test("nativeMismatchOf: an event whose times cannot be read says nothing rather than guess", () => {
+  assert.equal(nativeMismatchOf(visit, timed("nope", "nope")), null);
+  assert.equal(nativeMismatchOf(visit, { id: "ev-1", status: "confirmed" }), null);
+});
+
+const NOW = new Date("2026-12-20T18:00:00.000Z");
+const watched = {
+  appointmentDate: START,
+  durationMinutes: 60,
+  status: "CONFIRMED",
+  deletedAt: null,
+  bookingChannel: "WHATSAPP",
+  externalProvider: "GOOGLE",
+  externalEventId: "ev-1",
+};
+
+test("isWatchedVisit: an active visit to come, made in the app, linked to Google, is watched", () => {
+  assert.equal(isWatchedVisit(watched, NOW), true);
+  assert.equal(isWatchedVisit({ ...watched, status: "PENDING", bookingChannel: null }, NOW), true);
+});
+
+test("isWatchedVisit: cancelled, attended, no-show, deleted, started, imported, unlinked or Outlook are never watched", () => {
+  for (const status of ["CANCELLED", "COMPLETED", "NO_SHOW"]) assert.equal(isWatchedVisit({ ...watched, status }, NOW), false);
+  assert.equal(isWatchedVisit({ ...watched, deletedAt: new Date() }, NOW), false);
+  assert.equal(isWatchedVisit({ ...watched, appointmentDate: new Date("2026-12-20T17:00:00.000Z") }, NOW), false);
+  assert.equal(isWatchedVisit({ ...watched, bookingChannel: "IMPORT" }, NOW), false);
+  assert.equal(isWatchedVisit({ ...watched, externalEventId: null }, NOW), false);
+  assert.equal(isWatchedVisit({ ...watched, externalProvider: "MICROSOFT" }, NOW), false);
+  assert.equal(isWatchedVisit({ ...watched, externalProvider: null }, NOW), false);
+});

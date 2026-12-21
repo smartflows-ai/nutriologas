@@ -26,7 +26,7 @@ test("route: who may move visits, a rate limit, a checked body; the visit and it
 });
 
 test("agenda read: the colors are read before linked events are hidden, primary calendar only; Google not read, no color", () => {
-  assert.match(EXTERNAL, /return \{ items: await withoutImportedEvents\(tenantId, google\), eventMarks: primaryEventMarks\(google\) \};/);
+  assert.match(EXTERNAL, /return \{\s*items: await withoutImportedEvents\(tenantId, google\),\s*eventMarks: primaryEventMarks\(google\),/);
   assert.match(EXTERNAL, /if \(!event\?\.onPrimary\) return \[\];/);
   assert.match(AGENDA, /if \(eventMarks\) formattedNative = await withCalendarColors\(tenantId, formattedNative, eventMarks\);[\s\S]{0,400}dropLinkedExternal\(fetched/);
   assert.match(AGENDA, /row\.externalProvider === "GOOGLE" && row\.externalEventId \? eventMarks\.get\(row\.externalEventId\)/);

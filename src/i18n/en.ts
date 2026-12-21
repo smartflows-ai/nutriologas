@@ -1911,6 +1911,13 @@ export const en: Translations = {
     importedNoEventHint: "This visit no longer has an event in your calendar. The visit still holds its time in the app.",
     importMismatch: "Does not match the visit",
     importMismatchHint: "This calendar event and its visit in the app have different times. Choose which time stays.",
+    nativeMismatch: {
+      label: "The time in your calendar is different",
+      hintTime: "In your calendar: {calendar}. In the app: {app}. The reminder and the bot keep using the time in the app.",
+      hintAllDay: "In your calendar this visit's event is all day. The reminder and the bot keep using the time in the app.",
+      absentLabel: "Its event is no longer in your calendar",
+      absentHint: "This visit no longer has its event in the calendar. If the visit is not happening any more, cancel it here in the app.",
+    },
     // #225 (owner, 2026-12-20): the two fixes on an event marked "Does not match the visit".
     detail: {
       patient: "Patient",
