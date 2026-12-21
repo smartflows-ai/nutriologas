@@ -1908,6 +1908,13 @@ export const en: Translations = {
     importedBadge: "From your calendar",
     importedBadgeHint: "This visit was brought in from your calendar. If you change its date or time here, your calendar changes too; everything else stays in the app. When you cancel it, its event is deleted or painted, per your setting in Apps.",
     importedNoEvent: "No event in your calendar",
+    bookingChannel: {
+      label: "Source",
+      whatsapp: "WhatsApp",
+      web: "Web page",
+      panel: "Panel",
+      import: "Imported from your calendar",
+    },
     importedNoEventHint: "This visit no longer has an event in your calendar. The visit still holds its time in the app.",
     importMismatch: "Does not match the visit",
     importMismatchHint: "This calendar event and its visit in the app have different times. Choose which time stays.",

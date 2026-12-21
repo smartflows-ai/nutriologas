@@ -1909,6 +1909,13 @@ export const es: Translations = {
     importedBadge: "De tu calendario",
     importedBadgeHint: "Esta cita se trajo de tu calendario. Si cambias la fecha o la hora aquí, también cambia en tu calendario; lo demás se queda en la app. Al cancelarla, su evento se borra o se pinta, según tu ajuste en Apps.",
     importedNoEvent: "Sin evento en tu calendario",
+    bookingChannel: {
+      label: "Medio",
+      whatsapp: "WhatsApp",
+      web: "Página web",
+      panel: "Panel",
+      import: "Importada de tu calendario",
+    },
     importedNoEventHint: "Esta cita ya no tiene evento en tu calendario. La cita sigue ocupando su hora en la app.",
     importMismatch: "No coincide con la cita",
     importMismatchHint: "Este evento de tu calendario y su cita en la app tienen horas distintas. Elige cuál hora se queda.",

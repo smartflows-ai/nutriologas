@@ -1698,6 +1698,14 @@ export interface Translations {
     importedBadge: string;
     importedBadgeHint: string;
     importedNoEvent: string;
+    /** #245 D9: by which means the visit was created, in the visit panel. */
+    bookingChannel: {
+      label: string;
+      whatsapp: string;
+      web: string;
+      panel: string;
+      import: string;
+    };
     importedNoEventHint: string;
     importMismatch: string;
     importMismatchHint: string;

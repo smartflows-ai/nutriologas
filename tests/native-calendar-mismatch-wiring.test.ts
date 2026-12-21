@@ -127,3 +127,19 @@ test("D8: the button is mounted beside the 'Sin evento en tu calendario' label, 
   assert.match(button, /imported \? tm\.recreateBodyImported : tm\.recreateBody/);
   for (const lang of ["es", "en"]) assert.match(read(`src/i18n/${lang}.ts`), /recreateBodyImported:/);
 });
+
+test("D9: the visit panel shows 'Medio' beside the visit's data (not among the warnings), from one pure rule, with its own texts", () => {
+  const panel = read("src/components/admin/appointments/calendar/VisitDetail.tsx");
+  assert.match(panel, /const channel = shownBookingChannel\(appt\);/);
+  assert.match(panel, /\{channel && \(\s*<p[^>]*>\s*<Inbox[\s\S]{0,400}t\.agenda\.bookingChannel\.label[\s\S]{0,200}t\.agenda\.bookingChannel\[channel\]/);
+  // The line sits in the header, before the warnings list.
+  assert.ok(panel.indexOf("shownBookingChannel(appt)") < panel.indexOf("warnings.length > 0"));
+  assert.ok(panel.indexOf("{channel && (") < panel.indexOf("warnings.length > 0 && ("));
+  // Not in the list card or the calendar block (the owner asked for the panel only).
+  assert.doesNotMatch(read("src/components/admin/appointments/AppointmentCard.tsx"), /shownBookingChannel/);
+  assert.doesNotMatch(read("src/components/admin/appointments/calendar/CalendarEventBlock.tsx"), /shownBookingChannel/);
+  for (const lang of ["es", "en"]) {
+    const file = read(`src/i18n/${lang}.ts`);
+    assert.match(file, /bookingChannel: \{\s*label:[^\n]*\n\s*whatsapp:[^\n]*\n\s*web:[^\n]*\n\s*panel:[^\n]*\n\s*import:/);
+  }
+});
