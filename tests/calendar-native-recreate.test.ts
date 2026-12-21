@@ -16,6 +16,7 @@ const VISIT: RecreateVisit = {
   bookingChannel: "WHATSAPP",
   externalProvider: "GOOGLE",
   externalEventId: "old1",
+  meetShortCode: null,
 };
 const DETAILS = { summary: "Consulta", description: "Notas", start: VISIT.appointmentDate, end: new Date("2026-12-21T23:00:00.000Z"), attendeeEmail: "", modality: null, location: null };
 
@@ -25,12 +26,15 @@ interface Opts {
   created?: { externalProvider: string; externalEventId: string; meetLink: string | null } | null;
   relinked?: boolean;
   noDetails?: boolean;
+  provider?: string | null;
+  relinkThrows?: boolean;
 }
 
 function fakes(opts: Opts = {}) {
   const calls: string[] = [];
   const deps: RecreateDeps = {
     findVisit: async (tenantId, id) => (calls.push(`find ${tenantId} ${id}`), opts.visit === undefined ? VISIT : opts.visit),
+    connectedProvider: async () => (opts.provider === undefined ? "GOOGLE" : opts.provider),
     detailsOf: async () => (opts.noDetails ? null : DETAILS),
     readEvent: async (_t, id) => {
       calls.push(`read ${id}`);
@@ -43,6 +47,7 @@ function fakes(opts: Opts = {}) {
     },
     relink: async (_t, visit, link) => {
       calls.push(`relink ${visit.externalEventId}->${link.externalEventId}`);
+      if (opts.relinkThrows) throw new Error("db down");
       return opts.relinked ?? true;
     },
     removeCreated: async (_t, link) => void calls.push(`remove ${link.externalEventId}`),
@@ -108,4 +113,18 @@ test("a visit whose service or business cannot be read is not found, nothing is 
   const { deps, calls } = fakes({ noDetails: true });
   assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "appointment_not_found", status: 404 });
   assert.deepEqual(calls, ["find t1 v1"]);
+});
+
+test("the link write fails: the event just created is removed and the visit keeps its old link", async () => {
+  const { deps, calls } = fakes({ old: null, relinkThrows: true });
+  assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_failed", status: 502 });
+  assert.deepEqual(calls.slice(-3), ["relink old1->new1", "log", "remove new1"]);
+});
+
+test("the connected calendar is not Google (or none): nothing is read or created", async () => {
+  for (const provider of ["MICROSOFT", null]) {
+    const { deps, calls } = fakes({ old: null, provider });
+    assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_not_linked", status: 409 });
+    assert.deepEqual(calls, ["find t1 v1"]);
+  }
 });

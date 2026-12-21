@@ -1951,7 +1951,7 @@ export const es: Translations = {
       restoreNoEmail: "No se le envía correo ni WhatsApp a nadie.",
       recreateButton: "Crear el evento de nuevo",
       recreateTitle: "¿Crear el evento de nuevo en tu calendario?",
-      recreateBody: "Se creará un evento nuevo para la cita de {when}. Si el paciente tiene correo, tu calendario puede avisarle. No se le envía WhatsApp.",
+      recreateBody: "Se creará un evento nuevo en tu calendario principal para la cita de {when}. Si el evento sigue en otro calendario, se queda allí. La cita pierde su color propio. Si es en línea, el enlace corto que ya recibió el paciente sigue sirviendo y lleva a la nueva videollamada. Si el paciente tiene correo, tu calendario puede avisarle; no se le envía WhatsApp.",
       recreateConfirm: "Crear evento",
       recreated: "Listo: la cita tiene su evento otra vez en tu calendario.",
       restoreEmailNative: "Si el paciente tiene correo, tu calendario puede avisarle del cambio de hora. No se le envía WhatsApp.",

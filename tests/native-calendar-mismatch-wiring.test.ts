@@ -98,3 +98,11 @@ test("D6: the link changes with the whole condition and the loser removes its ev
   assert.match(sync, /where: \{ id: visit\.id, tenantId, deletedAt: null, externalEventId: visit\.externalEventId \}/);
   assert.match(sync, /updateMany\(/);
 });
+
+test("D6: the pet is read with the business, and the patient's short link is kept", () => {
+  const sync = read("src/lib/calendar-native-recreate-sync.ts");
+  assert.match(sync, /prisma\.pet\.findFirst\(\{ where: \{ id: row\.petId, tenantId \}/);
+  assert.doesNotMatch(sync, /pet\.findUnique/);
+  // The short link /online/<code> redirects to the stored meetUrl, so the code the patient has stays; a new one only when none.
+  assert.match(sync, /visit\.meetShortCode \?\? newMeetShortCode\(\)/);
+});

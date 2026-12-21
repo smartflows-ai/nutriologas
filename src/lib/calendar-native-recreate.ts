@@ -18,6 +18,8 @@ export interface RecreateVisit {
   readonly bookingChannel: string | null;
   readonly externalProvider: string | null;
   readonly externalEventId: string | null;
+  /** The short link the patient may already have (/online/<code>); kept when the event is made again. */
+  readonly meetShortCode: string | null;
 }
 
 /** The event just made: what is stored on the visit. */
@@ -29,6 +31,8 @@ export interface CreatedEventLink {
 
 export interface RecreateDeps {
   findVisit(tenantId: string, id: string): Promise<RecreateVisit | null>;
+  /** The provider `createEvent` would write to (the connected calendar), null when none. */
+  connectedProvider(tenantId: string): Promise<string | null>;
   /** The event's text and guests, built like any new event of the visit; null when the service or business is gone. */
   detailsOf(tenantId: string, visit: RecreateVisit): Promise<EventDetails | null>;
   /** The old event as Google has it, null when gone (404 or 410). Throws when Google cannot be read. */
@@ -59,6 +63,8 @@ export async function recreateNativeEventCore(deps: RecreateDeps, tenantId: stri
   if (isImported(visit) || !visit.externalEventId || visit.externalProvider !== "GOOGLE") {
     return { ok: false, code: "calendar_event_not_linked", status: 409 };
   }
+  // The new event goes to the connected calendar: only Google is in scope (D4). Nothing is read or made otherwise.
+  if ((await deps.connectedProvider(tenantId)) !== "GOOGLE") return { ok: false, code: "calendar_event_not_linked", status: 409 };
   const details = await deps.detailsOf(tenantId, visit);
   if (!details) return { ok: false, code: "appointment_not_found", status: 404 };
 
@@ -73,7 +79,15 @@ export async function recreateNativeEventCore(deps: RecreateDeps, tenantId: stri
   const created = await deps.createEvent(tenantId, visit, details);
   if (!created) return { ok: false, code: "calendar_event_failed", status: 502 };
 
-  const linked = await deps.relink(tenantId, visit, created, details);
+  let linked = false;
+  try {
+    linked = await deps.relink(tenantId, visit, created, details);
+  } catch (err) {
+    // The write failed (database, short code): the event just made would be left in Google with no visit.
+    deps.log(`[calendar-native-recreate] Visit ${visit.id}: could not store the new link: ${errorName(err)}`);
+    await deps.removeCreated(tenantId, created);
+    return { ok: false, code: "calendar_event_failed", status: 502 };
+  }
   if (!linked) {
     await deps.removeCreated(tenantId, created);
     return { ok: false, code: "calendar_event_exists", status: 409 };

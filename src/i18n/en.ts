@@ -1950,7 +1950,7 @@ export const en: Translations = {
       restoreNoEmail: "No email or WhatsApp is sent to anyone.",
       recreateButton: "Create the event again",
       recreateTitle: "Create the event again in your calendar?",
-      recreateBody: "A new event will be created for the visit of {when}. If the patient has an email, your calendar may tell them. No WhatsApp is sent.",
+      recreateBody: "A new event will be created in your main calendar for the visit of {when}. If the event is still in another calendar, it stays there. The visit loses its own color. If it is online, the short link the patient already has keeps working and goes to the new video call. If the patient has an email, your calendar may tell them; no WhatsApp is sent.",
       recreateConfirm: "Create event",
       recreated: "Done: the visit has its event in your calendar again.",
       restoreEmailNative: "If the patient has an email, your calendar may tell them about the change of time. No WhatsApp is sent.",

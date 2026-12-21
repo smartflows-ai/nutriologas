@@ -3,9 +3,9 @@
 // Google, and the one write that changes the link. The rule itself is tested with fakes.
 import { prisma } from "@/lib/db";
 import { appointmentInclude, syncVisitColor } from "@/lib/appointments-service";
-import { getAppToken } from "@/lib/connected-apps";
+import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { getCalendarEvent } from "@/lib/google-calendar";
-import { syncCalendarCreate, syncCalendarDelete } from "@/lib/calendar-sync";
+import { CALENDAR_PROVIDERS, syncCalendarCreate, syncCalendarDelete } from "@/lib/calendar-sync";
 import { newMeetShortCode } from "@/lib/short-links";
 import { eventDetailsOf, type VisitRow } from "@/lib/panel-appointments-core";
 import {
@@ -24,7 +24,7 @@ async function detailsOf(tenantId: string, visit: RecreateVisit) {
   const [product, tenant, pet] = await Promise.all([
     prisma.product.findFirst({ where: { id: row.productId, tenantId }, select: { name: true } }),
     prisma.tenant.findUnique({ where: { id: tenantId }, select: { hasPhysicalLocation: true, address: true } }),
-    row.petId ? prisma.pet.findUnique({ where: { id: row.petId }, select: { name: true } }) : Promise.resolve(null),
+    row.petId ? prisma.pet.findFirst({ where: { id: row.petId, tenantId }, select: { name: true } }) : Promise.resolve(null),
   ]);
   if (!product || !tenant) return null;
   return eventDetailsOf(row as unknown as VisitRow, product.name, pet?.name ?? null, tenant);
@@ -42,8 +42,10 @@ const DEPS: RecreateDeps = {
         bookingChannel: true,
         externalProvider: true,
         externalEventId: true,
+        meetShortCode: true,
       },
     }),
+  connectedProvider: (tenantId) => getConnectedProvider(tenantId, CALENDAR_PROVIDERS),
   detailsOf,
   readEvent: async (tenantId, eventId) => {
     const token = await getAppToken(tenantId, "GOOGLE");
@@ -55,8 +57,11 @@ const DEPS: RecreateDeps = {
     return synced ? { externalProvider: synced.externalProvider as string, externalEventId: synced.externalEventId as string, meetLink: synced.meetLink } : null;
   },
   relink: async (tenantId, visit, link, details) => {
-    // Only an online visit keeps a video link; the old one died with the old event.
+    // Only an online visit keeps a video link; the old one died with the old event. The short link the patient already
+    // has (/online/<code>) keeps working: it redirects to the stored meetUrl, so only the meetUrl changes. A new code
+    // is drawn only when the visit had none.
     const meetUrl = details.modality === "IN_PERSON" ? null : link.meetLink;
+    let code = meetUrl ? visit.meetShortCode ?? newMeetShortCode() : null;
     for (let attempt = 0; ; attempt++) {
       try {
         const written = await prisma.appointment.updateMany({
@@ -66,14 +71,15 @@ const DEPS: RecreateDeps = {
             externalProvider: link.externalProvider as "GOOGLE",
             externalEventId: link.externalEventId,
             meetUrl,
-            meetShortCode: meetUrl ? newMeetShortCode() : null,
+            ...(code ? { meetShortCode: code } : {}),
           },
         });
         if (written.count === 1) await syncVisitColor(tenantId, visit.id);
         return written.count === 1;
       } catch (error) {
         const taken = (error as { code?: string })?.code === "P2002";
-        if (!meetUrl || !taken || attempt >= SHORT_CODE_ATTEMPTS - 1) throw error;
+        if (!code || visit.meetShortCode || !taken || attempt >= SHORT_CODE_ATTEMPTS - 1) throw error;
+        code = newMeetShortCode();
       }
     }
   },
