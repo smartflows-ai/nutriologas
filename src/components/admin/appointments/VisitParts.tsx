@@ -260,7 +260,14 @@ export function VisitPeople({ appt, roomy = false }: { readonly appt: Appointmen
         </span>
       )}
       {patientPhone ? (
-        <a href={`https://wa.me/${patientPhone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className={linkRow}>
+        // The destination is decided before the click (#245 D10): the app's chat when the server sent its id, else WhatsApp Web.
+        <a
+          href={appt.waChatId ? `/admin/whatsapp?chat=${encodeURIComponent(appt.waChatId)}` : `https://wa.me/${patientPhone.replace(/\D/g, "")}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={fill(appt.waChatId ? t.agenda.phoneLink.chat : t.agenda.phoneLink.web, { phone: patientPhone })}
+          className={linkRow}
+        >
           <Phone size={14} aria-hidden="true" />
           {patientPhone}
         </a>

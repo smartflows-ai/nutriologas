@@ -1698,6 +1698,8 @@ export interface Translations {
     importedBadge: string;
     importedBadgeHint: string;
     importedNoEvent: string;
+    /** #245 D10: the accessible name of the patient's phone link, by where it leads. `{phone}` is the number shown. */
+    phoneLink: { chat: string; web: string };
     /** #245 D9: by which means the visit was created, in the visit panel. */
     bookingChannel: {
       label: string;

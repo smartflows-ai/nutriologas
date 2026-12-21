@@ -33,6 +33,8 @@ export interface AppointmentItem {
   productId?: string;
   customerName?: string | null;
   customerPhone?: string | null;
+  // The patient's chat in the app's WhatsApp panel (#245 D10); null or absent when the phone opens WhatsApp Web.
+  waChatId?: string | null;
   appointmentDate: string;
   durationMinutes: number;
   notes: string | null;

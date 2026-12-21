@@ -1908,6 +1908,10 @@ export const en: Translations = {
     importedBadge: "From your calendar",
     importedBadgeHint: "This visit was brought in from your calendar. If you change its date or time here, your calendar changes too; everything else stays in the app. When you cancel it, its event is deleted or painted, per your setting in Apps.",
     importedNoEvent: "No event in your calendar",
+    phoneLink: {
+      chat: "Open the conversation with {phone} in the app's WhatsApp, in a new tab",
+      web: "Open WhatsApp Web with {phone}, in a new tab",
+    },
     bookingChannel: {
       label: "Source",
       whatsapp: "WhatsApp",

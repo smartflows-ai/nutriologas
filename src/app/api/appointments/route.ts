@@ -25,6 +25,8 @@ import { calendarColorViewOf, colorContextOf, ownColorChoices } from "@/lib/visi
 import { agendaCounts, matchesAgendaFilter } from "@/lib/agenda-calendar-rows";
 import { omitReminderError } from "@/lib/reminder-state";
 import { optedOutKeysOf, whatsappPermissionOf } from "@/lib/whatsapp-permission";
+import { chatIdsForVisits } from "@/lib/visit-chat-link-data";
+import { chatIdForPhone } from "@/lib/visit-chat-link";
 import { can, omitClinicalNotes } from "@/lib/permissions";
 import { buildCalendarText } from "@/lib/appointment-calendar-text";
 import { guestEmailFor, parseAge, resolveModality } from "@/lib/patient-intake";
@@ -130,6 +132,13 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   // Holes 4 and 5: the patients who asked not to receive WhatsApp messages, for the permission badge.
   const optedOutChats = await prisma.whatsAppChat.findMany({ where: { tenantId, optedOutAt: { not: null } }, select: { remoteJid: true } });
   const optedOutKeys = optedOutKeysOf(optedOutChats.map((c) => c.remoteJid));
+  // #245 D10: the chat each visit's phone opens in the app's WhatsApp panel. One read per load; only for a person who
+  // may see chats, so the id never reaches anyone else.
+  const chatIds = await chatIdsForVisits(
+    tenantId,
+    can(role, "whatsapp.chats"),
+    [...nativeAppointments, ...deletedAppointments].map((a) => a.customerPhone)
+  );
   // The label "edad sin registrar" (#177): only in a business with a minors policy.
   const policyRow = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { minorsPolicy: true, businessHours: true, movedNoticeEnabled: true, cancelledNoticeEnabled: true } });
   const minorsPolicy = minorsPolicyOf(policyRow?.minorsPolicy);
@@ -148,6 +157,7 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
     ageUnknown: showsAgeUnknown(minorsPolicy, a.customerAge),
     customerName: a.customerName || a.user?.name || "Paciente",
     customerPhone: a.customerPhone || null,
+    waChatId: chatIdForPhone(a.customerPhone, chatIds),
     customerEmail: a.customerEmail || a.user?.email || null,
     appointmentDate: a.appointmentDate.toISOString(),
     createdAt: a.createdAt.toISOString(),
