@@ -15,6 +15,8 @@ import { needsPermissionBadge } from "@/lib/whatsapp-permission";
 import { CANCELLED_IN_CALENDAR, IN_CALENDAR } from "@/lib/agenda-calendar-rows";
 import { confirmationState } from "@/lib/confirmation-state";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
+import { whenLineOf } from "@/lib/visit-when";
+import { nativeMismatchLabel, shownNativeMismatch } from "@/lib/native-calendar-mismatch";
 import { STATUS_STYLE } from "./statusStyle";
 import type { AppointmentItem, TrailEntry, VisitStatus } from "./types";
 
@@ -68,7 +70,7 @@ export function StatusChip({ appt }: { readonly appt: AppointmentItem }) {
 }
 
 export interface VisitWarning {
-  readonly key: "noEvent" | "mismatch" | "reminder" | "permission";
+  readonly key: "noEvent" | "mismatch" | "nativeMismatch" | "reminder" | "permission";
   readonly icon: LucideIcon;
   readonly label: string;
   readonly hint: string;
@@ -77,7 +79,8 @@ export interface VisitWarning {
 
 /** The labels that ask for attention, in the card's order. The list shows them as chips; the panel with their hint. */
 export function useVisitWarnings(appt: AppointmentItem): readonly VisitWarning[] {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
+  const zone = useBusinessTimeZone();
   const isExternal = isCalendarRow(appt);
   const isDeleted = Boolean(appt.deletedAt);
   const warnings: VisitWarning[] = [];
@@ -88,6 +91,24 @@ export function useVisitWarnings(appt: AppointmentItem): readonly VisitWarning[]
   // A calendar event left at another time than its imported visit (plan v14, owner Q28)
   if (isExternal && appt.importMismatch) {
     warnings.push({ key: "mismatch", icon: AlertTriangle, label: t.agenda.importMismatch, hint: t.agenda.importMismatchHint, chipClass: FILLED_CHIP });
+  }
+  // A visit made in the app whose Google event was moved, changed to all day or removed (#245): it only warns
+  const mismatch = shownNativeMismatch(appt);
+  if (mismatch) {
+    const tn = t.agenda.nativeMismatch;
+    const whenOf = (start: string, minutes: number) => whenLineOf({ appointmentDate: start, durationMinutes: minutes }, lang, zone, t.agenda.detail.allDay, t.productUi.durationUnits);
+    const minutesBetween = (start: string, end: string) => Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60_000));
+    const label = nativeMismatchLabel(mismatch, tn);
+    const hint =
+      mismatch.kind === "absent"
+        ? tn.absentHint
+        : mismatch.kind === "all_day"
+          ? tn.hintAllDay
+          : fill(tn.hintTime, {
+              calendar: whenOf(mismatch.eventStart, minutesBetween(mismatch.eventStart, mismatch.eventEnd)),
+              app: whenOf(appt.appointmentDate, appt.durationMinutes),
+            });
+    warnings.push({ key: "nativeMismatch", icon: AlertTriangle, label, hint, chipClass: FILLED_CHIP });
   }
   // Reminder that failed to send: neutral style so it follows the tenant theme in light and dark
   if (!isDeleted && reminderNotDelivered(appt)) {
@@ -239,7 +260,14 @@ export function VisitPeople({ appt, roomy = false }: { readonly appt: Appointmen
         </span>
       )}
       {patientPhone ? (
-        <a href={`https://wa.me/${patientPhone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className={linkRow}>
+        // The destination is decided before the click (#245 D10): the app's chat when the server sent its id, else WhatsApp Web.
+        <a
+          href={appt.waChatId ? `/admin/whatsapp?chat=${encodeURIComponent(appt.waChatId)}` : `https://wa.me/${patientPhone.replace(/\D/g, "")}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={fill(appt.waChatId ? t.agenda.phoneLink.chat : t.agenda.phoneLink.web, { phone: patientPhone })}
+          className={linkRow}
+        >
           <Phone size={14} aria-hidden="true" />
           {patientPhone}
         </a>

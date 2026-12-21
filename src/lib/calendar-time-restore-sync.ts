@@ -1,7 +1,7 @@
 // src/lib/calendar-time-restore-sync.ts
 // The real calls behind calendar-time-restore.ts: the visit (by the session's tenant, never deleted) and Google.
 import { prisma } from "@/lib/db";
-import { restoreImportedEvent } from "@/lib/calendar-import-move-sync";
+import { restoreImportedEvent, restoreNativeEvent } from "@/lib/calendar-import-move-sync";
 import { calendarTimeCore, type CalendarTimeDeps, type CalendarTimeOutcome } from "@/lib/calendar-time-restore";
 
 const DEPS: CalendarTimeDeps = {
@@ -20,6 +20,7 @@ const DEPS: CalendarTimeDeps = {
       },
     }),
   restore: restoreImportedEvent,
+  restoreNative: restoreNativeEvent,
 };
 
 /** Puts the visit's Google event back at the visit's stored time. */

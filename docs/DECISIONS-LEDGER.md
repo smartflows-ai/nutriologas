@@ -1143,3 +1143,16 @@ Why: the owner (19-dic) found it slow to leave a visit half typed to add a missi
 
 Consequences: no SQL. A team member can publish a priced service without the owner seeing it first, and cannot edit it afterwards (Productos is ADMIN only). Who created it is only in the server log (`[quick-service]` line) until a column exists. The assistant offers it without a description until one is added. 20 per minute per business.
 
+## 2026-12-20 — Claude — A visit's Google event that no longer matches it warns, and its new hour stays busy (#245, branch feat/245-native-event-mismatch)
+
+Decision: for a visit made in the app, linked to Google: D1, a moved event's new hour is busy and the visit keeps its own hour, without going back to the double count of 10-dec (only the exact double is hidden); D2, an event missing from the main calendar warns; D3, the two fixes of imported visits also exist for these visits; D4, Outlook stays out; D5, "Regresar tu calendario" on a native visit tells the guests (`sendUpdates=all`); D6, a gone event offers "Crear el evento de nuevo", pressed only by a person, which reads the old event first and removes the event it made if it loses a race; D7, "Usar la hora de tu calendario" reads the event and writes nothing to Google when it is already there.
+
+Why: the owner (20-dic) saw one visit with two different days, one in the app and one in Google, and the app did not say so. Answers: warn, keep the new hour busy, let a person choose which time stays, never fix by itself.
+
+D8 (same day): "Crear el evento de nuevo" is also offered for an imported visit that is alive, to come and has no event (what cancelling with "Eliminar" leaves). A person presses it; the event is made with no guest, no Google notice and no video; the link is written only while the visit still has none; the visit stays imported. This changes the 18-dic rule that an imported visit never gets a new event; what "Eliminar" does is unchanged.
+
+D10 (2026-12-21, from the round): the phone of a visit, in the panel and in the list card, opens the patient's conversation in the app's WhatsApp panel, in a new tab, instead of WhatsApp Web. It falls back to WhatsApp Web when the patient has no conversation in the app, the person cannot see chats (`whatsapp.chats`), or the business has no WhatsApp connected. Owner's decision inside #245 (the architect recommended a separate ticket).
+
+D9 (same day): the visit panel shows by which means the visit was created, in a "Medio" line beside the visit's data: WhatsApp, Página web, Panel or "Importada de tu calendario". An empty or unknown channel shows no line, never the raw value; a calendar event shows none; a cancelled or deleted visit still shows it. Only the panel (not the list card or the calendar block). Owner's decision inside #245.
+
+Consequences: no SQL. The agenda reads up to 25 events by id per request when linked events are missing from the range. A few seconds after a move the warning may show once. An event moved in Google to a visit's hour no longer hides: it is busy twice only if the hours differ.

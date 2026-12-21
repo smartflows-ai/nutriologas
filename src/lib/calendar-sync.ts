@@ -19,7 +19,7 @@ import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { clinicDateKeyOf, clinicDateTime } from "@/lib/clinic-time";
 import { getTenantTimeZone } from "@/lib/tenant-time-zone";
 import { hiddenImportEvents, isImported } from "@/lib/calendar-import-rule";
-import { mirroredEventIds, withoutMirroredEvents } from "@/lib/calendar-mirror-rule";
+import { exactMirroredEventIds, mirroredEventIds, withoutMirroredEvents } from "@/lib/calendar-mirror-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
 import { calendarColorSettingsFor, calendarColorsFor, cancelSettingFor, eventLinkStatesFor } from "@/lib/calendar-cancel-data";
 import { confirmedColorFor } from "@/lib/calendar-event-color";
@@ -153,7 +153,9 @@ export async function getBusyPeriods(tenantId: string, date: string, zone: strin
 
 /**
  * Events of this provider that a live visit made in the app already mirrors (imported visits excluded: their own rule
- * decides). If the lookup fails, no event is dropped: the safe side, the same as an unreadable import link.
+ * decides). A Google event is a mirror only while it keeps its visit's exact hour: a moved one holds its new hour
+ * (ticket #245). Outlook still drops by id. If the lookup fails, no event is dropped: the safe side, the same as an
+ * unreadable import link.
  */
 async function mirrorsOrNone(tenantId: string, provider: AppProvider, events: any[]): Promise<ReadonlySet<string>> {
   const ids = events.map((e) => e?.id).filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -167,9 +169,9 @@ async function mirrorsOrNone(tenantId: string, provider: AppProvider, events: an
         deletedAt: null,
         status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
       },
-      select: { externalEventId: true, bookingChannel: true },
+      select: { externalEventId: true, bookingChannel: true, appointmentDate: true, durationMinutes: true },
     });
-    return mirroredEventIds(rows);
+    return provider === "GOOGLE" ? exactMirroredEventIds(rows, events) : mirroredEventIds(rows);
   } catch (err) {
     console.error("[calendar-sync] Could not read the app's visits for the events; counting every event:", err);
     return new Set();
@@ -301,6 +303,41 @@ export async function syncCalendarCreate(
     return { externalProvider: "MICROSOFT", externalEventId: event.id, meetLink: null };
   } catch (err) {
     console.error("[calendar-sync] Could not create calendar event:", err);
+    return null;
+  }
+}
+
+/**
+ * D8 (#245, owner 2026-12-20): the event of an imported visit that is alive and has none. Its own path, used only by the
+ * route behind the button "Crear el evento de nuevo" and only when a person presses it; `syncCalendarCreate` still
+ * refuses an imported visit for every other path (import, recover, reopen). The business owns the calendar: the event
+ * has no guest, so Google tells nobody, and no video call. It gets the visits' color like any event the app makes.
+ * Google only; returns null when there is no key or Google refused.
+ */
+export async function createEventForImportedVisit(
+  tenantId: string,
+  input: { summary: string; description: string; start: Date; end: Date },
+): Promise<{ externalProvider: "GOOGLE"; externalEventId: string } | null> {
+  try {
+    const token = await getAppToken(tenantId, "GOOGLE");
+    if (!token) return null;
+    const timeZone = await getTenantTimeZone(tenantId);
+    const { eventColorId } = await calendarColorsFor(tenantId);
+    const color = createColorOf(null, eventColorId);
+    const event = await createCalendarEvent(token, {
+      summary: input.summary,
+      description: input.description,
+      startDateTime: input.start.toISOString(),
+      endDateTime: input.end.toISOString(),
+      attendeeEmail: "",
+      withMeet: false,
+      timeZone,
+      colorId: color.colorId,
+      privateMarks: color.private,
+    });
+    return { externalProvider: "GOOGLE", externalEventId: event.id };
+  } catch (err) {
+    console.error("[calendar-sync] Could not create the event of an imported visit:", err instanceof Error ? err.message : "error");
     return null;
   }
 }

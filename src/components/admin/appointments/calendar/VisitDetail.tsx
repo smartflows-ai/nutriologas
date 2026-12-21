@@ -11,10 +11,11 @@
 //   turned sideways), where they follow the content so they never cover it.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CalendarArrowDown, Check, CheckCircle2, Clock, ExternalLink, MessageSquare, Pencil, RotateCcw, Send, Trash2, UserX, X } from "lucide-react";
+import { CalendarArrowDown, Check, CheckCircle2, Clock, ExternalLink, Inbox, MessageSquare, Pencil, RotateCcw, Send, Trash2, UserX, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import { whenLineOf } from "@/lib/visit-when";
+import { shownBookingChannel } from "@/lib/booking-channel-label";
 import { panelActionsOf, visitActionsOf, type VisitActionKey } from "@/lib/visit-actions";
 import { StatusChip, VisitBadges, VisitNotes, VisitPeople, isCalendarRow, useActionLabel, useVisitWarnings } from "../VisitParts";
 import type { VisitViewProps } from "../AppointmentCard";
@@ -39,6 +40,8 @@ export default function VisitDetail({ appt, locale, canNotes, busy, busyStatus =
   );
   const tiers = panelActionsOf(keys, appt, now);
   const title = appt.product?.name ?? t.agenda.consultFallback;
+  // By which means the visit was created (#245 D9): a fact of origin, shown also for a cancelled or deleted visit.
+  const channel = shownBookingChannel(appt);
   const when = whenLineOf(appt, locale, zone, t.agenda.detail.allDay, t.productUi.durationUnits);
   // "Color" (plan color-de-cita): an active visit still to come whose Google event was read; the server checks again.
   const colorView = appt.calendarColor;
@@ -159,6 +162,15 @@ export default function VisitDetail({ appt, locale, canNotes, busy, busyStatus =
             <Clock size={16} className="mt-0.5 shrink-0 text-gray-400" aria-hidden="true" />
             <span className="first-letter:uppercase">{when}</span>
           </p>
+          {channel && (
+            <p className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+              <Inbox size={16} className="mt-0.5 shrink-0 text-gray-400" aria-hidden="true" />
+              <span className="min-w-0 break-words">
+                <span className="text-gray-500 dark:text-gray-400">{t.agenda.bookingChannel.label}: </span>
+                {t.agenda.bookingChannel[channel]}
+              </span>
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             <VisitBadges appt={appt} locale={locale} warnings={false} />
           </div>
@@ -173,7 +185,7 @@ export default function VisitDetail({ appt, locale, canNotes, busy, busyStatus =
                   <p className="text-sm font-semibold text-gray-900 dark:text-white">{label}</p>
                   <p className="text-sm text-gray-600 dark:text-gray-300">{hint}</p>
                   {/* "No coincide": its two fixes live with the explanation they answer. */}
-                  {key === "mismatch" && mismatchFix && <div className="flex flex-wrap items-center gap-2 pt-2.5 [&_p]:text-left">{mismatchFix}</div>}
+                  {(key === "mismatch" || key === "nativeMismatch" || key === "noEvent") && mismatchFix && <div className="flex flex-wrap items-center gap-2 pt-2.5 [&_p]:text-left">{mismatchFix}</div>}
                 </div>
               </li>
             ))}

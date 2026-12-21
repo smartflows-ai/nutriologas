@@ -11,13 +11,16 @@ import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { fill } from "@/lib/utils";
 import { lookOf } from "@/lib/agenda-event-look";
-import { calendarTimeMoveOf, mismatchFixesOf, type CalendarTimeBlock } from "@/lib/import-mismatch";
+import { calendarTimeMoveOf, mismatchFixesOf, type CalendarTimeBlock, type MismatchEvent } from "@/lib/import-mismatch";
 import DragConfirm, { type PendingDrag } from "./calendar/DragConfirm";
 import { useTopDialog } from "./calendar/useTopDialog";
 import type { AppointmentItem } from "./types";
 
 interface Props {
-  readonly event: AppointmentItem;
+  /** A calendar event marked "No coincide" with its visit nested, or a visit made in the app seen that way (#245). */
+  readonly event: MismatchEvent & { readonly importVisit?: AppointmentItem | null };
+  /** A visit made in the app (#245): its guests are told by the calendar, so the question says so. */
+  readonly native?: boolean;
   readonly zone: string;
   readonly locale: string;
   readonly canEdit: boolean;
@@ -30,11 +33,11 @@ const BUTTON =
   "px-3 py-1.5 min-h-11 sm:min-h-0 rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50";
 
 /** "mié 23 dic, 1:00 p. m." on the business clock. */
-function startText(iso: string, zone: string, locale: string): string {
+export function startText(iso: string, zone: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
 }
 
-export default function MismatchFix({ event, zone, locale, canEdit, canOverbook, onMoved, onRestored }: Props) {
+export default function MismatchFix({ event, native = false, zone, locale, canEdit, canOverbook, onMoved, onRestored }: Props) {
   const { t } = useTranslation();
   const tm = t.agenda.mismatch;
   const visit = event.importVisit ?? null;
@@ -103,6 +106,7 @@ export default function MismatchFix({ event, zone, locale, canEdit, canOverbook,
       {restoring && (
         <RestoreConfirm
           visitId={visit.id}
+          native={native}
           when={startText(visit.appointmentDate, zone, locale)}
           onCancel={() => setRestoring(false)}
           onDone={(linkCleared) => {
@@ -117,7 +121,7 @@ export default function MismatchFix({ event, zone, locale, canEdit, canOverbook,
 }
 
 /** The one question before the business's calendar is written: where the event goes, and that nobody is emailed. */
-function RestoreConfirm({ visitId, when, onCancel, onDone }: { visitId: string; when: string; onCancel: () => void; onDone: (linkCleared: boolean) => void }) {
+function RestoreConfirm({ visitId, native, when, onCancel, onDone }: { visitId: string; native: boolean; when: string; onCancel: () => void; onDone: (linkCleared: boolean) => void }) {
   const { t } = useTranslation();
   const tm = t.agenda.mismatch;
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -159,7 +163,7 @@ function RestoreConfirm({ visitId, when, onCancel, onDone }: { visitId: string; 
               {tm.restoreTitle}
             </h2>
             <p className="text-sm text-gray-700 dark:text-gray-200">{fill(tm.restoreBody, { when })}</p>
-            <p className="text-sm text-gray-500 dark:text-gray-400">{tm.restoreNoEmail}</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">{native ? tm.restoreEmailNative : tm.restoreNoEmail}</p>
           </div>
         </div>
         {error && (

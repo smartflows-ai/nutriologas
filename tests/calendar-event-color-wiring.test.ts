@@ -36,6 +36,8 @@ test("create: Google gets the chosen color; every new event goes through syncCal
   assert.deepEqual(callersOf("syncCalendarCreate"), [
     "src/lib/appointments-panel-service.ts",
     "src/lib/appointments-service.ts",
+    // "Crear el evento de nuevo" (#245, D6): a person's press makes the event again, with the visits' color as any new one.
+    "src/lib/calendar-native-recreate-sync.ts",
   ]);
   assert.equal((read("src/lib/appointments-service.ts").match(/syncCalendarCreate\(/g) ?? []).length, 2);
   // The old n8n route is the known gap (plan §0, "Conocido").

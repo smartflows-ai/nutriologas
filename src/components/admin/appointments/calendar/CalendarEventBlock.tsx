@@ -2,7 +2,9 @@
 // src/components/admin/appointments/calendar/CalendarEventBlock.tsx
 // One row of the agenda inside the calendar (#225): time, patient and service, with the status shown by color, an
 // icon and a word (the word is read by screen readers and shown as the tooltip; #226). Free text is shown as is.
+import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "@/i18n";
+import { nativeMismatchLabel, shownNativeMismatch } from "@/lib/native-calendar-mismatch";
 import type { AgendaLook } from "@/lib/agenda-event-look";
 import type { AppointmentItem } from "../types";
 import { LOOK_STYLE } from "../statusStyle";
@@ -23,6 +25,15 @@ const SHORT_MINUTES = 30;
 /** From this length a visit also shows its service. */
 const LONG_MINUTES = 60;
 
+/** The small warning icon of a visit whose Google event no longer is the visit (#245): an icon only, never text. */
+function NativeMismatchMark({ label, size }: { readonly label: string; readonly size: number }) {
+  return (
+    <span role="img" aria-label={label} className="inline-flex shrink-0">
+      <AlertTriangle size={size} aria-hidden="true" />
+    </span>
+  );
+}
+
 export default function CalendarEventBlock({ row, look, timeText, compact, showWord = false }: Props) {
   const { t } = useTranslation();
   const style = LOOK_STYLE[look];
@@ -38,7 +49,11 @@ export default function CalendarEventBlock({ row, look, timeText, compact, showW
   const colorName = useColorName();
   const ownColor = row.calendarColor?.colorId ?? null;
   const colorText = ownColor ? t.agenda.ownColor.chip.replace("{name}", colorName(ownColor)) : "";
-  const tip = [word, name, service, colorText].filter(Boolean).join(" · ");
+  // A visit made in the app whose Google event was moved or removed (#245): the same icon at every length and in the
+  // month view, so a short block does not lose it; its words go to the tooltip and to screen readers.
+  const mismatch = shownNativeMismatch(row);
+  const mismatchText = mismatch ? nativeMismatchLabel(mismatch, t.agenda.nativeMismatch) : "";
+  const tip = [word, name, service, colorText, mismatchText].filter(Boolean).join(" · ");
   // The block's height follows the visit's length: a short visit gets one line, so no line is cut in half
   // (owner, 2026-12-20: "se ven empalmadas").
   const lines = row.durationMinutes <= SHORT_MINUTES ? 1 : row.durationMinutes < LONG_MINUTES ? 2 : 3;
@@ -49,6 +64,7 @@ export default function CalendarEventBlock({ row, look, timeText, compact, showW
         <span className="agenda-event-head inline-flex shrink-0 items-center gap-1">
           <Icon size={11} className="shrink-0" aria-hidden="true" />
           {ownColor && <OwnColorDot colorId={ownColor} size={8} />}
+          {mismatch && <NativeMismatchMark label={mismatchText} size={11} />}
           {timeText && <span className="agenda-event-time font-semibold">{timeText}</span>}
         </span>
         <span className={`agenda-event-name truncate ${struck}`}>{name}</span>
@@ -63,6 +79,7 @@ export default function CalendarEventBlock({ row, look, timeText, compact, showW
       <div className="agenda-event-head flex min-w-0 items-center gap-1 font-semibold">
         <Icon size={12} className="shrink-0" aria-hidden="true" />
         {ownColor && <OwnColorDot colorId={ownColor} size={9} />}
+        {mismatch && <NativeMismatchMark label={mismatchText} size={12} />}
         <span className="agenda-event-time shrink-0">{timeText}</span>
         {showWord && <span className="agenda-event-time truncate font-normal opacity-90">· {word}</span>}
       </div>

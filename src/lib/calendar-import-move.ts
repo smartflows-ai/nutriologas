@@ -42,7 +42,7 @@ function sameTimes(a: VisitTimes, b: VisitTimes): boolean {
 }
 
 /** The event starts and ends exactly at these times. */
-function eventIsAt(event: any, times: VisitTimes): boolean {
+export function eventIsAt(event: any, times: VisitTimes): boolean {
   const start = instantOf(event?.start?.dateTime ?? event?.start?.date);
   const end = instantOf(event?.end?.dateTime ?? event?.end?.date);
   const at = times.appointmentDate.getTime();
@@ -72,8 +72,11 @@ export interface ImportMoveDeps {
   googleToken(tenantId: string): Promise<string | null>;
   /** The raw Google event on the primary calendar, or null when it is gone (404, 410). Other failures throw. */
   readEvent(token: string, eventId: string): Promise<any | null>;
-  /** Writes only start and end, on the primary calendar, with sendUpdates=none. Throws on failure. */
-  patchTimes(token: string, eventId: string, range: { start: Date; end: Date }): Promise<void>;
+  /**
+   * Writes only start and end, on the primary calendar. `sendUpdates` is "none" unless said otherwise: an imported
+   * event's guests belong to the business. A visit made in the app says "all" (#245, D5). Throws on failure.
+   */
+  patchTimes(token: string, eventId: string, range: { start: Date; end: Date }, sendUpdates?: "all" | "none"): Promise<void>;
   clearLink(tenantId: string, visitId: string): Promise<void>;
   log(message: string): void;
 }

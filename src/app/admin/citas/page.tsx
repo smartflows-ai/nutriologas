@@ -16,7 +16,10 @@ import { useCan, useCanOpen, useTenantMeta } from "@/components/admin/TenantMeta
 import AppointmentCard, { type VisitViewProps } from "@/components/admin/appointments/AppointmentCard";
 import VisitDetail from "@/components/admin/appointments/calendar/VisitDetail";
 import CancelVisitConfirm from "@/components/admin/appointments/CancelVisitConfirm";
-import MismatchFix from "@/components/admin/appointments/MismatchFix";
+import MismatchFix, { startText } from "@/components/admin/appointments/MismatchFix";
+import RecreateEvent from "@/components/admin/appointments/RecreateEvent";
+import { nativeFixEventOf } from "@/lib/native-mismatch-fix";
+import { recreateEventOffered } from "@/lib/recreate-event-offer";
 import AppointmentFormPanel from "@/components/admin/appointments/AppointmentFormPanel";
 import { AlternativesPicker } from "@/components/admin/appointments/SlotGrid";
 import type { FormTarget } from "@/components/admin/appointments/useAppointmentForm";
@@ -465,6 +468,17 @@ function CitasContent() {
     const visit = shownRows.find((a) => a.id === id);
     if (visit) setCancelAsk(visit);
   };
+  const mismatchFixProps = {
+    zone,
+    locale,
+    canEdit,
+    canOverbook,
+    onMoved: (synced: boolean, note?: "calendar_changed") => onFormSaved("updated", synced, note),
+    onRestored: (gone: boolean) => {
+      toast.success(gone ? t.agenda.mismatch.restoredGone : t.agenda.mismatch.restored);
+      refresh();
+    },
+  };
   // One visit's facts and actions: the list's card and the calendar's detail panel take the same ones (#225).
   const visitProps = (appt: AppointmentItem): VisitViewProps => ({
     appt,
@@ -481,16 +495,19 @@ function CitasContent() {
     importHref: canImport && importAvailable ? importLinkOf(appt, new Date(), zone) : null,
     // "Color" in the panel (plan color-de-cita): who may move a visit may paint it; the agenda is read again after.
     onColorChanged: canEdit ? refresh : undefined,
+    // An imported event's two fixes (#225), or the same two on a visit made in the app whose event moved (#245).
     mismatchFix: appt.importMismatch ? (
-      <MismatchFix
-        event={appt}
-        zone={zone}
-        locale={locale}
-        canEdit={canEdit}
-        canOverbook={canOverbook}
-        onMoved={(synced, note) => onFormSaved("updated", synced, note)}
-        onRestored={(gone) => {
-          toast.success(gone ? t.agenda.mismatch.restoredGone : t.agenda.mismatch.restored);
+      <MismatchFix event={appt} {...mismatchFixProps} />
+    ) : nativeFixEventOf(appt) ? (
+      <MismatchFix native event={nativeFixEventOf(appt)!} {...mismatchFixProps} />
+    ) : recreateEventOffered(appt, canEdit, calendarAccount?.provider === "GOOGLE", new Date()) ? (
+      // The event is gone (D6), or an imported visit has none (D8): only a person's press makes it again (#245).
+      <RecreateEvent
+        visitId={appt.id}
+        imported={appt.bookingChannel === "IMPORT"}
+        when={startText(appt.appointmentDate, zone, locale)}
+        onDone={() => {
+          toast.success(t.agenda.mismatch.recreated);
           refresh();
         }}
       />

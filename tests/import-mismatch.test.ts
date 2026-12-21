@@ -252,6 +252,11 @@ function routeFakes(found: CalendarTimeVisit | null, result: Awaited<ReturnType<
       calls.push(`restore ${v.id} ${v.appointmentDate.toISOString()}`);
       return result;
     },
+    // A visit made in the app is put back by its own rule (#245): never through the imported one.
+    restoreNative: async (_t, v) => {
+      calls.push(`restoreNative ${v.id} ${v.appointmentDate.toISOString()}`);
+      return result;
+    },
   };
   return { deps, calls };
 }
@@ -268,11 +273,16 @@ test("route rule: another business's visit is not found (404)", async () => {
   assert.deepEqual(calls, ["find t2 v1"]);
 });
 
+test("route rule: a visit made in the app is put back by its own rule, never the imported one (#245)", async () => {
+  const { deps, calls } = routeFakes({ ...STORED, bookingChannel: "WHATSAPP" });
+  assert.deepEqual(await calendarTimeCore(deps, "t1", "v1", NOW), { ok: true, linkCleared: false });
+  assert.deepEqual(calls, ["find t1 v1", `restoreNative v1 ${VISIT_AT}`]);
+});
+
 test("route rule: an attended visit, a past one, or one without a Google event is refused before Google", async () => {
   const cases: [CalendarTimeVisit, string, number][] = [
     [{ ...STORED, status: "COMPLETED" }, "appointment_not_editable", 409],
     [{ ...STORED, appointmentDate: new Date("2026-12-20T17:00:00.000Z") }, "date_in_past", 400],
-    [{ ...STORED, bookingChannel: "ADMIN" }, "calendar_event_not_linked", 409],
     [{ ...STORED, externalEventId: null }, "calendar_event_not_linked", 409],
     [{ ...STORED, externalProvider: "MICROSOFT" }, "calendar_event_not_linked", 409],
   ];
@@ -333,9 +343,9 @@ test("the range read sends the linked visit with each mismatched event, apart fr
 
 test("the card shows the fixes beside the mark, with their own texts", () => {
   const card = read("src/components/admin/appointments/AppointmentCard.tsx");
-  assert.match(card, /\{isExternal && mismatchFix\}/);
+  assert.match(card, /\{mismatchFix\}/);
   // The calendar's panel puts them inside the "No coincide" explanation (#225).
-  assert.match(read("src/components/admin/appointments/calendar/VisitDetail.tsx"), /key === "mismatch" && mismatchFix &&/);
+  assert.match(read("src/components/admin/appointments/calendar/VisitDetail.tsx"), /\(key === "mismatch" \|\| key === "nativeMismatch" \|\| key === "noEvent"\) && mismatchFix &&/);
   const fix = read("src/components/admin/appointments/MismatchFix.tsx");
   assert.match(fix, /tm\.useCalendar\b/);
   assert.match(fix, /t\.agenda\.mismatch;/);

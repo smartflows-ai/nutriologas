@@ -36,3 +36,10 @@ test("the mirror lookup only counts live visits of this provider, never deleted 
   assert.match(body, /deletedAt: null/);
   assert.match(body, /status: \{ in: \[\.\.\.ACTIVE_APPOINTMENT_STATUSES\] \}/);
 });
+
+test("#245: Google drops only the events that keep their visit's exact hour; Outlook still drops by id", () => {
+  const start = source.indexOf("async function mirrorsOrNone(");
+  const body = source.slice(start, source.indexOf("\n}\n", start));
+  assert.match(body, /select: \{ externalEventId: true, bookingChannel: true, appointmentDate: true, durationMinutes: true \}/);
+  assert.match(body, /provider === "GOOGLE" \? exactMirroredEventIds\(rows, events\) : mirroredEventIds\(rows\)/);
+});

@@ -1698,9 +1698,27 @@ export interface Translations {
     importedBadge: string;
     importedBadgeHint: string;
     importedNoEvent: string;
+    /** #245 D10: the accessible name of the patient's phone link, by where it leads. `{phone}` is the number shown. */
+    phoneLink: { chat: string; web: string };
+    /** #245 D9: by which means the visit was created, in the visit panel. */
+    bookingChannel: {
+      label: string;
+      whatsapp: string;
+      web: string;
+      panel: string;
+      import: string;
+    };
     importedNoEventHint: string;
     importMismatch: string;
     importMismatchHint: string;
+    /** #245: a visit made in the app whose Google event was moved, changed to all day or removed. */
+    nativeMismatch: {
+      label: string;
+      hintTime: string;
+      hintAllDay: string;
+      absentLabel: string;
+      absentHint: string;
+    };
     detail: {
       patient: string;
       allDay: string;
@@ -1730,6 +1748,16 @@ export interface Translations {
       restoreTitle: string;
       restoreBody: string;
       restoreNoEmail: string;
+      /** #245, D5: a visit made in the app: its guests are told by the calendar. */
+      restoreEmailNative: string;
+      /** #245, D6: make the visit's calendar event again. */
+      recreateButton: string;
+      recreateTitle: string;
+      recreateBody: string;
+      /** D8: an imported visit with no event. */
+      recreateBodyImported: string;
+      recreateConfirm: string;
+      recreated: string;
       restoreConfirm: string;
       restored: string;
       restoredGone: string;
@@ -2445,7 +2473,11 @@ export interface Translations {
     date_in_past: string;
     calendar_event_not_linked: string;
     calendar_event_all_day: string;
+    calendar_event_gone: string;
     calendar_time_failed: string;
+    calendar_event_exists: string;
+    calendar_event_failed: string;
+    calendar_google_required: string;
     // Ticket #103: visits created, edited, deleted and restored from /admin/citas.
     name_required: string;
     full_name_required: string;

@@ -19,11 +19,14 @@ import { parseBusinessHours, slotWithinHours } from "@/lib/business-hours";
 import { isBookable } from "@/lib/bookable";
 import { needsStaff } from "@/lib/item-handoff";
 import { dropLinkedExternal, fetchExternalAgenda } from "@/lib/external-calendar";
+import { withNativeMismatches } from "@/lib/native-calendar-mismatch-sync";
 import { calendarColorSettingsFor } from "@/lib/calendar-cancel-data";
 import { calendarColorViewOf, colorContextOf, ownColorChoices } from "@/lib/visit-own-color";
 import { agendaCounts, matchesAgendaFilter } from "@/lib/agenda-calendar-rows";
 import { omitReminderError } from "@/lib/reminder-state";
 import { optedOutKeysOf, whatsappPermissionOf } from "@/lib/whatsapp-permission";
+import { chatIdsForVisits } from "@/lib/visit-chat-link-data";
+import { chatIdForPhone } from "@/lib/visit-chat-link";
 import { can, omitClinicalNotes } from "@/lib/permissions";
 import { buildCalendarText } from "@/lib/appointment-calendar-text";
 import { guestEmailFor, parseAge, resolveModality } from "@/lib/patient-intake";
@@ -129,6 +132,13 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   // Holes 4 and 5: the patients who asked not to receive WhatsApp messages, for the permission badge.
   const optedOutChats = await prisma.whatsAppChat.findMany({ where: { tenantId, optedOutAt: { not: null } }, select: { remoteJid: true } });
   const optedOutKeys = optedOutKeysOf(optedOutChats.map((c) => c.remoteJid));
+  // #245 D10: the chat each visit's phone opens in the app's WhatsApp panel. One read per load; only for a person who
+  // may see chats, so the id never reaches anyone else.
+  const chatIds = await chatIdsForVisits(
+    tenantId,
+    can(role, "whatsapp.chats"),
+    [...nativeAppointments, ...deletedAppointments].map((a) => a.customerPhone)
+  );
   // The label "edad sin registrar" (#177): only in a business with a minors policy.
   const policyRow = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { minorsPolicy: true, businessHours: true, movedNoticeEnabled: true, cancelledNoticeEnabled: true } });
   const minorsPolicy = minorsPolicyOf(policyRow?.minorsPolicy);
@@ -147,6 +157,7 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
     ageUnknown: showsAgeUnknown(minorsPolicy, a.customerAge),
     customerName: a.customerName || a.user?.name || "Paciente",
     customerPhone: a.customerPhone || null,
+    waChatId: chatIdForPhone(a.customerPhone, chatIds),
     customerEmail: a.customerEmail || a.user?.email || null,
     appointmentDate: a.appointmentDate.toISOString(),
     createdAt: a.createdAt.toISOString(),
@@ -161,9 +172,11 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   // Calendar events that mirror a native booking are already listed as native rows; skip them here.
   let externalAppointments: any[] = [];
   try {
-    const { items: fetched, eventMarks } = await fetchExternalAgenda(tenantId, start.toISOString(), end.toISOString());
+    const { items: fetched, eventMarks, eventFacts } = await fetchExternalAgenda(tenantId, start.toISOString(), end.toISOString());
     // Each visit's own color, from its Google event (plan color-de-cita). Google not read: no color, no error.
     if (eventMarks) formattedNative = await withCalendarColors(tenantId, formattedNative, eventMarks);
+    // A visit whose event was moved, shortened or removed in Google gets a warning (#245). It only warns: nothing moves.
+    formattedNative = await withNativeMismatches(tenantId, formattedNative, eventFacts);
     // External events reuse internalNotes for the event location; same rule as native rows.
     externalAppointments = dropLinkedExternal(fetched, linkedEventKeys(nativeAppointments)).map((e) =>
       omitClinicalNotes(role, e),

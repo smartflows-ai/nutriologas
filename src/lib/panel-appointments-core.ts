@@ -164,8 +164,18 @@ export interface PanelDeps {
   updateVisit(tenantId: string, visit: VisitRow, changes: VisitChanges, checkConflicts: boolean): Promise<Write>;
   reopenVisit(tenantId: string, visit: VisitRow, toStatus: AppointmentStatus, now: Date): Promise<Write>;
   hasCalendar(tenantId: string): Promise<boolean>;
-  /** Moves the event and/or changes its text; false when a connected calendar could not be updated. */
-  updateEvent(tenantId: string, visit: VisitRow, range: { start: Date; end: Date }, text: { summary: string; description: string }): Promise<boolean>;
+  /**
+   * Moves the event and/or changes its text; false when a connected calendar could not be updated. With `onlyIfMoved`
+   * (the edit changes only the time or the length, #245 D7) the event is read first and nothing is written to Google
+   * when it is already at the new time; a failed read writes as before.
+   */
+  updateEvent(
+    tenantId: string,
+    visit: VisitRow,
+    range: { start: Date; end: Date },
+    text: { summary: string; description: string },
+    options?: { onlyIfMoved: boolean },
+  ): Promise<boolean>;
   /**
    * Reopen with the cancel setting (P12): undoes our paint and invites the patient of a native visit again. "gone"
    * clears an imported visit's link; a native visit then gets a new event as before.
@@ -256,6 +266,23 @@ const CONFLICT_CODE: Record<SlotConflict, "slot_unavailable" | "slot_calendar_bu
 async function calendarSyncedFor(deps: PanelDeps, tenantId: string, visit: VisitRow): Promise<boolean> {
   if (isImported(visit)) return true;
   return calendarStateOf(visit, await deps.hasCalendar(tenantId)) === "synced";
+}
+
+/** The calendar event a visit gets when it is made again (#245, D6): the same text, guest and place as a rebuilt one. */
+export function eventDetailsOf(
+  visit: VisitRow,
+  serviceName: string,
+  petName: string | null,
+  tenant: Pick<PanelTenant, "hasPhysicalLocation" | "address">,
+): EventDetails {
+  return {
+    ...textFor(visit, serviceName, petName),
+    start: visit.appointmentDate,
+    end: endOf(visit.appointmentDate, visit.durationMinutes),
+    attendeeEmail: attendeeOf(visit.customerEmail),
+    modality: visit.modality,
+    location: tenant.hasPhysicalLocation ? tenant.address : null,
+  };
 }
 
 function textFor(visit: VisitRow, serviceName: string, petName: string | null) {
@@ -367,6 +394,16 @@ function calendarFieldsOf(v: VisitRow): CalendarFields {
   };
 }
 
+/** The edit changes the time or the length and nothing the event's text is made of (#245, D7). */
+function changesOnlyTheTime(before: VisitRow, after: VisitRow): boolean {
+  return (
+    before.productId === after.productId &&
+    before.customerName === after.customerName &&
+    before.customerAge === after.customerAge &&
+    before.notes === after.notes
+  );
+}
+
 /** The visit's calendar event after an edit: new text, or a new event when the video link, address or guest change. */
 async function syncEditedEvent(
   deps: PanelDeps,
@@ -386,7 +423,9 @@ async function syncEditedEvent(
   if (effect === "none") return { visit: after, synced: true };
   const text = textFor(after, extra.productName, extra.petName);
   const range = { start: after.appointmentDate, end: endOf(after.appointmentDate, after.durationMinutes) };
-  if (effect === "update") return { visit: after, synced: await deps.updateEvent(tenant.id, after, range, text) };
+  if (effect === "update") {
+    return { visit: after, synced: await deps.updateEvent(tenant.id, after, range, text, { onlyIfMoved: changesOnlyTheTime(before, after) }) };
+  }
 
   const replaced = await deps.replaceEvent(tenant.id, after, {
     ...text,

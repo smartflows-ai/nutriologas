@@ -15,6 +15,7 @@ import { guestEmailFor } from "@/lib/patient-intake";
 import { patientKeyOf } from "@/lib/patient-key";
 import { getKnownPatient } from "@/lib/patients";
 import { moveImportedEvent } from "@/lib/calendar-import-move-sync";
+import { eventAlreadyAt } from "@/lib/native-calendar-mismatch-sync";
 import {
   createCore,
   editCore,
@@ -60,8 +61,11 @@ export const realPanelDeps: PanelDeps = {
   updateVisit: (tenantId, visit, changes, checkConflicts) => updateVisit(tenantId, visit, changes, checkConflicts),
   reopenVisit: (tenantId, visit, toStatus, now) => reopenVisit(tenantId, visit, toStatus, now),
   hasCalendar: hasConnectedCalendar,
-  updateEvent: async (tenantId, visit, range, text) => {
-    const updated = await syncCalendarUpdate(tenantId, visit, range, text);
+  updateEvent: async (tenantId, visit, range, text, options) => {
+    // "Usar la hora de tu calendario" (#245, D7): when the event already is at the new time, nothing is written to
+    // Google (no needless notice to the guests). A read that fails writes as before.
+    const alreadyThere = options?.onlyIfMoved ? await eventAlreadyAt(tenantId, visit, range) : false;
+    const updated = alreadyThere ? true : await syncCalendarUpdate(tenantId, visit, range, text);
     // A new time is not confirmed any more; a change of text keeps the mark it had.
     await syncVisitColor(tenantId, visit.id, { clear: true });
     return updated;

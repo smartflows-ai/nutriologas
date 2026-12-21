@@ -487,3 +487,24 @@ test("reopening an imported visit never makes a new event, even when its event i
     if (res.ok) assert.equal(res.calendarSynced, outcome !== "failed", outcome);
   }
 });
+
+// ── #245 D7: "Usar la hora de tu calendario" reads the event before it writes ───────────────────────────────────────
+
+test("D7: a change of the time alone asks to skip the write when the event is already there; a length alone does too", async () => {
+  for (const body of [{ appointmentDate: "2026-11-16T11:00:00-06:00" }, { durationMinutes: 45 }]) {
+    const seen: unknown[] = [];
+    const { deps } = fakeDeps({ updateEvent: async (_t, _v, _r, _text, options) => (seen.push(options), true) });
+    const res = await editCore({ role: "STAFF", tenantId: "t1", appointment: visit({ bookingChannel: "WHATSAPP" }), body, now: NOW }, deps);
+    assert.equal(res.status, 200);
+    assert.deepEqual(seen, [{ onlyIfMoved: true }], JSON.stringify(body));
+  }
+});
+
+test("D7: any edit that also changes the text, or only the text, writes as before", async () => {
+  for (const body of [{ clientName: "Luis Pérez" }, { appointmentDate: "2026-11-16T11:00:00-06:00", clientName: "Luis Pérez" }, { notes: "otra nota" }]) {
+    const seen: unknown[] = [];
+    const { deps } = fakeDeps({ updateEvent: async (_t, _v, _r, _text, options) => (seen.push(options), true) });
+    await editCore({ role: "STAFF", tenantId: "t1", appointment: visit({ bookingChannel: "WHATSAPP" }), body, now: NOW }, deps);
+    assert.deepEqual(seen, [{ onlyIfMoved: false }], JSON.stringify(body));
+  }
+});
