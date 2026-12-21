@@ -14,6 +14,7 @@ import { visitSendKey } from "@/lib/confirmation-state";
 import type { ReminderDeps, ReminderVisit } from "@/lib/reminder-run";
 import { customerMeetUrl } from "@/lib/short-links";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
+import { safeAgeOfRow } from "@/lib/age-account";
 
 export const LOOKAHEAD_HOURS = 96; // covers reminders up to 72 h before a visit, plus a day of margin
 
@@ -113,6 +114,8 @@ export async function loadReminderVisits(now: Date, appointmentId?: string): Pro
       referredByName: true,
       companionName: true,
       customerAge: true,
+      customerBirthYear: true,
+      customerAgeStatedOn: true,
       pet: { select: { name: true } },
       patientKey: true,
       whatsappConsentAt: true,
@@ -169,11 +172,13 @@ export async function loadReminderVisits(now: Date, appointmentId?: string): Pro
     const { hasPhysicalLocation, address, placeId, latitude, longitude, slug, customDomain, ...rest } = tenant;
     const locationText = locationTextForBot({ hasPhysicalLocation, address, placeId, latitude, longitude, slug, customDomain, messageLanguage: rest.messageLanguage });
     // The customer gets the short video link of this visit (or the real one when the visit has no code).
-    const { meetShortCode, patientKey, whatsappConsentAt, ...plain } = visit;
+    const { meetShortCode, patientKey, whatsappConsentAt, customerBirthYear, customerAgeStatedOn, ...plain } = visit;
     const meetUrl = customerMeetUrl({ meetUrl: visit.meetUrl, meetShortCode }, { slug, customDomain }) || null;
     const optedOutAt = patientKey ? optOutByKey.get(`${visit.tenantId}:${patientKey}`) ?? null : null;
     return {
       ...plain,
+      // The safe age of today (#247), the one the minors line reads.
+      customerAge: safeAgeOfRow({ customerAge: visit.customerAge, customerBirthYear, customerAgeStatedOn }, new Date(), usableTimeZone(rest.timeZone)),
       meetUrl,
       optedOutAt,
       whatsappConsentAt,

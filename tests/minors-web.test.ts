@@ -15,7 +15,6 @@ const PAGE = read("src/app/(public)/agendar/[slug]/page.tsx");
 
 test("minorsWebError: one coded error per refusal, none when it books", () => {
   assert.equal(minorsWebError({ kind: "book", companionName: null }), null);
-  assert.equal(minorsWebError({ kind: "age_required" }), "age_required");
   assert.equal(minorsWebError({ kind: "companion_required" }), "companion_required");
   assert.equal(minorsWebError({ kind: "companion_full_name_required" }), "companion_full_name_required");
   assert.equal(minorsWebError({ kind: "not_served" }), "minors_not_served");
@@ -34,7 +33,8 @@ test("the public route reads the policy and decides after the age, before the li
   const decideAt = ROUTE.indexOf("decideMinors(");
   assert.ok(decideAt > 0, "POST /api/appointments calls decideMinors");
   assert.ok(decideAt > ROUTE.indexOf("createFromPanel("), "the panel booking has its own rule (warn, never block)");
-  assert.ok(decideAt > ROUTE.indexOf('apiError("age_required"'), "after the age is known");
+  assert.ok(decideAt > ROUTE.indexOf('apiError("age_invalid"'), "after the age is read");
+  assert.doesNotMatch(ROUTE, /apiError\("age_required"/, "the age is optional (#247)");
   assert.ok(decideAt < ROUTE.indexOf("checkWebVisitLimit("), "before the visit limit");
   assert.ok(decideAt < ROUTE.indexOf("prisma.user.create("), "before the guest account");
   assert.ok(decideAt < ROUTE.indexOf("createAppointment({"), "before the visit (policy NOT_SERVED creates nothing)");
@@ -43,7 +43,7 @@ test("the public route reads the policy and decides after the age, before the li
 
 test("the public route stores the companion only through the decision and answers without it", () => {
   assert.match(ROUTE, /companionName: minors\.companionName/);
-  assert.match(ROUTE, /NextResponse\.json\(omitCompanion\(result\.appointment\), \{ status: 201 \}\)/);
+  assert.match(ROUTE, /NextResponse\.json\(\{ \.\.\.omitCompanion\(result\.appointment\), ruleNotice: minors\.ruleNotice \?\? null \}, \{ status: 201 \}\)/);
   assert.doesNotMatch(ROUTE, /NextResponse\.json\(result\.appointment,/);
 });
 
@@ -72,4 +72,13 @@ test("the web texts are neutral for any business: no word of one vertical", () =
       assert.doesNotMatch(line, /paciente|patient|consultorio|cl[ií]nica|clinic|doctor|mascota|pet\b/i, `${file}: ${key}`);
     }
   }
+});
+
+test("the public booking door never reads the patient's record (#247, privacy)", () => {
+  // POST /api/appointments has no session: whoever types a phone would get that person's age or birth year back
+  // (in the saved row, in the refusal that says the phone belongs to a minor, in the event text). It decides and
+  // saves only what the request wrote. Panel and bot copy the record; this door does not.
+  const src = readFileSync(path.join(process.cwd(), "src/app/api/appointments/route.ts"), "utf8");
+  assert.doesNotMatch(src, /getKnownPatient/);
+  assert.match(src, /said\.kind === "set" \? said\.stored : NO_AGE/);
 });

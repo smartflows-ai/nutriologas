@@ -6,13 +6,14 @@ import { z } from "zod";
 import { isPlausibleFullName } from "@/lib/full-name";
 import { patientKeyOf } from "@/lib/patient-key";
 import { isTeamNumber } from "@/lib/team-numbers";
+import { NO_AGE, safeAgeOf, storedAgeFrom, type StoredAge } from "@/lib/age-account";
+import { DEFAULT_TIME_ZONE } from "@/lib/clinic-time";
 import { isRefusedCompanion, storedCompanionName, type MinorsPolicy } from "@/lib/minors-policy";
 
 /** Rows sent in one request. The screen imports in parts; each part is at most this many rows. */
 export const IMPORT_BATCH_MAX = 50;
 const NAME_MAX = 120;
 const EMAIL_MAX = 254;
-const AGE_MAX = 120;
 /** A phone key is the country code plus the number: at most 15 digits (E.164), at least 10. */
 const PHONE_DIGITS_MIN = 10;
 const PHONE_DIGITS_MAX = 15;
@@ -62,6 +63,9 @@ export interface RowRules {
   readonly teamNumbers?: readonly (string | null | undefined)[];
   /** The business's minors policy (#177): the companion is kept only under WITH_COMPANION. Missing reads as ALLOWED. */
   readonly minorsPolicy?: MinorsPolicy;
+  /** The business's today, for an age or a year of birth (#247). Missing: now, in the default zone. */
+  readonly now?: Date;
+  readonly zone?: string;
 }
 
 export interface CleanRow {
@@ -69,7 +73,10 @@ export interface CleanRow {
   readonly phoneKey: string;
   readonly productId: string;
   readonly status: ImportStatus;
+  /** The lowest age the person can have today (what the minors rule reads); null with no data. */
   readonly age: number | null;
+  /** What is stored (#247): an age with the moment it was said, or a birth year, or nothing. */
+  readonly ageFacts: StoredAge;
   readonly email: string | null;
   readonly companionName: string | null;
 }
@@ -106,12 +113,16 @@ function statusCheck(status: RowEdits["status"], isPast: boolean): { status: Imp
   return status === "COMPLETED" || status === "NO_SHOW" ? { status, problem: null } : { status: null, problem: "status_invalid" };
 }
 
-function ageCheck(age: RowEdits["age"]): { age: number | null; problem: RowProblemCode | null } {
-  const text = age === undefined || age === null ? "" : String(age).trim();
-  if (!text) return { age: null, problem: null };
-  if (!/^\d{1,3}$/.test(text)) return { age: null, problem: "age_invalid" };
-  const value = Number(text);
-  return value <= AGE_MAX ? { age: value, problem: null } : { age: null, problem: "age_invalid" };
+/** The age or year of birth of a row, optional (#247): 0 to 120 is an age, 4 digits a year from 1900 to this year. */
+function ageCheck(
+  age: RowEdits["age"],
+  now: Date,
+  zone: string,
+): { age: number | null; ageFacts: StoredAge; problem: RowProblemCode | null } {
+  const said = storedAgeFrom({ age }, now, zone);
+  if (said.kind === "invalid") return { age: null, ageFacts: NO_AGE, problem: "age_invalid" };
+  const ageFacts = said.kind === "set" ? said.stored : NO_AGE;
+  return { age: safeAgeOf(ageFacts, now, zone), ageFacts, problem: null };
 }
 
 function emailCheck(email: RowEdits["email"]): { email: string | null; problem: RowProblemCode | null } {
@@ -125,7 +136,7 @@ export function checkRow(edits: RowEdits, rules: RowRules): RowCheck {
   const name = cleanName(edits.name ?? "");
   const phone = phoneCheck(edits.phone ?? "", rules);
   const status = statusCheck(edits.status, rules.isPast);
-  const age = ageCheck(edits.age);
+  const age = ageCheck(edits.age, rules.now ?? new Date(), rules.zone ?? DEFAULT_TIME_ZONE);
   const email = emailCheck(edits.email);
   const minors = { policy: rules.minorsPolicy ?? "ALLOWED", age: age.age, companionName: edits.companionName } as const;
   const found: (RowProblem | null)[] = [
@@ -147,6 +158,7 @@ export function checkRow(edits: RowEdits, rules: RowRules): RowCheck {
       productId: edits.productId,
       status: status.status,
       age: age.age,
+      ageFacts: age.ageFacts,
       email: email.email,
       companionName: storedCompanionName(minors),
     },

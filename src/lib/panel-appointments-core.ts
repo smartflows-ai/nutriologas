@@ -20,6 +20,7 @@ import type { ReopenEventOutcome } from "@/lib/calendar-cancel-sync-core";
 import type { ImportMoveResult } from "@/lib/calendar-import-move";
 import { isBookableByTeam } from "@/lib/bookable";
 import { parseBusinessHours, slotWithinHours, type BusinessHours } from "@/lib/business-hours";
+import { NO_AGE, safeAgeOf, storedAgeFrom, type StoredAge } from "@/lib/age-account";
 import { clinicDateKeyOf, clinicTimeOf, DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/clinic-time";
 import { effectiveModes, isSyntheticEmail, referralOf, resolveModality, type Modality } from "@/lib/patient-intake";
 import { omitClinicalNotes } from "@/lib/permissions";
@@ -84,6 +85,9 @@ export interface VisitRow {
   readonly customerPhone: string | null;
   readonly customerEmail: string | null;
   readonly customerAge: number | null;
+  /** #247: a birth year said instead of an age, and when customerAge was said. */
+  readonly customerBirthYear?: number | null;
+  readonly customerAgeStatedOn?: Date | null;
   readonly companionName?: string | null;
   readonly notes: string | null;
   readonly modality: Modality | null;
@@ -114,7 +118,9 @@ export interface CreateVisitInput {
   readonly customerName: string;
   readonly customerPhone: string;
   readonly customerEmail: string | null;
-  readonly customerAge: number;
+  readonly customerAge: number | null;
+  readonly customerBirthYear: number | null;
+  readonly customerAgeStatedOn: Date | null;
   readonly companionName: string | null;
   readonly modality: Modality;
   readonly notes: string | null;
@@ -135,7 +141,10 @@ export interface VisitChanges {
   readonly durationMinutes?: number;
   readonly appointmentDate?: Date;
   readonly customerName?: string;
-  readonly customerAge?: number;
+  /** #247: the three age facts always travel together (an age with its date, or a year, or none). */
+  readonly customerAge?: number | null;
+  readonly customerBirthYear?: number | null;
+  readonly customerAgeStatedOn?: Date | null;
   readonly companionName?: string | null;
   readonly customerEmail?: string | null;
   readonly modality?: Modality | null;
@@ -160,6 +169,8 @@ export interface PanelDeps {
   /** The guest account of a phone (created once). A panel visit never links to an account by email (2026-11-14). */
   guestUserId(tenantId: string, phone: string, name: string): Promise<string>;
   knownPatientName(tenantId: string, phone: string): Promise<string | null>;
+  /** The age facts of the patient's latest visit, copied to a new visit that says none (#247); optional for older fakes. */
+  knownPatientAge?(tenantId: string, phone: string): Promise<StoredAge | null>;
   createVisit(input: CreateVisitInput): Promise<{ ok: true; appointment: VisitRow } | { ok: false; conflict?: SlotConflict }>;
   updateVisit(tenantId: string, visit: VisitRow, changes: VisitChanges, checkConflicts: boolean): Promise<Write>;
   reopenVisit(tenantId: string, visit: VisitRow, toStatus: AppointmentStatus, now: Date): Promise<Write>;
@@ -293,7 +304,8 @@ function textFor(visit: VisitRow, serviceName: string, petName: string | null) {
     reason: visit.notes,
     fallbackReason: PANEL_FALLBACK_REASON,
     phone: visit.customerPhone,
-    age: visit.customerAge,
+    age: visit.customerBirthYear ? null : visit.customerAge,
+    birthYear: visit.customerBirthYear ?? null,
     modality: visit.modality,
   });
 }
@@ -329,7 +341,12 @@ export async function createCore(
 
   // Minors policy (#177): the panel warns and never blocks a minor; the companion is kept only when the policy needs
   // it, and a kept companion must be a name, not a phrase such as "su mamá" (owner, 8-dic).
-  const minors: MinorsInput = { policy: minorsPolicyOf(tenant.minorsPolicy), age: d.clientAge, companionName: d.companionName };
+  // The age or year (#247): optional; what is typed wins, nothing typed copies the patient's latest visit.
+  const said = storedAgeFrom({ age: d.clientAge }, now, zone);
+  if (said.kind === "invalid") return fail(400, "age_invalid");
+  const carried = said.kind === "none" && deps.knownPatientAge ? await deps.knownPatientAge(tenant.id, d.clientPhone) : null;
+  const ageFacts: StoredAge = said.kind === "set" ? said.stored : carried ?? NO_AGE;
+  const minors: MinorsInput = { policy: minorsPolicyOf(tenant.minorsPolicy), age: safeAgeOf(ageFacts, now, zone), companionName: d.companionName };
   if (isRefusedCompanion(minors)) return fail(400, "companion_full_name_required");
 
   const userId = await deps.guestUserId(tenant.id, d.clientPhone, d.clientName);
@@ -343,7 +360,8 @@ export async function createCore(
     reason: d.notes,
     fallbackReason: PANEL_FALLBACK_REASON,
     phone: d.clientPhone,
-    age: d.clientAge,
+    age: ageFacts.customerBirthYear === null ? minors.age : null,
+    birthYear: ageFacts.customerBirthYear,
     modality: modality.modality,
   });
 
@@ -359,7 +377,7 @@ export async function createCore(
     customerName: d.clientName,
     customerPhone: d.clientPhone,
     customerEmail: d.clientEmail,
-    customerAge: d.clientAge,
+    ...ageFacts,
     companionName: storedCompanionName(minors),
     modality: modality.modality,
     notes: d.notes,
@@ -388,6 +406,7 @@ function calendarFieldsOf(v: VisitRow): CalendarFields {
     productId: v.productId,
     customerName: v.customerName,
     customerAge: v.customerAge,
+    customerBirthYear: v.customerBirthYear ?? null,
     notes: v.notes,
     modality: v.modality,
     customerEmail: v.customerEmail,
@@ -400,6 +419,7 @@ function changesOnlyTheTime(before: VisitRow, after: VisitRow): boolean {
     before.productId === after.productId &&
     before.customerName === after.customerName &&
     before.customerAge === after.customerAge &&
+    (before.customerBirthYear ?? null) === (after.customerBirthYear ?? null) &&
     before.notes === after.notes
   );
 }
@@ -462,12 +482,14 @@ function modalityAfterEdit(
 function companionAfterEdit(
   tenant: PanelTenant,
   visit: VisitRow,
-  d: { clientAge?: number; companionName?: string | null },
+  d: { companionName?: string | null },
+  /** The safe age of today after the edit (#247), and whether the edit sent the age or year. */
+  ageNow: { age: number | null; sent: boolean },
 ): { changed: boolean; refused: boolean; next: string | null; input: MinorsInput } {
   const policy = minorsPolicyOf(tenant.minorsPolicy);
-  const age = d.clientAge !== undefined ? d.clientAge : visit.customerAge;
+  const age = ageNow.age;
   const current = visit.companionName ?? null;
-  if (d.clientAge === undefined && d.companionName === undefined) {
+  if (!ageNow.sent && d.companionName === undefined) {
     return { changed: false, refused: false, next: current, input: { policy, age, companionName: current } };
   }
   const sent = d.companionName !== undefined && cleanCompanionName(d.companionName) !== current;
@@ -511,7 +533,23 @@ export async function editCore(
     modality = next.modality;
   }
 
-  const companion = companionAfterEdit(tenant, appointment, d);
+  const zoneNow = usableTimeZone(tenant.timeZone);
+  let ageChanges: Pick<VisitChanges, "customerAge" | "customerBirthYear" | "customerAgeStatedOn"> = {};
+  let ageFacts: StoredAge = {
+    customerAge: appointment.customerAge,
+    customerBirthYear: appointment.customerBirthYear ?? null,
+    customerAgeStatedOn: appointment.customerAgeStatedOn ?? null,
+  };
+  if (d.clientAge !== undefined) {
+    // Sent empty removes the data; sent with a value says it now, and the last thing said wins (#247).
+    const said = d.clientAge === null ? { kind: "set" as const, stored: NO_AGE } : storedAgeFrom({ age: d.clientAge }, now, zoneNow);
+    if (said.kind === "invalid") return fail(400, "age_invalid");
+    if (said.kind === "set") {
+      ageFacts = said.stored;
+      ageChanges = { ...said.stored };
+    }
+  }
+  const companion = companionAfterEdit(tenant, appointment, d, { age: safeAgeOf(ageFacts, now, zoneNow), sent: d.clientAge !== undefined });
   if (companion.refused) return fail(400, "companion_full_name_required");
 
   const changes: VisitChanges = {
@@ -521,7 +559,7 @@ export async function editCore(
     ...(d.durationMinutes !== undefined ? { durationMinutes: d.durationMinutes } : {}),
     ...(d.appointmentDate ? { appointmentDate: d.appointmentDate } : {}),
     ...(d.clientName !== undefined ? { customerName: d.clientName } : {}),
-    ...(d.clientAge !== undefined ? { customerAge: d.clientAge } : {}),
+    ...ageChanges,
     ...(d.clientEmail !== undefined ? { customerEmail: d.clientEmail } : {}),
     ...(d.notes !== undefined ? { notes: d.notes } : {}),
     ...(modality !== appointment.modality ? { modality } : {}),

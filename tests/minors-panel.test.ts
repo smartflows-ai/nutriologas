@@ -215,7 +215,7 @@ test("the adapter reads the policy for create and for edit", () => {
 test("the agenda marks a visit without age when the business has a policy, and the card shows it with the companion", () => {
   const read = (rel: string): string => readFileSync(path.join(__dirname, "..", rel), "utf8");
   const route = read("src/app/api/appointments/route.ts");
-  assert.match(route, /ageUnknown: showsAgeUnknown\(minorsPolicy, a\.customerAge\)/);
+  assert.match(route, /ageUnknown: showsAgeUnknown\(minorsPolicy, safeAgeOfRow\(a, agendaNow, agendaZone\)\)/);
   // #225: the patient piece is shared by the list card and the calendar's panel.
   const card = read("src/components/admin/appointments/VisitParts.tsx");
   assert.match(read("src/components/admin/appointments/AppointmentCard.tsx"), /<VisitPeople appt=\{appt\} \/>/);

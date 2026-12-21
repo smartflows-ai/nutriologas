@@ -24,23 +24,41 @@ import { cleanPetName } from "@/lib/pets";
 import { patientKeyOf } from "@/lib/patient-key";
 import { getKnownPatient } from "@/lib/patients";
 import { isPlausibleFullName } from "@/lib/full-name";
-import { cleanSenderName, guestEmailFor, isOtherPersonsName, maskPhone, mergePatient, missingIntake, parseAge, referralOf, resolveBookingPhone, resolveModality, effectiveModes, type Modality } from "@/lib/patient-intake";
+import { cleanSenderName, guestEmailFor, isOtherPersonsName, maskPhone, mergePatient, missingIntake, referralOf, resolveBookingPhone, resolveModality, resolveVisitAge, effectiveModes, type Modality } from "@/lib/patient-intake";
 import { customerMeetUrl } from "@/lib/short-links";
 import { checkVisitLimit, handOffOverLimit } from "@/lib/booking-limit-data";
 import { serviceNotFoundBody } from "@/lib/service-ref";
 import { findServiceForBot } from "@/lib/service-ref-data";
 import { visitLimitBody } from "@/lib/booking-limit";
 import { decideMinors } from "@/lib/minors-policy";
-import { minorsRefusalBody } from "@/lib/minors-booking";
+import { botRuleNotice, minorsRefusalBody } from "@/lib/minors-booking";
+import { safeAgeOf, type StoredAge } from "@/lib/age-account";
+import { minorsRuleText } from "@/lib/reminder-messages";
 import { handOffMinorsNotServed } from "@/lib/minors-booking-data";
 import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
+
+/** The age or year the agent sent cannot be read (#247): ask once more or book without it, never guess. */
+function invalidAgeResponse(): Response {
+  return Response.json(
+    {
+      success: false,
+      error: "invalid_age_or_year",
+      message:
+        "La edad o el año de nacimiento no es válido (la edad va de 0 a 120; el año, de 1900 al año actual). Pídelo una vez más, o agenda sin ese dato: es opcional. Envía el año de nacimiento en customerBirthYear, tal como lo dijo la persona, sin calcular nada.",
+    },
+    { status: 400 }
+  );
+}
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface PatientData {
   name: string;
   email: string | null;
-  age: number | null;
+  /** What a new visit stores about the age (#247): an age with its date, or a birth year. */
+  ageFacts: StoredAge;
+  /** The lowest age the person can have today, or null with no data: the one the minors rule reads. */
+  safeAge: number | null;
   modality: Modality | null;
 }
 
@@ -48,8 +66,11 @@ export async function POST(req: NextRequest) {
   if (!isInternalKeyValid(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
-  const { instance, productId, date, time, customerName, customerPhone, customerEmail, customerAge, modality, notes, petName, petSpecies, intake, patientPhone, senderName, serviceName, companionName } = body;
+  const { instance, productId, date, time, customerName, customerPhone, customerEmail, customerAge, customerBirthYear, modality, notes, petName, petSpecies, intake, patientPhone, senderName, serviceName, companionName } = body;
   const isV2 = intake === "v2";
+  // One instant for every age decision of this request, so the stored age, the safe age and the date it was said on
+  // cannot fall on different days near midnight.
+  const now = new Date();
 
   const bot = await resolveBotTenant(instance);
   if (!bot) return Response.json({ error: "Instancia de WhatsApp no encontrada" }, { status: 404 });
@@ -122,8 +143,8 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    const missing = missingIntake(known, { name: customerName, age: customerAge });
-    const merged = mergePatient(known, { name: customerName, age: customerAge, email: customerEmail });
+    const missing = missingIntake(known, { name: customerName });
+    const merged = mergePatient(known, { name: customerName, email: customerEmail });
     if (!merged.name && !missing.includes("name")) missing.push("name");
     if (missing.length > 0) {
       return Response.json(
@@ -131,7 +152,7 @@ export async function POST(req: NextRequest) {
           success: false,
           error: "patient_info_required",
           missing,
-          message: "Es la primera cita de este paciente: pide los datos que faltan (nombre completo y edad) antes de agendar.",
+          message: "Es la primera cita de este paciente: pide el nombre completo antes de agendar. La edad o el año de nacimiento es opcional: no es necesario para agendar.",
         },
         { status: 400 }
       );
@@ -153,7 +174,17 @@ export async function POST(req: NextRequest) {
           : "Pregunta al paciente si la cita es presencial o en línea.";
       return Response.json({ success: false, error: resolved.error, message }, { status: 400 });
     }
-    patient = { name: merged.name as string, email: merged.email, age: merged.age, modality: resolved.modality };
+    // The age is optional (#247): what is said wins, nothing said keeps the patient's record, a value that cannot be
+    // read is refused once so the agent can ask again or book without it.
+    const age = resolveVisitAge(known, { age: customerAge, birthYear: customerBirthYear }, now, bot.timeZone);
+    if (!age.ok) return invalidAgeResponse();
+    patient = {
+      name: merged.name as string,
+      email: merged.email,
+      ageFacts: age.stored,
+      safeAge: safeAgeOf(age.stored, now, bot.timeZone),
+      modality: resolved.modality,
+    };
   } else {
     if (!customerEmail || !EMAIL_REGEX.test(customerEmail)) {
       return Response.json(
@@ -161,7 +192,15 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    patient = { name: customerName, email: customerEmail.toLowerCase().trim(), age: parseAge(customerAge), modality: null };
+    const age = resolveVisitAge(null, { age: customerAge, birthYear: customerBirthYear }, now, bot.timeZone);
+    if (!age.ok) return invalidAgeResponse();
+    patient = {
+      name: customerName,
+      email: customerEmail.toLowerCase().trim(),
+      ageFacts: age.stored,
+      safeAge: safeAgeOf(age.stored, now, bot.timeZone),
+      modality: null,
+    };
   }
 
   // First name and surname on every visit (ticket #113). A registered patient whose stored name is one word is asked
@@ -182,7 +221,7 @@ export async function POST(req: NextRequest) {
 
   // Minors policy (#177), on the combined age. Before the pet, the slot and the visit limit: a minor who cannot book is
   // not told about anything else. Under NOT_SERVED the server hands the chat to a person and nothing is booked.
-  const minors = decideMinors({ policy: bot.minorsPolicy, age: patient.age, companionName });
+  const minors = decideMinors({ policy: bot.minorsPolicy, age: patient.safeAge, companionName });
   if (minors.kind !== "book") {
     const handedOff = minors.kind === "not_served" ? await handOffMinorsNotServed(bot, customerPhone) : false;
     const refusal = minorsRefusalBody(minors, handedOff);
@@ -243,7 +282,8 @@ export async function POST(req: NextRequest) {
     reason,
     fallbackReason: "Cita agendada por WhatsApp",
     phone: visitPhone,
-    age: patient.age,
+    age: patient.ageFacts.customerBirthYear === null ? patient.safeAge : null,
+    birthYear: patient.ageFacts.customerBirthYear,
     modality: patient.modality,
   });
 
@@ -257,7 +297,9 @@ export async function POST(req: NextRequest) {
     customerName: patient.name,
     customerPhone: visitPhone,
     customerEmail: patient.email,
-    customerAge: patient.age,
+    customerAge: patient.ageFacts.customerAge,
+    customerBirthYear: patient.ageFacts.customerBirthYear,
+    customerAgeStatedOn: patient.ageFacts.customerAgeStatedOn,
     // Kept only for a minor under WITH_COMPANION; null otherwise (decideMinors).
     companionName: minors.companionName,
     modality: patient.modality,
@@ -314,6 +356,10 @@ export async function POST(req: NextRequest) {
       patientName: patient.name,
       // The adult who comes with a minor, when the business asks for one; null otherwise.
       companionName: minors.companionName,
+      // #247 rule 4: booked with no age under a minors policy: the business's rule, in its language, for the agent to say.
+      ...(minors.ruleNotice
+        ? { minorsRuleNotice: botRuleNotice(minors.ruleNotice, minorsRuleText(minors.ruleNotice, bot.messageLanguage)) }
+        : {}),
       forOtherPerson: forOther,
       // The number the reminder goes to (last four digits), so a wrong recipient shows in the chat.
       recipientPhone: maskPhone(visitPhone),

@@ -46,7 +46,7 @@ book:    bot/book | POST /api/appointments -> createAppointment (appointments-se
            -> google-calendar|microsoft-calendar event (externalProvider/externalEventId; Meet only for ONLINE, address as location for IN_PERSON,
               no attendee = no invite) -> meetUrl saved on the appointment
 intake:  bot/context + bot/book -> patients.getKnownPatient (latest visit by patientKey) -> patient-intake.{missingIntake,mergePatient,resolveModality}
-           (pure, tests/patient-intake.test.ts); no email -> guestEmailFor(patientKey) login, appointment-calendar-text.buildCalendarText for the event
+           (pure, tests/patient-intake.test.ts); age or birth year (optional, #247): lib/age-account.ts (pure: safeAgeOf, storedAgeFrom, carriedAge, ageDisplayOf, with today + zone as parameters), getKnownPatient takes the newest visit WITH age data; no email -> guestEmailFor(patientKey) login, appointment-calendar-text.buildCalendarText for the event
 meet:    reminder-messages.withMeetingLink appends "Videollamada: <https link>" to the reminder, SI reply, owner confirmations and PATCH appointments/[id]
 remind:  reminders/run -> reminder-data.loadReminderVisits -> reminder-run.runReminderBatch(deps) per visit (try/catch each)
            -> reminders.planReminder (pure) -> whatsapp.sendWhatsAppMessage -> ok: reminder-state.sentState + credits.recordMessageCharge

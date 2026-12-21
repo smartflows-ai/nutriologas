@@ -22,7 +22,8 @@ import { buildFullPhone, PHONE_COUNTRIES, defaultDialCodeForZone } from "@/lib/p
 import { addClinicDays, clinicDateKeyOf, clinicDateTime } from "@/lib/clinic-time";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
-import { modalityModeFor, parseAge } from "@/lib/patient-intake";
+import { modalityModeFor } from "@/lib/patient-intake";
+import { typedSafeAge } from "@/lib/age-account";
 import { isPlausibleFullName } from "@/lib/full-name";
 import { MAX_COMPANION_NAME, decideMinors, isMinor, minorsWebError, type MinorsPolicy } from "@/lib/minors-policy";
 import { BusinessHours, blocksForDate, markSlots } from "@/lib/business-hours";
@@ -113,7 +114,9 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
   const [age, setAge] = useState("");
   // Adult who comes with a minor, asked only when the business books minors with a companion (#177).
   const [companion, setCompanion] = useState("");
-  const minorAge = isMinor(parseAge(age));
+  // The age or the year of birth, optional (#247): the minors rule reads the lowest age it can mean today.
+  const typedAge = typedSafeAge(age, new Date(), zone);
+  const minorAge = isMinor(typedAge);
   const asksCompanion = tenant.minorsPolicy === "WITH_COMPANION" && minorAge;
   const minorNotServed = tenant.minorsPolicy === "NOT_SERVED" && minorAge;
   const [modality, setModality] = useState<"IN_PERSON" | "ONLINE" | "">("");
@@ -170,11 +173,12 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
       setError(t.apiErrors.full_name_required);
       return;
     }
-    if (parseAge(age) === null) {
-      setError(t.apiErrors.age_required);
+    // Empty is fine; something typed that is neither an age nor a year is refused before sending.
+    if (age.trim() !== "" && typedAge === null) {
+      setError(t.apiErrors.age_invalid);
       return;
     }
-    const minorsCode = minorsWebError(decideMinors({ policy: tenant.minorsPolicy, age: parseAge(age), companionName: companion }));
+    const minorsCode = minorsWebError(decideMinors({ policy: tenant.minorsPolicy, age: typedAge, companionName: companion }));
     if (minorsCode) {
       setError(translateApiError(t, minorsCode) ?? t.booking.errorSchedule);
       return;
@@ -291,6 +295,11 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
               {fill(t.booking.durationValue, { duration: formatDuration(product.durationMinutes || DEFAULT_SERVICE_DURATION, t.productUi.durationUnits) })}
             </span>
           </div>
+          {confirmedAppointment.ruleNotice && (
+            <p className="text-sm text-gray-700 dark:text-gray-200 pb-3 border-b border-gray-100 dark:border-gray-800">
+              {confirmedAppointment.ruleNotice === "companion" ? t.booking.ruleNoticeCompanion : t.booking.ruleNoticeNotServed}
+            </p>
+          )}
           {confirmedAppointment.modality && (
             <div className="flex justify-between items-center pb-3 border-b border-gray-100 dark:border-gray-800">
               <span className="text-xs text-gray-500 font-semibold">{t.booking.summaryModality}</span>
@@ -550,20 +559,23 @@ export default function BookingFlow({ product, tenant, businessHours }: Props) {
 
             <div>
               <label htmlFor="patient-age" className="block text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1">
-                {t.booking.age}
+                {t.booking.age} <span className="font-normal text-gray-500 dark:text-gray-400">{t.booking.emailOptional}</span>
               </label>
+              {/* An age (0 to 120) or a year of birth, never required (#247): text, so a year fits. */}
               <input
                 id="patient-age"
-                type="number"
+                type="text"
                 inputMode="numeric"
-                required
-                min={0}
-                max={120}
+                maxLength={4}
                 value={age}
-                onChange={(e) => setAge(e.target.value)}
+                onChange={(e) => setAge(e.target.value.replace(/\D/g, ""))}
                 placeholder={t.booking.agePlaceholder}
+                aria-describedby="patient-age-help"
                 className="input bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-sm"
               />
+              <p id="patient-age-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                {tenant.usesPets ? t.booking.ageHelpPets : t.booking.ageHelp}
+              </p>
             </div>
 
             {asksCompanion && (

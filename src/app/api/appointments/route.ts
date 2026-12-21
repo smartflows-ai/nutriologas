@@ -29,7 +29,8 @@ import { chatIdsForVisits } from "@/lib/visit-chat-link-data";
 import { chatIdForPhone } from "@/lib/visit-chat-link";
 import { can, omitClinicalNotes } from "@/lib/permissions";
 import { buildCalendarText } from "@/lib/appointment-calendar-text";
-import { guestEmailFor, parseAge, resolveModality } from "@/lib/patient-intake";
+import { guestEmailFor, resolveModality } from "@/lib/patient-intake";
+import { ageDisplayOf, NO_AGE, safeAgeOf, safeAgeOfRow, storedAgeFrom, storedAgeOf } from "@/lib/age-account";
 import { isPlausibleFullName } from "@/lib/full-name";
 import { decideMinors, minorsPolicyOf, minorsWebError, omitCompanion, showsAgeUnknown } from "@/lib/minors-policy";
 import { getTenantTimeZone, usableTimeZone } from "@/lib/tenant-time-zone";
@@ -140,8 +141,11 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
     [...nativeAppointments, ...deletedAppointments].map((a) => a.customerPhone)
   );
   // The label "edad sin registrar" (#177): only in a business with a minors policy.
-  const policyRow = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { minorsPolicy: true, businessHours: true, movedNoticeEnabled: true, cancelledNoticeEnabled: true } });
+  const policyRow = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { minorsPolicy: true, businessHours: true, timeZone: true, movedNoticeEnabled: true, cancelledNoticeEnabled: true } });
   const minorsPolicy = minorsPolicyOf(policyRow?.minorsPolicy);
+  // The age of each visit is counted with the business's today (#247).
+  const agendaZone = usableTimeZone(policyRow?.timeZone);
+  const agendaNow = new Date();
 
   // Clinical notes only reach roles with "appointments.notes" (STAFF sees the agenda without them).
   const movedNoticeOn = noticeEnabled(policyRow, "moved");
@@ -154,7 +158,11 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
     dragNotices: dragNoticesOf(a, whatsappPermissionOf(a, patientKeyOf(a.customerPhone), optedOutKeys), movedNoticeOn),
     // Whether "¿Cancelar la cita?" may say the patient will be told (#225): the rule of notifyCancelledFromPanel.
     cancelNotice: cancelNoticeOf(a, whatsappPermissionOf(a, patientKeyOf(a.customerPhone), optedOutKeys), cancelledNoticeOn),
-    ageUnknown: showsAgeUnknown(minorsPolicy, a.customerAge),
+    ageUnknown: showsAgeUnknown(minorsPolicy, safeAgeOfRow(a, agendaNow, agendaZone)),
+    // The visit's age counted today (#247): the edit form reads it while the age field is untouched.
+    safeAge: safeAgeOfRow(a, agendaNow, agendaZone),
+    // How the age is shown on the card (#247): a year with the ages it can mean, or the age with the day it was said.
+    ageDisplay: ageDisplayOf(storedAgeOf(a), agendaNow, agendaZone),
     customerName: a.customerName || a.user?.name || "Paciente",
     customerPhone: a.customerPhone || null,
     waChatId: chatIdForPhone(a.customerPhone, chatIds),
@@ -431,16 +439,23 @@ export async function POST(req: NextRequest) {
     if (!isPlausibleFullName(clientName)) {
       return apiError("full_name_required", 400);
     }
-    // Age is part of the patient record.
-    const age = parseAge(clientAge);
-    if (age === null) {
-      return apiError("age_required", 400);
-    }
+    // The age or year of birth is optional (#247). This door has no session, so it decides and saves ONLY what this
+    // request wrote: it never reads the patient's record (a stranger could learn a phone's age or that it belongs to
+    // a minor). Nothing typed saves no data; the patient's record survives because the newest visit with data wins
+    // when the bot or the panel read it. Something typed that cannot be read is refused.
+    const now = new Date();
+    const bookingZone = usableTimeZone(tenant.timeZone);
+    const said = storedAgeFrom({ age: clientAge }, now, bookingZone);
+    if (said.kind === "invalid") return apiError("age_invalid", 400);
+    const ageFacts = said.kind === "set" ? said.stored : NO_AGE;
+    const age = safeAgeOf(ageFacts, now, bookingZone);
     // Minors policy (#177): a minor needs an adult companion with first name and surname, or is not booked at all.
-    // The form shows the same rule; the server decides. Nothing is created when it refuses.
+    // The form shows the same rule; the server decides. Nothing is created when it refuses. Without any age the visit
+    // is booked and the general rule is told in the answer (#247).
     const minors = decideMinors({ policy: minorsPolicyOf(tenant.minorsPolicy), age, companionName });
     if (minors.kind !== "book") {
-      const code = minorsWebError(minors) ?? "age_required";
+      const code = minorsWebError(minors);
+      if (!code) return apiError("internal_error", 500);
       return apiError(code, code === "minors_not_served" ? 409 : 400);
     }
     // Veterinary and pet-care businesses book per pet, so the history follows the animal.
@@ -538,7 +553,8 @@ export async function POST(req: NextRequest) {
       reason,
       fallbackReason: "Cita agendada vía web",
       phone: clientPhone || null,
-      age,
+      age: ageFacts.customerBirthYear === null ? age : null,
+      birthYear: ageFacts.customerBirthYear,
       modality,
     });
 
@@ -552,7 +568,7 @@ export async function POST(req: NextRequest) {
       customerName: clientName || null,
       customerPhone: clientPhone || null,
       customerEmail: clientEmail?.toLowerCase().trim() || null,
-      customerAge: age,
+      ...ageFacts,
       // Kept only for a minor under WITH_COMPANION; null otherwise (decideMinors).
       companionName: minors.companionName,
       modality,
@@ -574,7 +590,8 @@ export async function POST(req: NextRequest) {
     if (!result.ok) return apiError("slot_unavailable", 409);
 
     // Without the companion's name (#177): the rest of the row is unchanged here (#67 is a separate ticket).
-    return NextResponse.json(omitCompanion(result.appointment), { status: 201 });
+    // ruleNotice (#247): booked with no age under a minors rule; the page says the business's general rule.
+    return NextResponse.json({ ...omitCompanion(result.appointment), ruleNotice: minors.ruleNotice ?? null }, { status: 201 });
   } catch (error: any) {
     console.error("[POST /api/appointments] Error:", error);
     return apiError("internal_error", 500);

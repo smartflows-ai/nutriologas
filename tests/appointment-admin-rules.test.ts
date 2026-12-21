@@ -81,7 +81,7 @@ test("a complete panel booking is accepted and cleaned", () => {
   assert.equal(result.ok, true);
   if (!result.ok) return;
   assert.equal(result.data.clientName, "Luis Pérez");
-  assert.equal(result.data.clientAge, 34);
+  assert.equal(result.data.clientAge, "34");
   assert.equal(result.data.clientEmail, "luis@mail.com");
   assert.equal(result.data.notes, "dolor");
   assert.equal(result.data.alreadyConfirmed, false);
@@ -111,11 +111,23 @@ test("an unreadable date is refused, and a past one too", () => {
   assert.deepEqual(parsePanelCreate(createBody({ appointmentDate: PAST }), NOW), { ok: false, error: "date_in_past" });
 });
 
-test("name, phone and age are required (D7: age is required from the panel too)", () => {
+test("name and phone are required; the age or year of birth is optional (#247)", () => {
   assert.deepEqual(parsePanelCreate(createBody({ clientName: "   " }), NOW), { ok: false, error: "name_required" });
   assert.deepEqual(parsePanelCreate(createBody({ clientPhone: "12" }), NOW), { ok: false, error: "phone_required" });
-  assert.deepEqual(parsePanelCreate(createBody({ clientAge: "" }), NOW), { ok: false, error: "age_required" });
-  assert.deepEqual(parsePanelCreate(createBody({ clientAge: 121 }), NOW), { ok: false, error: "age_required" });
+  const empty = parsePanelCreate(createBody({ clientAge: "" }), NOW);
+  assert.equal(empty.ok && empty.data.clientAge, null);
+  const missing = parsePanelCreate(createBody({ clientAge: undefined }), NOW);
+  assert.equal(missing.ok && missing.data.clientAge, null);
+});
+
+test("the age field takes an age or a year of birth as typed; text that is neither is refused", () => {
+  for (const [typed, kept] of [["34", "34"], [" 34 ", "34"], [34, "34"], ["1990", "1990"], [1990, "1990"]] as const) {
+    const r = parsePanelCreate(createBody({ clientAge: typed }), NOW);
+    assert.equal(r.ok && r.data.clientAge, kept, String(typed));
+  }
+  for (const bad of ["abc", "34 años", "-3", "3.5", "12345", "1e3"]) {
+    assert.deepEqual(parsePanelCreate(createBody({ clientAge: bad }), NOW), { ok: false, error: "age_invalid" }, bad);
+  }
 });
 
 test("a malformed email is refused", () => {
@@ -177,7 +189,7 @@ test("an edit carries only the fields that were sent", () => {
   const result = parsePanelEdit({ clientName: " Ana  López ", clientAge: 40 }, NOW);
   assert.equal(result.ok, true);
   if (!result.ok) return;
-  assert.deepEqual(result.data, { clientName: "Ana López", clientAge: 40, override: false });
+  assert.deepEqual(result.data, { clientName: "Ana López", clientAge: "40", override: false });
 });
 
 test("an edit that sends the phone is refused", () => {
@@ -186,10 +198,17 @@ test("an edit that sends the phone is refused", () => {
 
 test("an edit validates each sent field like a booking", () => {
   assert.deepEqual(parsePanelEdit({ clientName: "" }, NOW), { ok: false, error: "name_required" });
-  assert.deepEqual(parsePanelEdit({ clientAge: "abc" }, NOW), { ok: false, error: "age_required" });
+  assert.deepEqual(parsePanelEdit({ clientAge: "abc" }, NOW), { ok: false, error: "age_invalid" });
   assert.deepEqual(parsePanelEdit({ clientEmail: "no" }, NOW), { ok: false, error: "email_invalid" });
   assert.deepEqual(parsePanelEdit({ appointmentDate: PAST }, NOW), { ok: false, error: "date_in_past" });
   assert.deepEqual(parsePanelEdit({ productId: "" }, NOW), { ok: false, error: "service_and_date_required" });
+});
+
+test("an edit may clear the age or year: sent empty it removes the data (#247)", () => {
+  const r = parsePanelEdit({ clientAge: "" }, NOW);
+  assert.ok(r.ok);
+  assert.equal(r.data.clientAge, null);
+  assert.equal("clientAge" in (parsePanelEdit({}, NOW) as { ok: true; data: object }).data, false);
 });
 
 test("an edit may clear the email and the reason", () => {

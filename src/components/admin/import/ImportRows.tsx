@@ -15,7 +15,8 @@ import { EventColorDot } from "./EventColor";
 import { joinPhone, phoneParts } from "@/lib/import-phone";
 import { PHONE_COUNTRIES } from "@/lib/phone";
 import { MAX_COMPANION_NAME, isMinor, panelMinorsNotice } from "@/lib/minors-policy";
-import { parseAge } from "@/lib/patient-intake";
+import { typedSafeAge } from "@/lib/age-account";
+import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import type { EditableRow, ImportData } from "./useImportTable";
 import { FIELD_TEXT, TOUCH_HIT, TOUCH_TARGET } from "./touch";
 
@@ -113,6 +114,7 @@ export const FOCUS_ROW_ID = "import-focus-row";
 
 export default function ImportRows({ data, rows, selected, locale, disabled, onToggle, onEdit, copyCountOf, onCopy, focusId = null }: Props) {
   const { t } = useTranslation();
+  const zone = useBusinessTimeZone();
   const ti = t.importCalendar;
   const dateFmt = new Intl.DateTimeFormat(locale, { timeZone: data.timeZone, weekday: "short", day: "numeric", month: "short" });
   const timeFmt = new Intl.DateTimeFormat(locale, { timeZone: data.timeZone, hour: "numeric", minute: "2-digit" });
@@ -149,7 +151,8 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
         // Minors policy (#177): a soft warning while typing; the row is imported anyway. Only a companion written as a
         // phrase ("su mamá") is a problem of its own cell, like any other field (owner, 8-dic).
         const policy = data.minorsPolicy ?? "ALLOWED";
-        const age = parseAge(edit.age);
+        // The age or year typed (#247): the lowest age it can mean today.
+        const age = typedSafeAge(edit.age, new Date(), zone);
         const minorsNotice = row.importable ? panelMinorsNotice({ policy, age, companionName: edit.companion }) : null;
         const asksCompanion = policy === "WITH_COMPANION" && isMinor(age);
         const warnings = [
@@ -322,6 +325,7 @@ export default function ImportRows({ data, rows, selected, locale, disabled, onT
                     id={`${base}-age`}
                     className={`input ${FIELD_TEXT}`}
                     inputMode="numeric"
+                    maxLength={4}
                     value={edit.age}
                     disabled={!editable}
                     aria-invalid={errors.age ? true : undefined}

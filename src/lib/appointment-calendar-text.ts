@@ -23,6 +23,8 @@ export interface CalendarTextInput {
   fallbackReason: string;
   phone: string | null;
   age: number | null;
+  /** #247: a birth year said instead of an age; shown as it was given, never turned into an age. */
+  birthYear?: number | null;
   modality: Modality | null;
 }
 
@@ -35,6 +37,7 @@ export function buildCalendarText(input: CalendarTextInput): { summary: string; 
     input.phone ? `Tel: ${input.phone}` : null,
     input.customerName ? `Paciente: ${input.customerName}` : null,
     input.age !== null ? `Edad: ${input.age} años` : null,
+    input.birthYear != null ? `Año de nacimiento: ${input.birthYear}` : null,
     modality ? `Modalidad: ${modality}` : null,
   ]
     .filter(Boolean)

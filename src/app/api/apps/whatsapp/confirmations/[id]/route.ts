@@ -12,6 +12,7 @@ import { planLockResponse } from "@/lib/capability-guard";
 import { CONFIRMATION_QUEUE, queueEntry } from "@/lib/confirmation-queue";
 import { customerMeetUrl } from "@/lib/short-links";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
+import { safeAgeOfRow } from "@/lib/age-account";
 
 const bodySchema = z.object({ action: z.enum(["confirm", "release"]) });
 
@@ -52,6 +53,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       whatsappConsentAt: true,
       companionName: true,
       customerAge: true,
+      customerBirthYear: true,
+      customerAgeStatedOn: true,
       product: { select: { name: true } },
       pet: { select: { name: true } },
       tenant: {
@@ -102,7 +105,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     locationText: placeTextOf(visit.tenant),
     // The minors line of the confirmation (#177).
     companionName: visit.companionName,
-    customerAge: visit.customerAge,
+    customerAge: safeAgeOfRow(visit, new Date(), usableTimeZone(visit.tenant.timeZone)),
     minorsPolicy: visit.tenant.minorsPolicy,
   };
 

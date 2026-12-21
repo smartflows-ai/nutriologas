@@ -2,6 +2,7 @@
 // Patient history: visits grouped by patientKey (normalized phone digits, see src/lib/patient-key.ts).
 import { confirmationState, shownStatusOf } from "@/lib/confirmation-state";
 import { prisma } from "@/lib/db";
+import { carriedAge, firstWithAge, hasAgeData, NO_AGE, type StoredAge } from "@/lib/age-account";
 import { isSyntheticEmail, type KnownPatient } from "@/lib/patient-intake";
 import { splitVisitNotes } from "@/lib/visit-notes";
 
@@ -97,6 +98,9 @@ export async function getPatientTimeline(
         customerPhone: true,
         customerEmail: true,
         customerAge: true,
+        customerBirthYear: true,
+        customerAgeStatedOn: true,
+        createdAt: true,
         modality: true,
         referredByKey: true,
         referredByName: true,
@@ -155,12 +159,22 @@ export async function getPatientTimeline(
       const first = [...appointments].reverse().find((a) => a.referredByKey);
       return first ? { key: first.referredByKey as string, name: first.referredByName } : null;
     })(),
-    // Latest age on record (visits are newest first).
-    age: appointments.find((a) => a.customerAge !== null)?.customerAge ?? null,
+    // Latest age or year on record (visits are newest first); a later visit with none does not erase it (#247).
+    age: firstWithAge(appointments)?.customerAge ?? null,
+    ageFacts: ageFactsOf(firstWithAge(appointments)),
     lastSeenAt: latest?.appointmentDate ?? null,
   };
 
   return { patient, visits, orphanNotes, pets };
+}
+
+const AGE_SELECT = { customerAge: true, customerBirthYear: true, customerAgeStatedOn: true, createdAt: true } as const;
+
+/** The age facts a new visit copies from a stored visit, or none. */
+function ageFactsOf(
+  row: { customerAge: number | null; customerBirthYear: number | null; customerAgeStatedOn: Date | null; createdAt: Date } | null,
+): StoredAge {
+  return row ? carriedAge(row) : NO_AGE;
 }
 
 /**
@@ -173,12 +187,24 @@ export async function getKnownPatient(tenantId: string, patientKey: string | nul
   const visit = await prisma.appointment.findFirst({
     where: { tenantId, patientKey, deletedAt: null },
     orderBy: { appointmentDate: "desc" },
-    select: { customerName: true, customerEmail: true, customerAge: true },
+    select: { customerName: true, customerEmail: true, ...AGE_SELECT },
   });
   if (!visit) return null;
+  // The age is optional, so the latest visit may have none: the data comes from the newest visit that has any, and
+  // a visit with no data never erases what the patient already said (#247).
+  const ageVisit = hasAgeData(visit)
+    ? visit
+    : await prisma.appointment.findFirst({
+        where: { tenantId, patientKey, deletedAt: null, OR: [{ customerAge: { not: null } }, { customerBirthYear: { not: null } }] },
+        orderBy: { appointmentDate: "desc" },
+        select: AGE_SELECT,
+      });
+  const stored = ageFactsOf(ageVisit);
   return {
     name: visit.customerName,
     email: visit.customerEmail && !isSyntheticEmail(visit.customerEmail) ? visit.customerEmail : null,
-    age: visit.customerAge,
+    age: ageVisit?.customerAge ?? null,
+    // What a new visit copies: an age with no date is dated with the day its visit was created.
+    stored,
   };
 }

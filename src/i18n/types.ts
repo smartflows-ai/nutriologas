@@ -100,6 +100,10 @@ export interface Translations {
     // #177: minors line of a reminder or confirmation
     companionLine: string;
     minorsGeneralLine: string;
+    minorsNotServedLine: string;
+    agePrompt: string;
+    ageLineYears: string;
+    ageLineBirthYear: string;
   };
   nav: {
     features: string;
@@ -1533,6 +1537,10 @@ export interface Translations {
     emailOptional: string;
     age: string;
     agePlaceholder: string;
+    ageHelpPets: string;
+    ageHelp: string;
+    ruleNoticeCompanion: string;
+    ruleNoticeNotServed: string;
     // #177: minors policy of the business
     companionNotice: string;
     companionName: string;
@@ -1772,6 +1780,9 @@ export interface Translations {
     ageYears: string;
     // #177: minors policy
     ageUnknown: string;
+    ageBornIn: string;
+    ageBornInSame: string;
+    ageStated: string;
     companion: string;
     openMeeting: string;
     consultFallback: string;
@@ -1887,6 +1898,9 @@ export interface Translations {
       name: string;
       age: string;
       // #177: minors policy (the panel warns, never blocks)
+      agePlaceholder: string;
+      ageHelp: string;
+      ageHelpPets: string;
       companionName: string;
       companionHint: string;
       minorsNotice: {
@@ -2455,7 +2469,7 @@ export interface Translations {
     whatsapp_invalid_body: string;
     not_bookable: string;
     phone_required: string;
-    age_required: string;
+    age_invalid: string;
     modality_required: string;
     needs_staff: string;
     price_not_fixed: string;

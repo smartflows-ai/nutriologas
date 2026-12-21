@@ -9,7 +9,7 @@ import {
   decideMinors,
   isMinor,
   minorsPolicyOf,
-  needsGeneralMinorsLine,
+  minorsRuleNoticeOf,
   panelMinorsNotice,
   showsAgeUnknown,
   storedCompanionName,
@@ -53,9 +53,11 @@ test("policy ALLOWED: books as today for any age, companion never kept", () => {
   }
 });
 
-test("policy WITH_COMPANION: unknown age asks the age", () => {
+test("policy WITH_COMPANION: unknown age books and carries the general rule (#247 rule 4)", () => {
   assert.deepEqual(decideMinors({ policy: "WITH_COMPANION", age: null, companionName: "Ana Ruiz" }), {
-    kind: "age_required",
+    kind: "book",
+    companionName: null,
+    ruleNotice: "companion",
   });
 });
 
@@ -138,8 +140,12 @@ test("policy WITH_COMPANION: minor aged 0 with a full companion books and keeps 
   });
 });
 
-test("policy NOT_SERVED: unknown age asks the age, minor is not served, adult books", () => {
-  assert.deepEqual(decideMinors({ policy: "NOT_SERVED", age: null }), { kind: "age_required" });
+test("policy NOT_SERVED: unknown age books with the general rule, minor is not served, adult books", () => {
+  assert.deepEqual(decideMinors({ policy: "NOT_SERVED", age: null }), {
+    kind: "book",
+    companionName: null,
+    ruleNotice: "not_served",
+  });
   assert.deepEqual(decideMinors({ policy: "NOT_SERVED", age: 17, companionName: "Ana Ruiz" }), {
     kind: "not_served",
   });
@@ -172,9 +178,10 @@ test("showsAgeUnknown: label only when the policy is not ALLOWED and the age is 
   assert.equal(showsAgeUnknown("WITH_COMPANION", 9), false);
 });
 
-test("needsGeneralMinorsLine: only WITH_COMPANION and unknown age", () => {
-  assert.equal(needsGeneralMinorsLine("WITH_COMPANION", null), true);
-  assert.equal(needsGeneralMinorsLine("WITH_COMPANION", 9), false);
-  assert.equal(needsGeneralMinorsLine("ALLOWED", null), false);
-  assert.equal(needsGeneralMinorsLine("NOT_SERVED", null), false);
+test("minorsRuleNoticeOf: the general rule of the business, only with an unknown age (#247 rule 4)", () => {
+  assert.equal(minorsRuleNoticeOf("WITH_COMPANION", null), "companion");
+  assert.equal(minorsRuleNoticeOf("NOT_SERVED", null), "not_served");
+  assert.equal(minorsRuleNoticeOf("WITH_COMPANION", 9), null);
+  assert.equal(minorsRuleNoticeOf("NOT_SERVED", 30), null);
+  assert.equal(minorsRuleNoticeOf("ALLOWED", null), null);
 });

@@ -5,7 +5,7 @@
 import { patientKeyOf } from "@/lib/patient-key";
 import { isFillerName, isPlausibleFullName } from "@/lib/full-name";
 import { isTeamNumber } from "@/lib/team-numbers";
-import type { MinorsPolicy } from "@/lib/minors-policy";
+import { NO_AGE, safeAgeOf, storedAgeFrom, type StoredAge } from "@/lib/age-account";
 
 // A "known patient" is a WhatsApp number that already has an appointment in the business. Its name, email and
 // age come from the latest visit (see getKnownPatient in patients.ts), so the bot never asks them twice.
@@ -18,14 +18,23 @@ export type ModalityMode = Modality | "ASK";
 export interface KnownPatient {
   name: string | null;
   email: string | null;
+  /** The age as it was said on the latest visit (null when none). Kept for callers that only need a number. */
   age: number | null;
+  /** What a new visit copies from the latest one (#247): an age with its date, or a birth year. */
+  stored?: StoredAge;
 }
 
-export type IntakeField = "name" | "age";
+/** The age facts of a known patient; an older shape with only `age` reads as an age with no date. */
+function storedOf(known: KnownPatient | null): StoredAge {
+  if (known === null) return NO_AGE;
+  return known.stored ?? { ...NO_AGE, customerAge: known.age };
+}
+
+/** The only field a booking still needs from the patient: the age or year is optional everywhere (#247). */
+export type IntakeField = "name";
 
 export interface IntakeInput {
   name?: unknown;
-  age?: unknown;
   email?: unknown;
 }
 
@@ -95,52 +104,62 @@ function hasFullName(known: KnownPatient): boolean {
 }
 
 /**
- * What the bot still has to ask. A new patient is asked name and age and offered the email. A known patient is
- * asked only for the name, and only when the stored one has no surname (ticket #128): bot/book refuses such a
- * name with full_name_required, so asking before the data is confirmed avoids a failed booking.
- * A known patient with no stored age is asked the age too when the business has a minors policy (#177): bot/book
- * needs it to apply that policy and refuses the booking without it.
+ * What the bot still has to ask. A new patient is asked the name, offered the optional age or year of birth (once)
+ * and offered the email. A known patient is asked only for the name, and only when the stored one has no surname
+ * (ticket #128): bot/book refuses such a name with full_name_required, so asking before the data is confirmed avoids
+ * a failed booking. A known patient is never asked the age again, whatever the business's minors policy (#247).
  */
-export function intakeNeeds(
-  known: KnownPatient | null,
-  minorsPolicy: MinorsPolicy = "ALLOWED",
-): { askName: boolean; askAge: boolean; askEmail: boolean } {
+export function intakeNeeds(known: KnownPatient | null): { askName: boolean; askAge: boolean; askEmail: boolean } {
   if (known === null) return { askName: true, askAge: true, askEmail: true };
-  return { askName: !hasFullName(known), askAge: minorsPolicy !== "ALLOWED" && known.age === null, askEmail: false };
+  return { askName: !hasFullName(known), askAge: false, askEmail: false };
 }
 
 export type ContextPatientView =
   | { known: false }
-  | { known: true; name: string | null; age: number | null; email: string | null };
+  | { known: true; name: string | null; age: number | null; birthYear: number | null; email: string | null };
 
 /**
  * The patient as bot/context shows it to the agent (ticket #128). A stored name without a surname goes out as
  * null, so the current prompt reads "Nombre: no registrado" and asks for it instead of confirming it.
+ * #247: `age` is what the patient said advanced to today (the number the older script reads as `patient.age`), and
+ * null when they gave a birth year, which goes out as `birthYear` and is never turned into an age for the agent.
  */
-export function contextPatientView(known: KnownPatient | null): ContextPatientView {
+export function contextPatientView(known: KnownPatient | null, now: Date, zone: string): ContextPatientView {
   if (known === null) return { known: false };
-  return { known: true, name: hasFullName(known) ? known.name : null, age: known.age, email: known.email };
+  const stored = storedOf(known);
+  const age = stored.customerBirthYear === null ? safeAgeOf(stored, now, zone) : null;
+  return { known: true, name: hasFullName(known) ? known.name : null, age, birthYear: stored.customerBirthYear, email: known.email };
 }
 
-/** Required fields still missing in a booking request. The email is optional, so it never appears here. */
+/** Required fields still missing in a booking request. The email and the age are optional, so they never appear. */
 export function missingIntake(known: KnownPatient | null, input: IntakeInput): IntakeField[] {
   if (known) return [];
-  const missing: IntakeField[] = [];
-  if (!cleanText(input.name)) missing.push("name");
-  if (parseAge(input.age) === null) missing.push("age");
-  return missing;
+  return cleanText(input.name) ? [] : ["name"];
 }
 
-/** What is sent wins; the stored record fills what the agent left out. */
-export function mergePatient(
-  known: KnownPatient | null,
-  input: IntakeInput
-): { name: string | null; email: string | null; age: number | null } {
+/** What is sent wins; the stored record fills what the agent left out. The age has its own rule: `resolveVisitAge`. */
+export function mergePatient(known: KnownPatient | null, input: IntakeInput): { name: string | null; email: string | null } {
   return {
     name: cleanText(input.name) || known?.name || null,
     email: cleanText(input.email).toLowerCase() || known?.email || null,
-    age: parseAge(input.age) ?? known?.age ?? null,
   };
+}
+
+/**
+ * The age facts a new visit stores (#247 rule 5): what the person says now wins; nothing said carries the patient's
+ * record forward (a year, or an age with the date it advances from); something said and unusable is refused so the
+ * door can answer a coded error instead of saving a guess.
+ */
+export function resolveVisitAge(
+  known: KnownPatient | null,
+  input: { age?: unknown; birthYear?: unknown },
+  now: Date,
+  zone: string,
+): { ok: true; stored: StoredAge } | { ok: false } {
+  const said = storedAgeFrom(input, now, zone);
+  if (said.kind === "invalid") return { ok: false };
+  if (said.kind === "set") return { ok: true, stored: said.stored };
+  return { ok: true, stored: storedOf(known) };
 }
 
 export type BookingPhoneResult =

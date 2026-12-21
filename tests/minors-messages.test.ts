@@ -35,9 +35,18 @@ test("without age, under WITH_COMPANION: the general line, in both languages", (
   assert.notEqual(en, "Hi");
 });
 
-test("no line under ALLOWED or NOT_SERVED without a companion, nor once the visit has an age", () => {
+test("without age, under NOT_SERVED: the general line that minors are not served, in both languages (#247)", () => {
+  const es = withMinorsLine("Hola", { companionName: null, customerAge: null }, "NOT_SERVED", "es");
+  assert.match(es, /^Hola\n\n/);
+  assert.match(es, /no atendemos a personas menores de edad/i);
+  const en = withMinorsLine("Hi", { companionName: null, customerAge: null }, "NOT_SERVED", "en");
+  assert.match(en, /under 18/i);
+  assert.notEqual(en, "Hi");
+});
+
+test("no line under ALLOWED, nor once the visit has an age", () => {
   assert.equal(withMinorsLine("Hola", { companionName: null, customerAge: null }, "ALLOWED", "es"), "Hola");
-  assert.equal(withMinorsLine("Hola", { companionName: null, customerAge: null }, "NOT_SERVED", "es"), "Hola");
+  assert.equal(withMinorsLine("Hola", { companionName: null, customerAge: 30 }, "NOT_SERVED", "es"), "Hola");
   assert.equal(withMinorsLine("Hola", { companionName: null, customerAge: 9 }, "WITH_COMPANION", "es"), "Hola");
   assert.equal(withMinorsLine("Hola", { companionName: null, customerAge: 30 }, "WITH_COMPANION", "es"), "Hola");
   assert.equal(withMinorsLine("Hola", {}, undefined, "es"), "Hola", "older callers: nothing changes");

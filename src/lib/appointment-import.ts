@@ -55,6 +55,8 @@ export interface ImportCoreContext {
   readonly reminderLeadMinutes: number;
   /** The business's minors policy (#177). Missing reads as ALLOWED: no warning, no companion. */
   readonly minorsPolicy?: MinorsPolicy;
+  /** The business's zone, to count an age or a year of birth with its today (#247). */
+  readonly zone?: string;
 }
 
 const MINORS_WARNING = {
@@ -119,7 +121,7 @@ function createInput(ctx: ImportCoreContext, event: any, times: EventTimes, row:
     customerName: row.name,
     customerPhone: `+${row.phoneKey}`,
     customerEmail: row.email,
-    customerAge: row.age,
+    ...row.ageFacts,
     companionName: row.companionName,
     notes: originalText(event),
     // Never used: an imported visit gets no calendar event (createAppointment stops before the calendar step).
@@ -157,7 +159,7 @@ async function checkAll(request: ImportRequest, ctx: ImportCoreContext, deps: Im
     );
     const times = unchangedTimes(read.event, row.seen);
     const isPast = times ? times.end.getTime() <= ctx.now.getTime() : false;
-    const check = times ? checkRow(row, { serviceIds, isPast, teamNumbers, minorsPolicy: ctx.minorsPolicy }) : null;
+    const check = times ? checkRow(row, { serviceIds, isPast, teamNumbers, minorsPolicy: ctx.minorsPolicy, now: ctx.now, zone: ctx.zone }) : null;
     checked.push({ request: row, readFailed: read.failed, event: read.event, times, check });
   }
   return checked;

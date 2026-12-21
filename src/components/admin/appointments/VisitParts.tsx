@@ -3,6 +3,7 @@
 // The pieces of one visit shared by the list card (AppointmentCard) and the calendar's detail panel (VisitDetail,
 // #225): the status chip, the labels, the patient with their contact, and the notes. Each place arranges them its own
 // way; what shows, and when, is written once here (and the buttons once in src/lib/visit-actions.ts).
+import { ageLineOf } from "@/lib/age-display-text";
 import OwnColorDot, { useColorName } from "./OwnColorDot";
 import type { ReactNode } from "react";
 import { AlertTriangle, CalendarCheck, CalendarDays, CalendarX2, Layers, Loader2, Mail, MapPin, Phone, ShieldAlert, User, Video, type LucideIcon } from "lucide-react";
@@ -224,7 +225,7 @@ export function VisitBadges({ appt, locale, warnings }: { readonly appt: Appoint
  * synthetic emails stay hidden in both places.
  */
 export function VisitPeople({ appt, roomy = false }: { readonly appt: AppointmentItem; readonly roomy?: boolean }) {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const titleText = appt.product?.name ?? t.agenda.consultFallback;
   const patientName = appt.customerName || appt.user?.name || t.agenda.patientFallback;
   const patientPhone = appt.customerPhone;
@@ -234,16 +235,18 @@ export function VisitPeople({ appt, roomy = false }: { readonly appt: Appointmen
     ? "flex items-center gap-2.5 min-h-11 -mx-2 px-2 rounded-lg w-full sm:w-auto"
     : "flex items-center gap-1.5 w-fit";
   const linkRow = `${contactRow} text-primary hover:underline`;
+  const ageLine = ageLineOf(appt.ageDisplay ?? null, t.agenda, lang === "en" ? "en-US" : "es-MX");
   return (
     <div className={`flex flex-col text-sm ${roomy ? "gap-0.5" : "gap-1"}`}>
       {(roomy || patientName !== titleText) && (
         <span className={`flex items-center gap-1.5 font-medium text-gray-800 dark:text-gray-200 min-w-0 ${roomy ? "text-base mb-1" : ""}`}>
           <User size={14} className="text-gray-400 shrink-0" aria-hidden="true" />
           <span className="break-words min-w-0">{patientName}</span>
-          {appt.customerAge != null && (
-            <span className="font-normal text-gray-500 dark:text-gray-400 shrink-0">{fill(t.agenda.ageYears, { age: appt.customerAge })}</span>
-          )}
         </span>
+      )}
+      {/* The age as the person gave it (#247): a year with the two ages it can mean, or the age with the day it was said. */}
+      {ageLine && (roomy || patientName !== titleText) && (
+        <span className="text-xs text-gray-500 dark:text-gray-400 break-words">{ageLine}</span>
       )}
       {appt.ageUnknown && <span className="text-xs text-gray-500 dark:text-gray-400">{t.agenda.ageUnknown}</span>}
       {appt.companionName && (

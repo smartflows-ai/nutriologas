@@ -55,10 +55,16 @@ export interface AppointmentItem {
   };
   customerEmail?: string | null;
   customerAge?: number | null;
+  /** #247: a birth year said instead of an age; the card shows it as it was given. */
+  customerBirthYear?: number | null;
+  /** How the age is shown on the card, counted by the server with the business's today (#247). */
+  ageDisplay?: import("@/lib/age-account").AgeDisplay | null;
   /** Adult who comes with a minor (#177). */
   companionName?: string | null;
   /** No age and the business has a minors policy: the card shows "edad sin registrar" (#177). */
   ageUnknown?: boolean;
+  /** The visit's age counted today (lowest it can mean); null with no data (#247). */
+  safeAge?: number | null;
   referredByKey?: string | null;
   referredByName?: string | null;
   modality?: VisitModality | null;

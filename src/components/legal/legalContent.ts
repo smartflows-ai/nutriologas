@@ -42,8 +42,8 @@ export interface LegalSubject {
 }
 
 const UPDATED = {
-  es: { lastUpdated: "Octubre 2026", effectiveDate: "29 de Octubre de 2026" },
-  en: { lastUpdated: "October 2026", effectiveDate: "October 29, 2026" },
+  es: { lastUpdated: "Diciembre 2026", effectiveDate: "21 de Diciembre de 2026" },
+  en: { lastUpdated: "December 2026", effectiveDate: "December 21, 2026" },
 };
 
 const SUPPORT_EMAIL = "soporte@newaigent.com";
@@ -118,7 +118,7 @@ export function getPrivacyPolicy(lang: Lang, subject?: LegalSubject): LegalDocum
         content: ["Tratamos solo los datos necesarios para prestar el servicio:"],
         bulletPoints: business
           ? [
-              "Identidad y contacto: nombre, teléfono (WhatsApp) y correo electrónico.",
+              "Identidad y contacto: nombre, teléfono (WhatsApp), correo electrónico y, si decides darla, tu edad o año de nacimiento (opcional).",
               "Citas: servicio, fecha y hora, motivo o notas que escribas, estado de la cita y registros de recordatorios y confirmaciones. En veterinarias, nombre y especie de la mascota.",
               "Conversaciones de WhatsApp: contenido de los mensajes, tu número, el nombre que muestra tu WhatsApp y la fecha y hora de cada mensaje.",
               "Pedidos: artículos, dirección de entrega, historial y estado.",
@@ -128,7 +128,7 @@ export function getPrivacyPolicy(lang: Lang, subject?: LegalSubject): LegalDocum
           : [
               "Cuenta e identidad: nombre, correo electrónico, teléfono (WhatsApp), nombre del dueño o responsable y contraseña protegida con un hash (bcrypt).",
               "Datos del negocio: catálogo, precios, horario de atención, logo e imágenes, y la dirección del local con sus coordenadas cuando se elige con Google Maps.",
-              "Datos de los clientes del negocio: nombre, teléfono y correo; citas (servicio, fecha, hora, motivo, estado, recordatorios y confirmaciones); nombre y especie de la mascota en veterinarias; pedidos y direcciones de entrega.",
+              "Datos de los clientes del negocio: nombre, teléfono y correo; edad o año de nacimiento (opcional); citas (servicio, fecha, hora, motivo, estado, recordatorios y confirmaciones); nombre y especie de la mascota en veterinarias; pedidos y direcciones de entrega.",
               "Conversaciones de WhatsApp: contenido de los mensajes, número de teléfono, nombre que muestra WhatsApp y fecha y hora de cada mensaje.",
               "Datos de salud, solo en negocios del sector salud: notas clínicas del profesional y respuestas a un cuestionario previo (edad, peso, estatura, alergias, medicamentos y antecedentes). Ver la sección de datos de salud.",
               "Uso del servicio: cantidad de mensajes y consumo del asistente de IA para medir el plan, dirección IP, tipo de navegador y cookies de sesión.",
@@ -325,7 +325,7 @@ export function getPrivacyPolicy(lang: Lang, subject?: LegalSubject): LegalDocum
       content: ["We handle only the data needed to provide the service:"],
       bulletPoints: business
         ? [
-            "Identity and contact: name, phone (WhatsApp) and e-mail.",
+            "Identity and contact: name, phone (WhatsApp), e-mail and, if you choose to give it, your age or year of birth (optional).",
             "Appointments: service, date and time, reason or notes you write, appointment status, and records of reminders and confirmations. For veterinary clinics, the pet's name and species.",
             "WhatsApp conversations: message content, your number, the name your WhatsApp shows, and the date and time of each message.",
             "Orders: items, delivery address, history and status.",
@@ -335,7 +335,7 @@ export function getPrivacyPolicy(lang: Lang, subject?: LegalSubject): LegalDocum
         : [
             "Account and identity: name, e-mail, phone (WhatsApp), owner or responsible person, and a password protected with a hash (bcrypt).",
             "Business data: catalog, prices, opening hours, logo and images, and the address of the premises with its coordinates when chosen with Google Maps.",
-            "Data of the business's customers: name, phone and e-mail; appointments (service, date, time, reason, status, reminders and confirmations); pet name and species at veterinary clinics; orders and delivery addresses.",
+            "Data of the business's customers: name, phone and e-mail; age or year of birth (optional); appointments (service, date, time, reason, status, reminders and confirmations); pet name and species at veterinary clinics; orders and delivery addresses.",
             "WhatsApp conversations: message content, phone number, the name WhatsApp shows, and the date and time of each message.",
             "Health data, only at health businesses: clinical notes from the professional and answers to an intake questionnaire (age, weight, height, allergies, medications and history). See the health data section.",
             "Service usage: message counts and AI assistant consumption to measure the plan, IP address, browser type and session cookies.",
