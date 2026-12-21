@@ -24,7 +24,10 @@ test("a calendar event that is not a visit shows no line, even with a channel", 
 
 test("a visit shows its line, also when it is cancelled or deleted (it is a fact of origin)", () => {
   assert.equal(shownBookingChannel({ source: "native", bookingChannel: "PANEL" }), "panel");
-  assert.equal(shownBookingChannel({ source: "native", bookingChannel: "WEB", status: "CANCELLED" }), "web");
-  assert.equal(shownBookingChannel({ source: "native", bookingChannel: "WHATSAPP", deletedAt: "2026-12-20T10:00:00.000Z" }), "whatsapp");
+  // A whole visit is passed (a variable, so its other fields are not a type error); status and deletion change nothing.
+  const cancelled = { source: "native", bookingChannel: "WEB", status: "CANCELLED" };
+  const deleted = { source: "native", bookingChannel: "WHATSAPP", deletedAt: "2026-12-20T10:00:00.000Z" };
+  assert.equal(shownBookingChannel(cancelled), "web");
+  assert.equal(shownBookingChannel(deleted), "whatsapp");
   assert.equal(shownBookingChannel({ source: "native", bookingChannel: null }), null);
 });

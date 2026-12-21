@@ -51,7 +51,7 @@ export type RecreateOutcome =
   | { readonly ok: true }
   | {
       readonly ok: false;
-      readonly code: "appointment_not_found" | "appointment_not_editable" | "date_in_past" | "calendar_event_not_linked" | "calendar_event_exists" | "calendar_event_failed";
+      readonly code: "appointment_not_found" | "appointment_not_editable" | "date_in_past" | "calendar_event_not_linked" | "calendar_event_exists" | "calendar_event_failed" | "calendar_google_required";
       readonly status: number;
     };
 
@@ -76,7 +76,7 @@ export async function recreateNativeEventCore(deps: RecreateDeps, tenantId: stri
     return { ok: false, code: "calendar_event_not_linked", status: 409 };
   }
   // The new event goes to the connected calendar: only Google is in scope (D4). Nothing is read or made otherwise.
-  if ((await deps.connectedProvider(tenantId)) !== "GOOGLE") return { ok: false, code: "calendar_event_not_linked", status: 409 };
+  if ((await deps.connectedProvider(tenantId)) !== "GOOGLE") return { ok: false, code: "calendar_google_required", status: 409 };
   const details = await deps.detailsOf(tenantId, visit);
   if (!details) return { ok: false, code: "appointment_not_found", status: 404 };
 

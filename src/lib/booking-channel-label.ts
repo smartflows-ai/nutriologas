@@ -22,9 +22,6 @@ export function bookingChannelKeyOf(channel: string | null | undefined): Booking
 export function shownBookingChannel(row: {
   readonly source?: string;
   readonly bookingChannel?: string | null;
-  // Accepted so a whole visit can be passed; neither changes the answer.
-  readonly status?: string;
-  readonly deletedAt?: string | null;
 }): BookingChannelKey | null {
   return row.source === "native" ? bookingChannelKeyOf(row.bookingChannel) : null;
 }

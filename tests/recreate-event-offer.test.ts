@@ -11,31 +11,36 @@ const imported = { source: "native", bookingChannel: "IMPORT", status: "CONFIRME
 const nativeAbsent = { source: "native", bookingChannel: "WHATSAPP", status: "PENDING", appointmentDate: FUTURE, externalEventId: "ev1", calendarMismatch: { kind: "absent" } as const };
 
 test("a visit made in the app whose event is gone is offered the button", () => {
-  assert.equal(recreateEventOffered(nativeAbsent, true, NOW), true);
+  assert.equal(recreateEventOffered(nativeAbsent, true, true, NOW), true);
 });
 
 test("D8: an imported visit alive and without a link is offered it, booked or confirmed", () => {
-  assert.equal(recreateEventOffered(imported, true, NOW), true);
-  assert.equal(recreateEventOffered({ ...imported, status: "PENDING" }, true, NOW), true);
+  assert.equal(recreateEventOffered(imported, true, true, NOW), true);
+  assert.equal(recreateEventOffered({ ...imported, status: "PENDING" }, true, true, NOW), true);
 });
 
 test("D8: an imported visit WITH a link is not offered (its case is 'No coincide')", () => {
-  assert.equal(recreateEventOffered({ ...imported, externalEventId: "ev1" }, true, NOW), false);
+  assert.equal(recreateEventOffered({ ...imported, externalEventId: "ev1" }, true, true, NOW), false);
 });
 
 test("not offered to someone who cannot move visits", () => {
-  assert.equal(recreateEventOffered(imported, false, NOW), false);
-  assert.equal(recreateEventOffered(nativeAbsent, false, NOW), false);
+  assert.equal(recreateEventOffered(imported, false, true, NOW), false);
+  assert.equal(recreateEventOffered(nativeAbsent, false, true, NOW), false);
 });
 
 test("not offered for a cancelled, attended, no-show, past or deleted visit", () => {
-  for (const status of ["CANCELLED", "COMPLETED", "NO_SHOW"]) assert.equal(recreateEventOffered({ ...imported, status }, true, NOW), false);
-  assert.equal(recreateEventOffered({ ...imported, appointmentDate: "2026-12-20T17:00:00.000Z" }, true, NOW), false);
-  assert.equal(recreateEventOffered({ ...imported, deletedAt: "2026-12-20T10:00:00.000Z" }, true, NOW), false);
+  for (const status of ["CANCELLED", "COMPLETED", "NO_SHOW"]) assert.equal(recreateEventOffered({ ...imported, status }, true, true, NOW), false);
+  assert.equal(recreateEventOffered({ ...imported, appointmentDate: "2026-12-20T17:00:00.000Z" }, true, true, NOW), false);
+  assert.equal(recreateEventOffered({ ...imported, deletedAt: "2026-12-20T10:00:00.000Z" }, true, true, NOW), false);
 });
 
 test("not offered for a calendar event row, or a visit made in the app that is only moved or has no link", () => {
-  assert.equal(recreateEventOffered({ ...imported, source: "google" }, true, NOW), false);
-  assert.equal(recreateEventOffered({ ...nativeAbsent, calendarMismatch: { kind: "time", eventStart: FUTURE, eventEnd: FUTURE } }, true, NOW), false);
-  assert.equal(recreateEventOffered({ ...nativeAbsent, calendarMismatch: undefined, externalEventId: null }, true, NOW), false);
+  assert.equal(recreateEventOffered({ ...imported, source: "google" }, true, true, NOW), false);
+  assert.equal(recreateEventOffered({ ...nativeAbsent, calendarMismatch: { kind: "time", eventStart: FUTURE, eventEnd: FUTURE } }, true, true, NOW), false);
+  assert.equal(recreateEventOffered({ ...nativeAbsent, calendarMismatch: undefined, externalEventId: null }, true, true, NOW), false);
+});
+
+test("not offered unless the connected calendar is Google (Outlook, none, or not yet known)", () => {
+  assert.equal(recreateEventOffered(imported, true, false, NOW), false);
+  assert.equal(recreateEventOffered(nativeAbsent, true, false, NOW), false);
 });

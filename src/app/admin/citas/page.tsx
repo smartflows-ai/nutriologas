@@ -500,7 +500,7 @@ function CitasContent() {
       <MismatchFix event={appt} {...mismatchFixProps} />
     ) : nativeFixEventOf(appt) ? (
       <MismatchFix native event={nativeFixEventOf(appt)!} {...mismatchFixProps} />
-    ) : recreateEventOffered(appt, canEdit, new Date()) ? (
+    ) : recreateEventOffered(appt, canEdit, calendarAccount?.provider === "GOOGLE", new Date()) ? (
       // The event is gone (D6), or an imported visit has none (D8): only a person's press makes it again (#245).
       <RecreateEvent
         visitId={appt.id}

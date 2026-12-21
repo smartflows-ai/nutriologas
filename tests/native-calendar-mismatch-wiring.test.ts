@@ -77,7 +77,7 @@ test("D7: only an edit of the time or the length reads the event first, and a fa
 
 test("D6: the button 'Crear el evento de nuevo' shows only on the absent warning, to someone who can move visits, and asks first", () => {
   const page = read("src/app/admin/citas/page.tsx");
-  assert.match(page, /recreateEventOffered\(appt, canEdit, new Date\(\)\) \? \([\s\S]{0,260}<RecreateEvent/);
+  assert.match(page, /recreateEventOffered\(appt, canEdit, calendarAccount\?\.provider === "GOOGLE", new Date\(\)\) \? \([\s\S]{0,260}<RecreateEvent/);
   const button = read("src/components/admin/appointments/RecreateEvent.tsx");
   assert.match(button, /fetch\(`\/api\/appointments\/\$\{visitId\}\/calendar-event`, \{ method: "POST" \}\)/);
   assert.match(button, /role="dialog"/);

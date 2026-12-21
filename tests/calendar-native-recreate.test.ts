@@ -128,7 +128,7 @@ test("the link write fails: the event just created is removed and the visit keep
 test("the connected calendar is not Google (or none): nothing is read or created", async () => {
   for (const provider of ["MICROSOFT", null]) {
     const { deps, calls } = fakes({ old: null, provider });
-    assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_event_not_linked", status: 409 });
+    assert.deepEqual(await recreateNativeEventCore(deps, "t1", "v1", NOW), { ok: false, code: "calendar_google_required", status: 409 });
     assert.deepEqual(calls, ["find t1 v1"]);
   }
 });
@@ -170,8 +170,8 @@ test("D8: cancelled, attended, past or deleted: refused before Google; Outlook o
     [{ visit: { ...IMPORTED_NO_EVENT, status: "NO_SHOW" } }, "appointment_not_editable", 409],
     [{ visit: { ...IMPORTED_NO_EVENT, appointmentDate: new Date("2026-12-20T17:00:00.000Z") } }, "date_in_past", 400],
     [{ visit: null }, "appointment_not_found", 404],
-    [{ visit: IMPORTED_NO_EVENT, provider: "MICROSOFT" }, "calendar_event_not_linked", 409],
-    [{ visit: IMPORTED_NO_EVENT, provider: null }, "calendar_event_not_linked", 409],
+    [{ visit: IMPORTED_NO_EVENT, provider: "MICROSOFT" }, "calendar_google_required", 409],
+    [{ visit: IMPORTED_NO_EVENT, provider: null }, "calendar_google_required", 409],
   ];
   for (const [opts, code, status] of cases) {
     const { deps, calls } = fakes(opts);

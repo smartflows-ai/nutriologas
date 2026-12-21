@@ -2475,6 +2475,7 @@ export interface Translations {
     calendar_time_failed: string;
     calendar_event_exists: string;
     calendar_event_failed: string;
+    calendar_google_required: string;
     // Ticket #103: visits created, edited, deleted and restored from /admin/citas.
     name_required: string;
     full_name_required: string;

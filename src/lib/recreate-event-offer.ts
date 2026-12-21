@@ -17,9 +17,10 @@ export interface OfferVisit {
   readonly calendarMismatch?: NativeMismatch;
 }
 
-/** The button shows to someone who can move visits, for a live visit still to come that is booked or confirmed. */
-export function recreateEventOffered(visit: OfferVisit, canEdit: boolean, now: Date): boolean {
-  if (!canEdit || visit.source !== "native" || visit.deletedAt) return false;
+/** The button shows to someone who can move visits, with Google connected, for a live visit still to come that is booked or confirmed. */
+export function recreateEventOffered(visit: OfferVisit, canEdit: boolean, googleConnected: boolean, now: Date): boolean {
+  // Only Google is in scope (D4): with Outlook, none, or the account not read yet, no button.
+  if (!canEdit || !googleConnected || visit.source !== "native" || visit.deletedAt) return false;
   if (!OFFERED_STATUSES.includes(visit.status) || new Date(visit.appointmentDate).getTime() <= now.getTime()) return false;
   // D8: imported, alive, and with no event link at all. With a link its case is the "No coincide" warning.
   if (isImported(visit)) return !visit.externalEventId;
