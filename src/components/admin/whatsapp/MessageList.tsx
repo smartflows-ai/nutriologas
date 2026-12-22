@@ -28,15 +28,20 @@ interface Props {
   contactName: string;
   highlightId: string | null;
   onJump: (messageId: string) => void;
+  /** Rule 7: which messages the panel may react to, how to react, and whether a reaction is on its way. */
+  canReact: (msg: any) => boolean;
+  onReact: (msg: any, emoji: string) => void;
+  reactBusy: boolean;
 }
 
 export default function MessageList({
-  shownMessages, dayStarts, dividerAt, dividerCount, now, zone, dayWords, containerRef, endRef, onScroll, onRetry, onMediaChanged, pillsOf, originalOf, contactName, highlightId, onJump,
+  shownMessages, dayStarts, dividerAt, dividerCount, now, zone, dayWords, containerRef, endRef, onScroll, onRetry, onMediaChanged, pillsOf, originalOf, contactName, highlightId, onJump, canReact, onReact, reactBusy,
 }: Props) {
   const { lang } = useTranslation();
   return (
     <div
       ref={containerRef}
+      data-message-scroll
       onScroll={onScroll}
       className="flex-1 overflow-y-auto scrollbar-slim px-3 py-4 md:p-6 space-y-1.5 md:space-y-2 bg-gray-50 dark:bg-gray-950"
     >
@@ -56,6 +61,9 @@ export default function MessageList({
             contactName={contactName}
             highlighted={!!msg.id && msg.id === highlightId}
             onJump={onJump}
+            canReact={canReact(msg)}
+            onReact={onReact}
+            reactBusy={reactBusy}
           />
         </div>
         </Fragment>

@@ -2,6 +2,7 @@
 // src/components/admin/whatsapp/ChatBubble.tsx
 // One message of the open chat: the file (if any), its text, the time, and the sending or failed state with its retry.
 // With a file, its caption shows and the marker ("[Imagen]") never does (#182, bubbleTextOf).
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Clock } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -12,6 +13,7 @@ import { bubbleTextOf } from "@/components/admin/whatsapp/media/media-view";
 import { parseWhatsAppToMarkdown } from "@/components/admin/whatsapp/chat-text";
 import { QuoteBox } from "@/components/admin/whatsapp/QuoteBox";
 import { ReactionPills } from "@/components/admin/whatsapp/ReactionPills";
+import { ReactionPicker } from "@/components/admin/whatsapp/ReactionPicker";
 import type { QuoteView, ReactionPill } from "@/lib/chat-reactions";
 
 interface Props {
@@ -27,16 +29,61 @@ interface Props {
   /** Flashes for a moment after a quote box jumped here. */
   highlighted: boolean;
   onJump: (messageId: string) => void;
+  /** The panel may react to this message (rule 7): it has a real WhatsApp id and the chat has a phone number. */
+  canReact: boolean;
+  onReact: (msg: any, emoji: string) => void;
+  reactBusy: boolean;
 }
 
-export default function ChatBubble({ msg, zone, onRetry, onMediaChanged, quote, pills, contactName, highlighted, onJump }: Props) {
+/** A touch held this long on a bubble opens the row of reactions (the hover button does not exist on a phone). */
+const LONG_PRESS_MS = 450;
+/** The row opens under the bubble when the bubble is closer than this to the top of the scrolling area. */
+const ROOM_ABOVE_PX = 64;
+
+export default function ChatBubble({ msg, zone, onRetry, onMediaChanged, quote, pills, contactName, highlighted, onJump, canReact, onReact, reactBusy }: Props) {
   const { t, lang } = useTranslation();
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [below, setBelow] = useState(false);
+  const myReaction = pills.find((pill) => pill.mine)?.emoji ?? "";
+
+  const setOpen = (open: boolean) => {
+    if (open && bubbleRef.current) {
+      const bubble = bubbleRef.current.getBoundingClientRect();
+      const area = bubbleRef.current.closest("[data-message-scroll]")?.getBoundingClientRect();
+      setBelow(bubble.top - (area?.top ?? 0) < ROOM_ABOVE_PX);
+    }
+    setPickerOpen(open);
+  };
+  const clearPress = () => {
+    if (pressTimer.current) clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+  };
+  useEffect(() => clearPress, []);
   return (
     <div className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'} ${pills.length > 0 ? 'pb-3' : ''}`}>
       {/* Flat, in the business's own color (ticket #250, rule 1): a sent bubble is a light tint of the theme color with dark
           text, a received one is neutral. The neutral hairline keeps a sent bubble visible when the color is very light
           or very dark. The corner of the sender is tighter, like a chat tail. */}
-      <div className={`relative max-w-[85%] md:max-w-[75%] px-3 py-2 rounded-xl text-sm border ${highlighted ? 'ring-2 ring-gray-900/40 dark:ring-white/60' : ''} ${msg.sendState === "failed" ? 'border-dashed' : ''} ${msg.fromMe ? 'bg-primary/25 dark:bg-primary/40 text-gray-900 dark:text-gray-50 border-black/10 dark:border-white/20 rounded-tr-sm' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-50 border-gray-200 dark:border-gray-700 rounded-tl-sm'}`}>
+      <div
+        ref={bubbleRef}
+        onTouchStart={canReact ? () => { clearPress(); pressTimer.current = setTimeout(() => setOpen(true), LONG_PRESS_MS); } : undefined}
+        onTouchEnd={canReact ? clearPress : undefined}
+        onTouchMove={canReact ? clearPress : undefined}
+        onTouchCancel={canReact ? clearPress : undefined}
+        className={`group relative max-w-[85%] md:max-w-[75%] px-3 py-2 rounded-xl text-sm border ${highlighted ? 'ring-2 ring-gray-900/40 dark:ring-white/60' : ''} ${msg.sendState === "failed" ? 'border-dashed' : ''} ${msg.fromMe ? 'bg-primary/25 dark:bg-primary/40 text-gray-900 dark:text-gray-50 border-black/10 dark:border-white/20 rounded-tr-sm' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-50 border-gray-200 dark:border-gray-700 rounded-tl-sm'}`}>
+        {canReact && (
+          <ReactionPicker
+            open={pickerOpen}
+            onOpenChange={setOpen}
+            below={below}
+            fromMe={!!msg.fromMe}
+            current={myReaction}
+            busy={reactBusy}
+            onPick={(emoji) => onReact(msg, emoji)}
+          />
+        )}
         {quote && <QuoteBox view={quote} contactName={contactName} onJump={onJump} />}
         {msg.media && <MediaBubble media={msg.media} onChanged={onMediaChanged} />}
         {/* With a file, its caption shows and the marker ("[Imagen]") never does (#182, bubbleTextOf). */}

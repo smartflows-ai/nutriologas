@@ -1074,6 +1074,13 @@ export interface Translations {
       quoteNoText: string;
       quoteJump: string;
       reactionLabel: string;
+      reactToMessage: string;
+      reactNameThumbsUp: string;
+      reactNameHeart: string;
+      reactNameLaugh: string;
+      reactNameSurprised: string;
+      reactNameSad: string;
+      reactNameThanks: string;
       sendMessage: string;
       notConnected: string;
       notConnectedDesc: string;
@@ -2473,6 +2480,8 @@ export interface Translations {
     reminder_in_quiet_hours: string;
     whatsapp_message_required: string;
     whatsapp_send_failed: string;
+    whatsapp_react_failed: string;
+    whatsapp_react_unavailable: string;
     whatsapp_invalid_body: string;
     not_bookable: string;
     phone_required: string;

@@ -6,9 +6,10 @@
 import { prisma } from "@/lib/db";
 import { DEFAULT_TIME_ZONE, clinicTimeOf } from "@/lib/clinic-time";
 import { DEFAULT_QUIET_END_MIN, DEFAULT_QUIET_START_MIN, isWithinQuietHours, minutesOfDay } from "@/lib/wa-pacing";
-import { evolutionConfigFromEnv, instanceKeyOf, sendText as evolutionSendText, typingDelayMs } from "@/lib/messaging/evolution-adapter";
+import { evolutionConfigFromEnv, instanceKeyOf, sendReaction as evolutionSendReaction, sendText as evolutionSendText, typingDelayMs } from "@/lib/messaging/evolution-adapter";
 import { breakerAfterFailure, breakerAfterSuccess, type AttemptError } from "@/lib/messaging/delivery";
 import type { Gateway, GatewayContext, OutboxStore, SendTextOutcome } from "@/lib/messaging/service";
+import type { ReactionGateway, SendReactionOutcome } from "@/lib/messaging/reaction";
 import type { RiskState } from "@/lib/messaging/policy";
 
 const JID_SUFFIX = "@s.whatsapp.net";
@@ -148,5 +149,19 @@ export const prismaGateway: Gateway = {
           : {}),
       },
     });
+  },
+};
+
+/** The gateway of the panel's reactions (ticket #250): the same instance, state and breaker; only the call differs. */
+export const prismaReactionGateway: ReactionGateway = {
+  ...prismaGateway,
+  async sendReaction(tenantId, to, key, emoji): Promise<SendReactionOutcome> {
+    const cfg = evolutionConfigFromEnv();
+    const app = await instanceOf(tenantId);
+    const instance = app?.waInstanceName ?? app?.waInstanceId ?? null;
+    if (!cfg || !app || !instance) return { ok: false, error: { kind: "unavailable" } };
+    const res = await evolutionSendReaction(cfg, { instance, apiKey: instanceKeyOf(app.accessToken, cfg.globalKey), key, reaction: emoji });
+    if (res.ok) return { ok: true, messageId: res.messageId };
+    return { ok: false, error: attemptErrorOf(res) };
   },
 };

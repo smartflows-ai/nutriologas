@@ -13,6 +13,7 @@ import { useChatRead } from "@/components/admin/whatsapp/useChatRead";
 import { useNewMessageSound } from "@/components/admin/whatsapp/useNewMessageSound";
 import { dayStartIndexes } from "@/lib/chat-day-labels";
 import { groupChatMessages } from "@/lib/chat-reactions";
+import { isReactableChatJid, reactableKeyOf } from "@/lib/chat-react-rules";
 import { unreadDividerIndex } from "@/lib/chat-unread";
 import { DEFAULT_TIME_ZONE } from "@/lib/clinic-time";
 import { translateApiError } from "@/i18n/validation";
@@ -361,6 +362,37 @@ function WhatsAppPageContent() {
     void deliverMessage(selectedChat.id, text, tempId);
   };
 
+  // #250 rule 7: a person of the team reacts to a message from the panel. Nothing is drawn before the server says yes:
+  // the pill comes back with the reloaded list, so a failed reaction leaves nothing behind.
+  const [reactBusy, setReactBusy] = useState(false);
+  const canReactTo = (msg: any) =>
+    !!selectedChat && isReactableChatJid(selectedChat.remoteJid) && !msg.sendState && reactableKeyOf(msg) !== null;
+  const reactToMessageOnScreen = async (msg: any, emoji: string) => {
+    if (!selectedChat || reactBusy) return;
+    setReactBusy(true);
+    try {
+      const res = await fetch(`/api/apps/whatsapp/chats/${selectedChat.id}/react`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: msg.id, emoji }),
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => null);
+        setNotificationState({
+          title: t.whatsappUi.errorTitle,
+          message: translateApiError(t, error?.error) || t.crm.whatsapp.help.actionError,
+          type: "error",
+        });
+        return;
+      }
+      await fetchMessages(selectedChat.id);
+    } catch {
+      setNotificationState({ title: t.whatsappUi.errorTitle, message: t.crm.whatsapp.help.actionError, type: "error" });
+    } finally {
+      setReactBusy(false);
+    }
+  };
+
   const requestDeleteChat = (chat: any) => {
     setConfirmDelete({ chat });
   };
@@ -550,6 +582,9 @@ function WhatsAppPageContent() {
                   contactName={selectedChat.pushName || t.whatsappUi.client}
                   highlightId={highlightId}
                   onJump={jumpToMessage}
+                  canReact={canReactTo}
+                  onReact={(msg, emoji) => void reactToMessageOnScreen(msg, emoji)}
+                  reactBusy={reactBusy}
                 />
 
                 {/* Composer: the owner can write to the contact; sending pauses the bot */}
