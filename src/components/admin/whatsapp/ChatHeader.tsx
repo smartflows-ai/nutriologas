@@ -4,6 +4,7 @@
 // for this contact. On phones the bot state shows only as the switch's title; every tap target is 44 px there.
 import { CalendarPlus, ChevronLeft, User } from "lucide-react";
 import { useTranslation } from "@/i18n";
+import { PRIMARY_EDGE } from "@/components/admin/whatsapp/look";
 
 interface Props {
   selectedChat: any;
@@ -27,7 +28,7 @@ export default function ChatHeader({ selectedChat, botOn, botBusy, canNewVisit, 
       >
         <ChevronLeft className="w-6 h-6" aria-hidden="true" />
       </button>
-      <div className="hidden sm:flex w-10 h-10 bg-gray-100 dark:bg-gray-800 rounded-full items-center justify-center text-primary shrink-0">
+      <div className="hidden sm:flex w-10 h-10 bg-gray-200 dark:bg-gray-800 rounded-full items-center justify-center text-gray-700 dark:text-gray-200 shrink-0">
         <User className="w-5 h-5" aria-hidden="true" />
       </div>
       <div className="min-w-0">
@@ -55,7 +56,7 @@ export default function ChatHeader({ selectedChat, botOn, botBusy, canNewVisit, 
           title={botOn ? t.crm.whatsapp.botOnState : t.crm.whatsapp.botOffState}
           onClick={onToggleBot}
           disabled={botBusy}
-          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${botOn ? 'bg-primary' : 'bg-gray-300 dark:bg-gray-700'}`}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${botOn ? `bg-primary ${PRIMARY_EDGE}` : 'bg-gray-300 dark:bg-gray-700'}`}
         >
           <span className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${botOn ? 'translate-x-5' : 'translate-x-0.5'}`} />
         </button>

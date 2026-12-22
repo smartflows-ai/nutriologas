@@ -6,6 +6,7 @@ import type { RefObject } from "react";
 import { BotOff, Send } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { pausesBot, isHelpReason } from "@/lib/help-reasons";
+import { PRIMARY_EDGE } from "@/components/admin/whatsapp/look";
 
 interface Props {
   selectedChat: any;
@@ -64,14 +65,14 @@ export default function Composer({ selectedChat, botOn, botBusy, draft, setDraft
           ref={composerRef}
           placeholder={t.crm.whatsapp.composerPlaceholder}
           aria-label={t.crm.whatsapp.composerPlaceholder}
-          className="flex-1 resize-none rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2.5 sm:py-2 text-base sm:text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
+          className="flex-1 resize-none rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2.5 sm:py-2 text-base sm:text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
         />
         <button
           type="submit"
           disabled={!draft.trim()}
           aria-label={t.crm.whatsapp.sendMessage}
           title={t.crm.whatsapp.sendMessage}
-          className="shrink-0 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-2.5 flex items-center justify-center rounded-lg bg-primary text-[color:var(--on-primary)] hover:opacity-90 transition-opacity disabled:opacity-50"
+          className={`shrink-0 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-2.5 flex items-center justify-center rounded-xl bg-primary text-[color:var(--on-primary)] hover:opacity-90 transition-opacity disabled:opacity-50 ${PRIMARY_EDGE}`}
         >
           <Send className="w-4 h-4" aria-hidden="true" />
         </button>

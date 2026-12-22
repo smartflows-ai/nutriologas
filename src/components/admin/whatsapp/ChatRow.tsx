@@ -11,6 +11,7 @@ import { UnreadBadge } from "@/components/admin/whatsapp/ChatMarkers";
 import HelpRowBadge from "@/components/admin/whatsapp/HelpRowBadge";
 import { HELP_BAR_CLASS, HELP_COUNT_CLASS } from "@/components/admin/whatsapp/helpTone";
 import { parseWhatsAppToMarkdown } from "@/components/admin/whatsapp/chat-text";
+import { PRIMARY_EDGE } from "@/components/admin/whatsapp/look";
 
 interface Props {
   chat: any;
@@ -36,7 +37,7 @@ export default function ChatRow({ chat, selected, viewerId, now, zone, dayWords,
         className={`w-full p-4 pr-12 flex items-center gap-3 transition-colors text-left ${selected ? 'bg-gray-100 dark:bg-gray-800' : 'hover:bg-gray-50 dark:hover:bg-gray-800/60'}`}
       >
         <div className="relative flex-shrink-0">
-          <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center text-gray-400 dark:text-gray-500">
+          <div className={`w-12 h-12 bg-gray-200 dark:bg-gray-800 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 ${selected ? 'bg-white dark:bg-gray-900' : ''}`}>
             <User className="w-6 h-6" />
           </div>
           {customerWroteAgain(chat) && (
@@ -45,7 +46,7 @@ export default function ChatRow({ chat, selected, viewerId, now, zone, dayWords,
             </span>
           )}
           {viewerId && chat.assignedToId === viewerId && (
-            <span title={t.crm.whatsapp.help.assignedToYou} aria-label={t.crm.whatsapp.help.assignedToYou} className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full ring-2 ring-white dark:ring-gray-900 bg-primary text-[color:var(--on-primary)] flex items-center justify-center">
+            <span title={t.crm.whatsapp.help.assignedToYou} aria-label={t.crm.whatsapp.help.assignedToYou} className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full ring-2 ring-white dark:ring-gray-900 bg-primary text-[color:var(--on-primary)] flex items-center justify-center ${PRIMARY_EDGE}`}>
               <UserCheck size={11} aria-hidden="true" />
             </span>
           )}
@@ -54,7 +55,7 @@ export default function ChatRow({ chat, selected, viewerId, now, zone, dayWords,
           <div className="flex items-center gap-2">
             <p className="flex-1 min-w-0 font-semibold text-gray-900 dark:text-white truncate">{chat.pushName || chat.remoteJid.split('@')[0]}</p>
             {chat.lastMessageAt && (
-              <span className={`text-xs shrink-0 ${chat.unreadCount > 0 ? "text-primary font-semibold" : "text-gray-500 dark:text-gray-400"}`}>
+              <span className={`text-xs shrink-0 ${chat.unreadCount > 0 ? "text-gray-900 dark:text-white font-semibold" : "text-gray-500 dark:text-gray-400"}`}>
                 {listTimeLabelOf(chat.lastMessageAt, now, zone, lang, dayWords)}
               </span>
             )}
@@ -73,22 +74,25 @@ export default function ChatRow({ chat, selected, viewerId, now, zone, dayWords,
               {t.crm.whatsapp.botBadge}
             </span>
           )}
-          <div className="text-sm text-gray-500 line-clamp-1 break-all">
-            <ReactMarkdown
-              components={{
-                p: ({node, ...props}) => <span {...props} />,
-                strong: ({node, ...props}) => <strong className="font-semibold text-gray-700 dark:text-gray-200" {...props} />,
-                em: ({node, ...props}) => <em className="italic" {...props} />,
-                br: () => <span className="mx-1 text-gray-300">·</span>,
-                ul: ({node, ...props}) => <span {...props} />,
-                li: ({node, ...props}) => <span className="mr-1" {...props} />
-              }}
-            >
-              {parseWhatsAppToMarkdown(chat.lastMessage || "")}
-            </ReactMarkdown>
+          {/* The third line: the preview, and the unread count at its end so the help reason above keeps the full width. */}
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0 text-sm text-gray-500 dark:text-gray-400 line-clamp-1 break-all">
+              <ReactMarkdown
+                components={{
+                  p: ({node, ...props}) => <span {...props} />,
+                  strong: ({node, ...props}) => <strong className="font-semibold text-gray-700 dark:text-gray-200" {...props} />,
+                  em: ({node, ...props}) => <em className="italic" {...props} />,
+                  br: () => <span className="mx-1 text-gray-300">·</span>,
+                  ul: ({node, ...props}) => <span {...props} />,
+                  li: ({node, ...props}) => <span className="mr-1" {...props} />
+                }}
+              >
+                {parseWhatsAppToMarkdown(chat.lastMessage || "")}
+              </ReactMarkdown>
+            </div>
+            <UnreadBadge count={chat.unreadCount ?? 0} />
           </div>
         </div>
-        <UnreadBadge count={chat.unreadCount ?? 0} />
       </button>
       {canDeleteChat && <button
         onClick={(e) => { e.stopPropagation(); onDelete(chat); }}

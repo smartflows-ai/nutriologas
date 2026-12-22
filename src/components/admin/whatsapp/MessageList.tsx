@@ -31,7 +31,7 @@ export default function MessageList({
     <div
       ref={containerRef}
       onScroll={onScroll}
-      className="flex-1 overflow-y-auto scrollbar-slim px-3 py-4 md:p-6 space-y-3 md:space-y-4 bg-gray-50 dark:bg-gray-950"
+      className="flex-1 overflow-y-auto scrollbar-slim px-3 py-4 md:p-6 space-y-1.5 md:space-y-2 bg-gray-50 dark:bg-gray-950"
     >
       {shownMessages.map((msg, i) => (
         <Fragment key={msg.id || i}>

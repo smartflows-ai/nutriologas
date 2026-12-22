@@ -45,9 +45,9 @@ export default function WhatsAppHeader({ phone, activeTab, onSelectTab, chatList
             onClick={() => onSelectTab(id)}
             aria-current={activeTab === id ? "page" : undefined}
             title={label}
-            className={`min-w-0 sm:shrink-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 min-h-11 px-1 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg border text-sm font-medium sm:whitespace-nowrap transition-colors ${activeTab === id ? 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-primary' : 'border-transparent text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-900'}`}
+            className={`min-w-0 sm:shrink-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 min-h-11 px-1 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg border text-sm font-medium sm:whitespace-nowrap transition-colors ${activeTab === id ? 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white' : 'border-transparent text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-900'}`}
           >
-            <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <Icon className={`w-4 h-4 shrink-0 ${activeTab === id ? "text-primary" : ""}`} aria-hidden="true" />
             <span className="sm:hidden text-[11px] leading-tight max-w-full truncate">{short}</span>
             <span className="hidden sm:inline">{label}</span>
           </button>

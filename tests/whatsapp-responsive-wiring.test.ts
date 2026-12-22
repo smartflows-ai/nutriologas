@@ -45,7 +45,7 @@ test("tabs on phones: four across the width, each icon with its short name below
 test("open chat on phones: a labelled back button, the bot state only as the switch's title, 44px targets", () => {
   assert.match(CHAT_HEAD, /aria-label=\{t\.crm\.whatsapp\.backToChats\}/);
   assert.match(CHAT_HEAD, /<span className="hidden sm:inline text-xs[^"]*">\{botOn \?/);
-  assert.match(COMPOSER, /min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-2\.5 flex items-center justify-center rounded-lg bg-primary/);
+  assert.match(COMPOSER, /min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-2\.5 flex items-center justify-center rounded-xl bg-primary/);
 });
 
 test("dark mode: every gray border and the avatar circle have a dark variant", () => {
@@ -53,7 +53,7 @@ test("dark mode: every gray border and the avatar circle have a dark variant", (
     (line) => /border-gray-(50|100|200)\b/.test(line) && !/dark:border-gray-/.test(line),
   );
   assert.deepEqual(lightOnly, []);
-  assert.match(ROW, /w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-full/);
+  assert.match(ROW, /w-12 h-12 bg-gray-200 dark:bg-gray-800 rounded-full/);
   // The list row no longer paints a dark background outside hover.
   assert.doesNotMatch(SCREEN, /hover:bg-gray-50 dark:bg-gray-950/);
 });

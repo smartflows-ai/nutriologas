@@ -22,7 +22,10 @@ export default function ChatBubble({ msg, zone, onRetry, onMediaChanged }: Props
   const { t, lang } = useTranslation();
   return (
     <div className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'}`}>
-      <div className={`max-w-[85%] md:max-w-[75%] px-4 py-2 rounded-xl text-sm shadow-sm ${msg.fromMe ? 'bg-primary text-[color:var(--on-primary)] rounded-tr-none' : 'bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100 rounded-tl-none border border-gray-100 dark:border-gray-800'}`}>
+      {/* Flat, in the business's own color (ticket #250, rule 1): a sent bubble is a light tint of the theme color with dark
+          text, a received one is neutral. The neutral hairline keeps a sent bubble visible when the color is very light
+          or very dark. The corner of the sender is tighter, like a chat tail. */}
+      <div className={`max-w-[85%] md:max-w-[75%] px-3 py-2 rounded-xl text-sm border ${msg.sendState === "failed" ? 'border-dashed' : ''} ${msg.fromMe ? 'bg-primary/25 dark:bg-primary/40 text-gray-900 dark:text-gray-50 border-black/10 dark:border-white/20 rounded-tr-sm' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-50 border-gray-200 dark:border-gray-700 rounded-tl-sm'}`}>
         {msg.media && <MediaBubble media={msg.media} onChanged={onMediaChanged} />}
         {/* With a file, its caption shows and the marker ("[Imagen]") never does (#182, bubbleTextOf). */}
         {bubbleTextOf(msg.content, msg.media ?? null) !== null && (
@@ -47,7 +50,7 @@ export default function ChatBubble({ msg, zone, onRetry, onMediaChanged }: Props
           </ReactMarkdown>
         </div>
         )}
-        <p role={msg.sendState === "failed" ? "alert" : undefined} className={`text-xs mt-1 text-right ${msg.fromMe ? 'text-[color:var(--on-primary)] opacity-80' : 'text-gray-400'}`}>
+        <p role={msg.sendState === "failed" ? "alert" : undefined} className={`text-[11px] leading-none mt-1.5 text-right ${msg.fromMe ? 'text-gray-700 dark:text-gray-200' : 'text-gray-500 dark:text-gray-400'}`}>
           {new Date(msg.timestamp).toLocaleTimeString(localeFor(lang), { hour: '2-digit', minute: '2-digit', timeZone: zone })}
           {msg.sendState === "sending" && (
             <span className="inline-flex items-center gap-1 ml-2"><Clock size={12} aria-hidden="true" />{t.crm.whatsapp.sendingMessage}</span>
