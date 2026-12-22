@@ -984,6 +984,9 @@ export interface Translations {
         retry: string;
         kindImage: string;
         kindAudio: string;
+        voicePlay: string;
+        voicePause: string;
+        voicePosition: string;
         kindVideo: string;
         kindDocument: string;
         kindSticker: string;
