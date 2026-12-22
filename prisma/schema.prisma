@@ -326,6 +326,12 @@ model WhatsAppMessage {
   fromMe    Boolean  @default(false)
   timestamp DateTime @default(now())
   media     WhatsAppMedia?
+  // Links to other messages (prisma/sql/46-message-quote-reaction). All optional: a message from before has none.
+  quotedKeyId     String? // WhatsApp id of the message this one answers
+  quotedPreview   String? @db.VarChar(200) // short text of that message
+  quotedFromMe    Boolean? // true: the business wrote the quoted message; false: the contact; null: unknown
+  reactionToKeyId String? // WhatsApp id of the message a reaction is stuck to
+  waKeyId         String? // real WhatsApp key of a bot reply, noted from its echo
 
   @@unique([tenantId, keyId])
   @@index([tenantId])

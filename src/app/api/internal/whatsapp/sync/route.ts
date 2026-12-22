@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { answeredPatch, ownerTookOverPatch, resolvePatch } from "@/lib/help-actions";
 import { isOptOut } from "@/lib/wa-optout";
 import { messageContentOf } from "@/lib/wa-message-content";
+import { echoPatchOf, messageLinksOf } from "@/lib/wa-message-links";
 import { fetchMediaAtArrival, noteMediaFromSync } from "@/lib/wa-media-data";
 import { mediaStoreConfigured } from "@/lib/wa-media-storage";
 import { OPTED_OUT_PAUSE } from "@/lib/help-actions";
@@ -52,6 +53,9 @@ export async function POST(req: NextRequest) {
 
     // Extraer contenido del mensaje
     const content = messageContentOf(data.message);
+    // #250: the message it answers (a quote) or the message a reaction is stuck to. contextInfo is read inside the
+    // message and outside it (data.contextInfo).
+    const links = messageLinksOf(data.message, data.contextInfo, remoteJid);
 
     // A bot reply to a patient who opted out was blocked by the send route and never delivered: it is not stored, so
     // the chat history and the last message do not show it (QA 2026-11-20).
@@ -132,9 +136,17 @@ export async function POST(req: NextRequest) {
               content,
               timestamp: { gte: new Date(Date.now() - 60_000) },
             },
-            select: { id: true },
+            select: { id: true, waKeyId: true },
           });
       isEcho = !!alreadyStored || !!botRecord;
+      // #250: the echo of a bot reply carries the real WhatsApp key. It is noted on the bot's own row (no new row), so
+      // a reaction or a quote that points to this message finds it.
+      const echoPatch = botRecord ? echoPatchOf(botRecord, keyId) : null;
+      if (botRecord && echoPatch) {
+        await prisma.whatsAppMessage.update({ where: { id: botRecord.id }, data: echoPatch }).catch((error: unknown) =>
+          console.error("[whatsapp/sync] echo key note failed", error instanceof Error ? error.name : "error"),
+        );
+      }
     }
     // A reaction is not a written message, so it never pauses the bot.
     const isReaction = !!data.message?.reactionMessage;
@@ -160,6 +172,10 @@ export async function POST(req: NextRequest) {
               fromMe,
               timestamp,
               type: isReaction ? REACTION_MESSAGE_TYPE : data.message?.imageMessage ? "image" : "text",
+              quotedKeyId: links.quotedKeyId,
+              quotedPreview: links.quotedPreview,
+              quotedFromMe: links.quotedFromMe,
+              reactionToKeyId: links.reactionToKeyId,
             },
             select: { id: true },
           });
