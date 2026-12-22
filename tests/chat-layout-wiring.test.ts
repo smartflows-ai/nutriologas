@@ -66,14 +66,17 @@ test("the open-chat marker is set only while a chat is open in the chats tab", (
   assert.match(PAGE, /data-chat-open=\{activeTab === "chats" && selectedChat \? "" : undefined\}/);
 });
 
-test("the three tabs that are not Chats get today's frame back inside: same width, centered", () => {
+test("Confirmaciones and Configuración get today's frame back inside (same width, centered); Mensajes uses the whole width", () => {
   assert.match(PAGE, /const FRAMED_TAB = "mx-auto w-full max-w-\[1120px\] px-2 box-border"/);
   const afterChats = PAGE.slice(PAGE.indexOf(': activeTab === "confirmations" ?'));
-  for (const tab of ["<PendingConfirmations />", "<MessagesTab />", "<SettingsTab"]) {
+  for (const tab of ["<PendingConfirmations />", "<SettingsTab"]) {
     const at = afterChats.indexOf(tab);
     assert.ok(at > 0, tab);
     assert.match(afterChats.slice(Math.max(0, at - 220), at), /FRAMED_TAB/, `${tab} sits inside the frame`);
   }
+  const msgAt = afterChats.indexOf("<MessagesTab />");
+  assert.doesNotMatch(afterChats.slice(Math.max(0, msgAt - 120), msgAt), /FRAMED_TAB/, "Mensajes is not framed");
+  assert.match(afterChats.slice(Math.max(0, msgAt - 120), msgAt), /w-full lg:h-full/);
   const chatsBranch = PAGE.slice(PAGE.indexOf('{activeTab === "chats" ? ('), PAGE.indexOf(': activeTab === "confirmations" ?'));
   assert.doesNotMatch(chatsBranch, /FRAMED_TAB/, "the chats tab does not");
 });

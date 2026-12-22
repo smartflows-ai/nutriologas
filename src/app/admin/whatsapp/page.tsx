@@ -40,7 +40,7 @@ const HIGHLIGHT_MS = 1600;
 // without dvh keep the 100vh value. With a chat open the page has no padding around it; on the list it has 0.5 rem on each side.
 const PHONE_CHAT_CAP = "max-md:max-h-[100vh] max-md:supports-[height:100dvh]:max-h-[100dvh]";
 const PHONE_LIST_CAP = "max-md:max-h-[calc(100vh-1rem)] max-md:supports-[height:100dvh]:max-h-[calc(100dvh-1rem)]";
-// The three tabs that are not Chats keep today's frame inside the full-width page: the same 1104 px of content, centered
+// Confirmaciones and Configuración keep today's frame (Mensajes personalizados uses the whole width: its two columns grow, owner 2026-12-22) inside the full-width page: the same 1104 px of content, centered
 // (the admin cap was 1152 px with 24 px of padding; the page's own padding is 16 px from md and 8 px on a phone).
 const FRAMED_TAB = "mx-auto w-full max-w-[1120px] px-2 box-border";
 
@@ -631,7 +631,7 @@ function WhatsAppPageContent() {
       ) : activeTab === "messages" ? (
         // Wide screens: the frame does not scroll; each column of the tab scrolls on its own (owner, 2026-12-19).
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim [scrollbar-gutter:stable] lg:overflow-hidden">
-          <div className={`${FRAMED_TAB} lg:h-full`}>
+          <div className="w-full lg:h-full">
             <MessagesTab />
           </div>
         </div>

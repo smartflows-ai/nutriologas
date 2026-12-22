@@ -68,7 +68,7 @@ test("a list hidden on a wide screen still shows on a phone when no chat is open
 test("other tabs: on the page, aligned with the title (no centred narrow column), scrolling to the edge", () => {
   // #250: the frame inside is today's width (1104 px of content), centered; the title row above spans the full width.
   assert.doesNotMatch(PAGE, /max-w-(5xl|6xl) mx-auto/);
-  assert.match(PAGE, /<div className=\{`\$\{FRAMED_TAB\} lg:h-full`\}>\s*<MessagesTab \/>/);
+  assert.match(PAGE, /<div className="w-full lg:h-full">\s*<MessagesTab \/>/);
 });
 
 test("custom messages: two columns on wide screens (settings left, messages right), one column on phones", () => {
