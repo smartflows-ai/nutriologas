@@ -152,6 +152,14 @@ test("the help strip is one row: reason that cuts with an ellipsis, buttons that
   assert.match(visible, /hidden sm:inline/);
 });
 
+test("on a phone the strip shows priority and wait with words, not only in the title", () => {
+  const b = code(BANNER);
+  assert.match(b, /const phoneMeta = /);
+  assert.match(b, /sm:hidden[^"]*">\{phoneMeta\}/, "a short second line below sm");
+  assert.match(b, /priorityLabel/);
+  assert.match(b, /waited \? `\$\{help\.waiting\} \$\{waited\}`/);
+});
+
 test("the two bot notices above the box are one line", () => {
   assert.match(COMPOSER, /whatsapp\.composerHint/);
   const notice = COMPOSER.slice(COMPOSER.indexOf("{notice"), COMPOSER.indexOf("<form"));

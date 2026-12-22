@@ -52,16 +52,19 @@ export default function HelpBanner(props: Props) {
     `${props.isTaken ? help.taking : help.inCharge}: ${inCharge}`,
     props.wroteAgain ? help.wroteAgain : "",
   ].filter(Boolean).join(" · ");
+  // A phone has no hover, so the title never shows: priority and wait get their own short line there.
+  const phoneMeta = [priorityLabel, waited ? `${help.waiting} ${waited}` : ""].filter(Boolean).join(" · ");
   // The strip cuts its text; this is the whole sentence, as it was before the strip became one row.
   const fullText = `${help.needsHelp}: ${reason} · ${meta}`;
 
   return (
     <div className="border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 px-2 md:px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-      <div className="flex-1 min-w-0 flex items-center gap-x-3" title={fullText}>
-        <span className={`inline-flex items-center gap-1.5 text-sm font-semibold min-w-0 max-w-[60%] ${HELP_TEXT_CLASS[tone]}`}>
+      <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-x-3" title={fullText}>
+        <span className={`inline-flex items-center gap-1.5 text-sm font-semibold min-w-0 sm:max-w-[60%] ${HELP_TEXT_CLASS[tone]}`}>
           <Icon size={16} className="shrink-0 max-md:hidden" aria-hidden="true" />
           <span className="truncate">{reason}</span>
         </span>
+        <span className="sm:hidden min-w-0 truncate text-xs text-gray-500 dark:text-gray-400">{phoneMeta}</span>
         <span className="hidden sm:block min-w-0 truncate text-xs text-gray-500 dark:text-gray-400">{meta}</span>
       </div>
 
