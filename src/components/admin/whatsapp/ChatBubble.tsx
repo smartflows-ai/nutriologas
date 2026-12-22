@@ -72,7 +72,7 @@ export default function ChatBubble({ msg, zone, onRetry, onMediaChanged, quote, 
         onTouchEnd={canReact ? clearPress : undefined}
         onTouchMove={canReact ? clearPress : undefined}
         onTouchCancel={canReact ? clearPress : undefined}
-        className={`group relative max-w-[85%] md:max-w-[75%] px-3 py-2 rounded-xl text-sm border ${highlighted ? 'ring-2 ring-gray-900/40 dark:ring-white/60' : ''} ${msg.sendState === "failed" ? 'border-dashed' : ''} ${msg.fromMe ? 'bg-primary/25 dark:bg-primary/40 text-gray-900 dark:text-gray-50 border-black/10 dark:border-white/20 rounded-tr-sm' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-50 border-gray-200 dark:border-gray-700 rounded-tl-sm'}`}>
+        className={`group relative max-w-[85%] md:max-w-[min(75%,40rem)] px-3 py-2 rounded-xl text-sm border ${highlighted ? 'ring-2 ring-gray-900/40 dark:ring-white/60' : ''} ${msg.sendState === "failed" ? 'border-dashed' : ''} ${msg.fromMe ? 'bg-primary/25 dark:bg-primary/40 text-gray-900 dark:text-gray-50 border-black/10 dark:border-white/20 rounded-tr-sm' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-50 border-gray-200 dark:border-gray-700 rounded-tl-sm'}`}>
         {canReact && (
           <ReactionPicker
             open={pickerOpen}

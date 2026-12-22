@@ -1,6 +1,6 @@
 "use client";
 // src/components/admin/whatsapp/ChatHeader.tsx
-// The bar above an open chat: back button (phones), who it is, "Nueva cita" and the switch that turns the bot on or off
+// The bar above an open chat: back button (phones, placed after the room left for the panel's menu button), who it is, "Nueva cita" and the switch that turns the bot on or off
 // for this contact. On phones the bot state shows only as the switch's title; every tap target is 44 px there.
 import { CalendarPlus, ChevronLeft, User } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -20,7 +20,7 @@ interface Props {
 export default function ChatHeader({ selectedChat, botOn, botBusy, canNewVisit, onBack, onNewVisit, onToggleBot }: Props) {
   const { t } = useTranslation();
   return (
-    <div className="px-2 py-2 md:p-4 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2 md:gap-3">
+    <div className="max-md:pl-16 pr-2 py-2 md:px-3 md:py-2.5 border-b border-gray-100 dark:border-gray-800 flex items-center gap-1 md:gap-3">
       <button
         onClick={onBack}
         aria-label={t.crm.whatsapp.backToChats}

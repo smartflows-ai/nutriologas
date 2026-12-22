@@ -18,7 +18,7 @@ export function SoundToggle({ sound }: { sound: NewMessageSound }) {
       aria-label={label}
       aria-pressed={!sound.muted}
       title={label}
-      className={`p-1.5 rounded-full transition-colors hover:bg-gray-100 dark:hover:bg-gray-800 ${
+      className={`shrink-0 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-1.5 flex items-center justify-center rounded-full transition-colors hover:bg-gray-100 dark:hover:bg-gray-800 ${
         sound.muted ? "text-gray-400 dark:text-gray-500" : "text-primary"
       } ${!sound.muted && sound.waiting ? "opacity-60" : ""}`}
     >

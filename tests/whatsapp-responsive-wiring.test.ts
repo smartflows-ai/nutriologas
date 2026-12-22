@@ -19,21 +19,24 @@ const COMPOSER = piece("Composer");
 const SETTINGS = piece("SettingsTab");
 const SCREEN = [PAGE, HEADER, LIST, ROW, CHAT_HEAD, COMPOSER, SETTINGS, piece("ChatBubble"), piece("MessageList"), piece("OptOutBand"), piece("ChatDialogs")].join("\n");
 
-test("height: the dynamic viewport (100dvh) where supported, so the composer is not hidden under the phone's bars", () => {
-  // 100vh first for browsers without dvh (iOS before 15.4), then dvh wherever it is supported, at both sizes.
-  assert.match(PAGE, /h-\[calc\(100vh-9\.5rem\)\] supports-\[height:100dvh\]:h-\[calc\(100dvh-9\.5rem\)\]/);
-  assert.match(PAGE, /md:h-\[calc\(100vh-8\.75rem\)\] md:supports-\[height:100dvh\]:h-\[calc\(100dvh-8\.75rem\)\]/);
+test("height: the page fills its frame; on a phone the dynamic viewport (100dvh) caps it, so the composer is not hidden under the bars", () => {
+  // #250 rule 8: the frame gives the height (h-full). On a phone, 100vh first for browsers without dvh (iOS before 15.4), then
+  // dvh wherever it is supported; with a chat open there is no padding around the page, on the list there are 0.5 rem each side.
+  assert.match(PAGE, /supports-\[selector\(:has\(\*\)\)\]:h-full min-h-\[28rem\] flex flex-col \$\{/);
+  assert.match(PAGE, /PHONE_CHAT_CAP = "max-md:max-h-\[100vh\] max-md:supports-\[height:100dvh\]:max-h-\[100dvh\]"/);
+  assert.match(PAGE, /PHONE_LIST_CAP = "max-md:max-h-\[calc\(100vh-1rem\)\] max-md:supports-\[height:100dvh\]:max-h-\[calc\(100dvh-1rem\)\]"/);
 });
 
 test("page pattern: the title sits on the page like the other admin screens; tabs on their own row; only chats framed", () => {
-  // The same h1 as Apps, Citas or FAQ (owner, 2026-12-19): text-2xl with a 26px primary icon, gray line below.
-  assert.match(HEADER, /<h1 className="text-2xl font-semibold text-gray-900 dark:text-white flex items-center gap-2\.5">\s*<MessageSquare className="text-primary shrink-0" size=\{26\}/);
-  assert.match(HEADER, /<p className="text-gray-500 dark:text-gray-400 text-sm mt-1 flex items-center gap-1\.5 min-w-0">/);
-  assert.match(PAGE, /activeTab === "chats" \? \(\s*<div className="flex-1 min-h-0 flex overflow-hidden \[scrollbar-gutter:stable\]">\s*<div className="flex-1 min-w-0 flex overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">/);
+  // The same h1 pattern as the other admin screens, smaller so the title, the connected line and the tabs fit one row from md up
+  // (#250 rule 8, owner 2026-12-22): a 22 px primary icon, the connected line beside it.
+  assert.match(HEADER, /<h1 className="text-lg md:text-xl font-semibold text-gray-900 dark:text-white flex items-center gap-2\.5">\s*<MessageSquare className="text-primary shrink-0" size=\{22\}/);
+  assert.match(HEADER, /<p\s+className="text-gray-500 dark:text-gray-400 text-xs md:text-sm flex items-center gap-1\.5 min-w-0"/);
+  assert.match(PAGE, /activeTab === "chats" \? \(\s*<div className="flex-1 min-h-0 flex overflow-hidden \[scrollbar-gutter:stable\]">\s*<div className=\{`flex-1 min-w-0 flex overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 max-md:rounded-none max-md:border-x-0 /);
 });
 
 test("tabs on phones: four across the width, each icon with its short name below (no hover on a phone)", () => {
-  assert.match(HEADER, /shrink-0 mb-4 grid grid-cols-4 gap-1 sm:flex sm:items-center/);
+  assert.match(HEADER, /min-w-0 md:min-w-max md:max-w-full md:flex-1 grid grid-cols-4 gap-1 sm:flex sm:flex-wrap sm:items-center/);
   // The visible name is the accessible name (label in name): short on phones, full from sm; no aria-label over it.
   assert.match(HEADER, /<span className="sm:hidden text-\[11px\] leading-tight[^"]*">\{short\}<\/span>\s*<span className="hidden sm:inline">\{label\}<\/span>/);
   assert.doesNotMatch(HEADER, /aria-label=\{label\}/);
@@ -63,8 +66,9 @@ test("a list hidden on a wide screen still shows on a phone when no chat is open
 });
 
 test("other tabs: on the page, aligned with the title (no centred narrow column), scrolling to the edge", () => {
+  // #250: the frame inside is today's width (1104 px of content), centered; the title row above spans the full width.
   assert.doesNotMatch(PAGE, /max-w-(5xl|6xl) mx-auto/);
-  assert.match(PAGE, /<div className="w-full lg:h-full">\s*<MessagesTab \/>/);
+  assert.match(PAGE, /<div className=\{`\$\{FRAMED_TAB\} lg:h-full`\}>\s*<MessagesTab \/>/);
 });
 
 test("custom messages: two columns on wide screens (settings left, messages right), one column on phones", () => {

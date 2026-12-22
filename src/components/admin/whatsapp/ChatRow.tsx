@@ -27,6 +27,9 @@ interface Props {
 
 export default function ChatRow({ chat, selected, viewerId, now, zone, dayWords, canDeleteChat, onSelect, onDelete }: Props) {
   const { t, lang } = useTranslation();
+  const phone = chat.remoteJid.split("@")[0];
+  // A chat with no saved name already shows the number as its name: it is not repeated on the second line.
+  const showPhone = !!chat.pushName;
   return (
     <div className="relative group border-b border-gray-100 dark:border-gray-800">
       {needsHelp(chat) && (
@@ -34,7 +37,7 @@ export default function ChatRow({ chat, selected, viewerId, now, zone, dayWords,
       )}
       <button
         onClick={() => onSelect(chat)}
-        className={`w-full p-4 pr-12 flex items-center gap-3 transition-colors text-left ${selected ? 'bg-gray-100 dark:bg-gray-800' : 'hover:bg-gray-50 dark:hover:bg-gray-800/60'}`}
+        className={`w-full px-4 py-3 pr-12 flex items-center gap-3 transition-colors text-left ${selected ? 'bg-gray-100 dark:bg-gray-800' : 'hover:bg-gray-50 dark:hover:bg-gray-800/60'}`}
       >
         <div className="relative flex-shrink-0">
           <div className={`w-12 h-12 bg-gray-200 dark:bg-gray-800 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 ${selected ? 'bg-white dark:bg-gray-900' : ''}`}>
@@ -60,19 +63,29 @@ export default function ChatRow({ chat, selected, viewerId, now, zone, dayWords,
               </span>
             )}
           </div>
-          {needsHelp(chat) && (
-            <HelpRowBadge
-              helpReason={chat.helpReason ?? null}
-              helpPriority={chat.helpPriority ?? 0}
-              helpRequestedAt={chat.helpRequestedAt ?? null}
-              now={now}
-            />
-          )}
-          {chat.botEnabled === false && !needsHelp(chat) && (
-            <span className="inline-flex items-center gap-1 text-xs text-gray-500 mb-0.5">
-              <BotOff size={12} aria-hidden="true" />
-              {t.crm.whatsapp.botBadge}
-            </span>
+          {/* The second line: the phone number (when the name is not already the number) and, beside it, why the chat needs a
+              person or that the bot is paused. The reason cuts with an ellipsis before the number does. */}
+          {(showPhone || needsHelp(chat) || chat.botEnabled === false) && (
+            <div className="flex items-center gap-1 min-w-0 text-xs text-gray-500 dark:text-gray-400 mb-0.5">
+              {showPhone && <span className="shrink-0 tabular-nums">{phone}</span>}
+              {showPhone && (needsHelp(chat) || chat.botEnabled === false) && <span className="shrink-0" aria-hidden="true">·</span>}
+              {needsHelp(chat) ? (
+                <HelpRowBadge
+                  inline
+                  helpReason={chat.helpReason ?? null}
+                  helpPriority={chat.helpPriority ?? 0}
+                  helpRequestedAt={chat.helpRequestedAt ?? null}
+                  now={now}
+                />
+              ) : (
+                chat.botEnabled === false && (
+                  <span className="inline-flex items-center gap-1 min-w-0">
+                    <BotOff size={12} className="shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t.crm.whatsapp.botBadge}</span>
+                  </span>
+                )
+              )}
+            </div>
           )}
           {/* The third line: the preview, and the unread count at its end so the help reason above keeps the full width. */}
           <div className="flex items-center gap-2">

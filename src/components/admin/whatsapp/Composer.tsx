@@ -21,35 +21,40 @@ interface Props {
 
 export default function Composer({ selectedChat, botOn, botBusy, draft, setDraft, composerRef, onSend, onToggleBot }: Props) {
   const { t } = useTranslation();
+  const whatsapp = t.crm.whatsapp;
+  const pausedText =
+    selectedChat.botPausedReason === "opted_out"
+      ? whatsapp.help.reason.optedOut
+      : selectedChat.botPausedReason === "owner_reply"
+        ? whatsapp.botPausedByOwner
+        : selectedChat.botPausedReason === "taken"
+          ? whatsapp.help.pausedByTake
+          : isHelpReason(selectedChat.botPausedReason) && pausesBot(selectedChat.botPausedReason)
+            ? whatsapp.help.pausedForPerson
+            : whatsapp.botPausedManual;
+  // Paused: the reason, then the rule that sending keeps it paused. On: just the rule.
+  const notice = botOn ? whatsapp.composerHint : `${pausedText} · ${whatsapp.composerHint}`;
   return (
-    <div className="p-2 md:p-3 bg-gray-50 dark:bg-gray-950 border-t border-gray-100 dark:border-gray-800 space-y-2">
-      {!botOn && (
-        <div className="flex items-center justify-between gap-3 text-xs text-gray-500 dark:text-gray-400">
-          <span className="flex items-center gap-1.5 min-w-0">
-            <BotOff size={12} className="shrink-0" aria-hidden="true" />
-            {selectedChat.botPausedReason === "opted_out"
-              ? t.crm.whatsapp.help.reason.optedOut
-              : selectedChat.botPausedReason === "owner_reply"
-              ? t.crm.whatsapp.botPausedByOwner
-              : selectedChat.botPausedReason === "taken"
-                ? t.crm.whatsapp.help.pausedByTake
-                : isHelpReason(selectedChat.botPausedReason) && pausesBot(selectedChat.botPausedReason)
-                ? t.crm.whatsapp.help.pausedForPerson
-                : t.crm.whatsapp.botPausedManual}
-          </span>
-          {/* An opt-out comes back only through "Reactivar mensajes" (above), never by turning the bot on. */}
-          {selectedChat.botPausedReason !== "opted_out" && (
-            <button
-              type="button"
-              onClick={onToggleBot}
-              disabled={botBusy}
-              className="shrink-0 min-h-11 sm:min-h-0 text-primary underline underline-offset-2 disabled:opacity-50"
-            >
-              {t.crm.whatsapp.resumeBot}
-            </button>
-          )}
-        </div>
-      )}
+    <div className="px-2 py-1.5 md:px-3 md:py-2 bg-gray-50 dark:bg-gray-950 border-t border-gray-100 dark:border-gray-800 space-y-1.5">
+      {/* One line above the box (#250): why the bot is paused (or, with the bot on, that sending pauses it), with the way
+          back at its end. The text cuts with an ellipsis, never the button. */}
+      <div className="flex items-center justify-between gap-3 text-xs text-gray-500 dark:text-gray-400">
+        <span className="flex items-center gap-1.5 min-w-0" title={notice}>
+          <BotOff size={12} className="shrink-0" aria-hidden="true" />
+          <span className="truncate">{notice}</span>
+        </span>
+        {/* An opt-out comes back only through "Reactivar mensajes" (above), never by turning the bot on. */}
+        {!botOn && selectedChat.botPausedReason !== "opted_out" && (
+          <button
+            type="button"
+            onClick={onToggleBot}
+            disabled={botBusy}
+            className="shrink-0 min-h-11 sm:min-h-0 text-primary underline underline-offset-2 disabled:opacity-50"
+          >
+            {t.crm.whatsapp.resumeBot}
+          </button>
+        )}
+      </div>
       <form onSubmit={(e) => { e.preventDefault(); onSend(); }} className="flex items-end gap-2">
         <textarea
           value={draft}
@@ -77,7 +82,6 @@ export default function Composer({ selectedChat, botOn, botBusy, draft, setDraft
           <Send className="w-4 h-4" aria-hidden="true" />
         </button>
       </form>
-      <p className="hidden sm:block text-[11px] text-gray-500 dark:text-gray-400">{t.crm.whatsapp.composerHint}</p>
     </div>
   );
 }

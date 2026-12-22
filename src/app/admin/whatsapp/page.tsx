@@ -36,6 +36,13 @@ import { DeleteChatDialog, NoticeDialog, type ChatNotice } from "@/components/ad
 // The page reads the ?chat= link with useSearchParams, which needs a Suspense boundary in the App Router.
 /** How long the original of a quote stays marked after the jump. */
 const HIGHLIGHT_MS = 1600;
+// On a phone the dynamic viewport (100dvh leaves out the browser's bars, so the composer stays on screen) caps the page; browsers
+// without dvh keep the 100vh value. With a chat open the page has no padding around it; on the list it has 0.5 rem on each side.
+const PHONE_CHAT_CAP = "max-md:max-h-[100vh] max-md:supports-[height:100dvh]:max-h-[100dvh]";
+const PHONE_LIST_CAP = "max-md:max-h-[calc(100vh-1rem)] max-md:supports-[height:100dvh]:max-h-[calc(100dvh-1rem)]";
+// The three tabs that are not Chats keep today's frame inside the full-width page: the same 1104 px of content, centered
+// (the admin cap was 1152 px with 24 px of padding; the page's own padding is 16 px from md and 8 px on a phone).
+const FRAMED_TAB = "mx-auto w-full max-w-[1120px] px-2 box-border";
 
 export default function WhatsAppPage() {
   return (
@@ -480,12 +487,19 @@ function WhatsAppPageContent() {
   }
 
   return (
-    // Height: the dynamic viewport (100dvh leaves out a phone browser's bars, so the composer stays on screen) minus the
-    // admin frame around it (trial notice, and the taller top padding on phones under the menu button). Browsers without
-    // dvh keep the 100vh value. Same page pattern as the other admin screens (owner, 2026-12-19): the title and its gray
-    // line sit on the page, the tabs on their own row below, and only the conversations live in a bordered frame.
-    <div className="h-[calc(100vh-9.5rem)] supports-[height:100dvh]:h-[calc(100dvh-9.5rem)] md:h-[calc(100vh-8.75rem)] md:supports-[height:100dvh]:h-[calc(100dvh-8.75rem)] min-h-[28rem] flex flex-col">
+    // #250, rule 8: this page leaves the admin width cap in its four tabs (data-admin-wide, read by the admin layout with
+    // CSS alone) and takes the whole height of the frame. The title row always spans the full width so it does not jump
+    // between tabs; the three tabs that are not Chats get today's frame back inside (FRAMED_TAB). On a phone with a chat
+    // open the chat uses the whole screen (data-chat-open) and the title and tabs hide.
+    <div
+      data-admin-wide=""
+      data-chat-open={activeTab === "chats" && selectedChat ? "" : undefined}
+      // A browser without :has() cannot read the marker: the page keeps the height it had before (the frame's cap stays), and
+      // only a browser that can read it fills the frame.
+      className={`h-[calc(100vh-8.75rem)] supports-[selector(:has(*))]:h-full min-h-[28rem] flex flex-col ${activeTab === "chats" && selectedChat ? PHONE_CHAT_CAP : PHONE_LIST_CAP}`}
+    >
       <WhatsAppHeader
+        hiddenOnPhone={activeTab === "chats" && !!selectedChat}
         phone={config.waPhoneNumber}
         activeTab={activeTab}
         onSelectTab={(id) => { setActiveTab(id); if (id === "chats" || id === "confirmations") setSelectedChat(null); }}
@@ -497,7 +511,7 @@ function WhatsAppPageContent() {
           so the right edge is the same on all four (owner, 2026-12-19). */}
       {activeTab === "chats" ? (
         <div className="flex-1 min-h-0 flex overflow-hidden [scrollbar-gutter:stable]">
-        <div className="flex-1 min-w-0 flex overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+        <div className={`flex-1 min-w-0 flex overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 max-md:rounded-none max-md:border-x-0 ${selectedChat ? "max-md:border-0" : ""}`}>
           <ChatList
             chats={chats}
             listedChats={listedChats}
@@ -610,27 +624,29 @@ function WhatsAppPageContent() {
         </div>
       ) : activeTab === "confirmations" ? (
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim [scrollbar-gutter:stable]">
-          <div className="w-full">
+          <div className={FRAMED_TAB}>
             <PendingConfirmations />
           </div>
         </div>
       ) : activeTab === "messages" ? (
         // Wide screens: the frame does not scroll; each column of the tab scrolls on its own (owner, 2026-12-19).
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim [scrollbar-gutter:stable] lg:overflow-hidden">
-          <div className="w-full lg:h-full">
+          <div className={`${FRAMED_TAB} lg:h-full`}>
             <MessagesTab />
           </div>
         </div>
       ) : (
         /* Settings Tab */
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim [scrollbar-gutter:stable]">
-          <SettingsTab
-            config={config}
-            setConfig={setConfig}
-            saving={saving}
-            handleSaveConfig={handleSaveConfig}
-            canAssignHelpChats={canAssignHelpChats}
-          />
+          <div className={FRAMED_TAB}>
+            <SettingsTab
+              config={config}
+              setConfig={setConfig}
+              saving={saving}
+              handleSaveConfig={handleSaveConfig}
+              canAssignHelpChats={canAssignHelpChats}
+            />
+          </div>
         </div>
       )}
 

@@ -1,7 +1,7 @@
 "use client";
 // src/components/admin/whatsapp/ChatList.tsx
-// The list pane of the chats tab: refresh and sound, the filters, the search and the rows, one page at a time (the next
-// page is added when the list reaches its end). The order is decided before it gets here (src/lib/chat-order.ts).
+// The list pane of the chats tab: the search with refresh and sound on its row, the filters in one row that scrolls sideways
+// and the rows, one page at a time (the next page is added when the list reaches its end). 340 to 400 px wide from md (#250). The order is decided before it gets here (src/lib/chat-order.ts).
 import type { Dispatch, SetStateAction } from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -42,28 +42,11 @@ export default function ChatList({
 }: Props) {
   const { t } = useTranslation();
   return (
-    <div className={`w-full md:w-80 bg-white dark:bg-gray-900 md:border-r border-gray-200 dark:border-gray-800 flex-col flex-shrink-0
+    <div className={`w-full md:w-[clamp(340px,26vw,400px)] bg-white dark:bg-gray-900 md:border-r border-gray-200 dark:border-gray-800 flex-col flex-shrink-0
       ${chatListCollapsed ? (selectedChat ? 'hidden' : 'flex md:hidden') : selectedChat ? 'hidden md:flex' : 'flex'}
     `}>
-      <div className="px-4 py-2 md:py-3 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2">
-        <button onClick={onRefresh} className="flex-1 flex items-center justify-center gap-2 min-h-11 sm:min-h-0 text-xs text-gray-500 dark:text-gray-400 hover:text-primary transition-colors">
-          <RefreshCw className="w-3 h-3" aria-hidden="true" /> {t.crm.whatsapp.updateList}
-        </button>
-        <SoundToggle sound={sound} />
-      </div>
-      <div className="px-4 py-2 border-b border-gray-100 dark:border-gray-800 flex flex-wrap gap-2">
-        <FilterChip active={helpFilter === "all"} onClick={() => setHelpFilter("all")}>
-          {t.crm.whatsapp.help.filterAll}
-        </FilterChip>
-        <FilterChip active={helpFilter === "needHelp"} onClick={() => setHelpFilter("needHelp")}>
-          {t.crm.whatsapp.help.filterNeedHelp} ({chats.filter(needsHelp).length})
-        </FilterChip>
-        <FilterChip active={helpFilter === "mine"} onClick={() => setHelpFilter("mine")}>
-          {t.crm.whatsapp.help.filterMine} ({chats.filter((c) => viewerId && c.assignedToId === viewerId).length})
-        </FilterChip>
-      </div>
-      <div className="px-4 py-2 border-b border-gray-100 dark:border-gray-800">
-        <div className="relative">
+      <div className="px-2 md:px-3 py-2 border-b border-gray-100 dark:border-gray-800 flex items-center gap-1">
+        <div className="relative flex-1 min-w-0">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" aria-hidden="true" />
           <input
             type="search"
@@ -74,6 +57,27 @@ export default function ChatList({
             className="w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 pl-8 pr-3 py-2 sm:py-1.5 text-base sm:text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary"
           />
         </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          aria-label={t.crm.whatsapp.updateList}
+          title={t.crm.whatsapp.updateList}
+          className="shrink-0 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-1.5 flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:text-primary hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        >
+          <RefreshCw className="w-4 h-4" aria-hidden="true" />
+        </button>
+        <SoundToggle sound={sound} />
+      </div>
+      <div className="px-2 md:px-3 py-1.5 border-b border-gray-100 dark:border-gray-800 flex flex-nowrap overflow-x-auto gap-1.5 scrollbar-slim">
+        <FilterChip active={helpFilter === "all"} onClick={() => setHelpFilter("all")}>
+          {t.crm.whatsapp.help.filterAll}
+        </FilterChip>
+        <FilterChip active={helpFilter === "needHelp"} onClick={() => setHelpFilter("needHelp")}>
+          {t.crm.whatsapp.help.filterNeedHelp} ({chats.filter(needsHelp).length})
+        </FilterChip>
+        <FilterChip active={helpFilter === "mine"} onClick={() => setHelpFilter("mine")}>
+          {t.crm.whatsapp.help.filterMine} ({chats.filter((c) => viewerId && c.assignedToId === viewerId).length})
+        </FilterChip>
       </div>
       <div
         className="flex-1 overflow-y-auto"
