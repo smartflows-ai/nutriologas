@@ -108,7 +108,7 @@ test("the phone leaves room for the panel's menu button next to the title", () =
 });
 
 // ---------------------------------------------------------------- the list
-test("the list is 340 to 400 px wide, the search shares its row with refresh and the bell, and the filters scroll sideways", () => {
+test("the list is 340 to 400 px wide, the search shares its row with refresh and the bell, and the filters wrap instead of hiding", () => {
   assert.match(LIST, /md:w-\[clamp\(340px,26vw,400px\)\]/);
   assert.doesNotMatch(LIST, /md:w-80/);
   const searchAt = LIST.indexOf('type="search"');
@@ -116,10 +116,10 @@ test("the list is 340 to 400 px wide, the search shares its row with refresh and
   assert.ok(searchAt > 0 && searchAt < chipsAt, "the search row comes before the filters");
   assert.match(LIST, /aria-label=\{t\.crm\.whatsapp\.updateList\}/, "refresh is an icon button with its name");
   assert.match(LIST, /<SoundToggle sound=\{sound\} \/>/);
-  assert.match(LIST, /flex-nowrap overflow-x-auto/);
-  // The scrollbar of that row is hidden: a visible one sat on top of the chips (owner, 2026-12-22).
-  assert.match(LIST, /flex-nowrap overflow-x-auto[^"]*!\[scrollbar-width:none\] \[&::-webkit-scrollbar\]:!hidden/);
-  assert.doesNotMatch(LIST, /flex flex-wrap gap-2/);
+  // The filters stay in view and drop to a second line when the list is narrow: nothing hides past the edge, and there is room
+  // between the buttons (owner, 2026-12-22).
+  assert.match(LIST, /px-3 py-2\.5 border-b border-gray-100 dark:border-gray-800 flex flex-wrap gap-2/);
+  assert.doesNotMatch(LIST, /flex-nowrap|overflow-x-auto/);
 });
 
 test("each row shows the phone, on the same line as the help reason or the bot badge, and not twice when the name is the number", () => {

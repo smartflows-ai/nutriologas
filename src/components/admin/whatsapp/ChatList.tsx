@@ -45,7 +45,7 @@ export default function ChatList({
     <div className={`w-full md:w-[clamp(340px,26vw,400px)] bg-white dark:bg-gray-900 md:border-r border-gray-200 dark:border-gray-800 flex-col flex-shrink-0
       ${chatListCollapsed ? (selectedChat ? 'hidden' : 'flex md:hidden') : selectedChat ? 'hidden md:flex' : 'flex'}
     `}>
-      <div className="px-2 md:px-3 py-2 border-b border-gray-100 dark:border-gray-800 flex items-center gap-1">
+      <div className="px-3 py-2.5 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" aria-hidden="true" />
           <input
@@ -68,7 +68,7 @@ export default function ChatList({
         </button>
         <SoundToggle sound={sound} />
       </div>
-      <div className="px-2 md:px-3 py-1.5 border-b border-gray-100 dark:border-gray-800 flex flex-nowrap overflow-x-auto gap-1.5 ![scrollbar-width:none] [&::-webkit-scrollbar]:!hidden">
+      <div className="px-3 py-2.5 border-b border-gray-100 dark:border-gray-800 flex flex-wrap gap-2">
         <FilterChip active={helpFilter === "all"} onClick={() => setHelpFilter("all")}>
           {t.crm.whatsapp.help.filterAll}
         </FilterChip>
