@@ -116,3 +116,11 @@ Reduces preventable reasons WhatsApp bans a Baileys number. These are safeguards
 - **Measured on 2026-11-26** with real files sent to the test business (photo 45 KB, voice note 8 KB, photo with caption 26 KB, video 2.1 MB), read-only: the WhatsApp connection finds a message by its key with its size, type, caption and view-once mark before any download, returns the bytes with the key alone, and lists new messages by date. The file name the download returns is invented when the message has none: the name comes from the message, never from the download. Not measured: availability after one hour or one day, documents, voice notes recorded on iOS (a known issue of this connection version), videos of 10 to 16 MB.
 - **Panel notice**: "too large" also says the file can still be seen in the business's WhatsApp (`crm.whatsapp.media.tooLarge`, owner's annotation of 2026-11-27); view once does not.
 
+
+## Reactions sent from the panel (ticket #250)
+
+`sendReaction` exists in the Evolution adapter (`src/lib/messaging/evolution-adapter.ts`, `POST /message/sendReaction/<instance>`), in the gateway (`gateway.ts`) and in the service (`src/lib/messaging/reaction.ts`, `sendReactionOutbound`, I/O injected; tests `tests/messaging-reaction.test.ts`).
+- **Same policy as a reply to a customer**: the three switches, the risk state, the patient's opt-out, the idempotency key (one per tap) and an outbox row.
+- **Never held.** A message held for quiet hours is sent later as a text by `drainHeld`; a reaction has no text. If the policy would hold it, it is BLOCKED instead and nothing waits.
+- **The outbox row keeps no text and no recipient** (`recipientKey` is only `***` and the last four digits), so the drain can never pick it up and it does not hold a phone number.
+- One attempt only (`REACTION_MAX_ATTEMPTS = 1`): a retry is a new tap with a new key.

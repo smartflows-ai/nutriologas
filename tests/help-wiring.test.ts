@@ -102,8 +102,9 @@ test("the help escalation setting is owner only: the route and the card both req
   const route = read("src/app/api/tenants/help/route.ts");
   assert.equal((route.match(/requirePermission\("users\.manage"\)/g) ?? []).length, 2, "GET and PATCH are owner only");
   assert.doesNotMatch(route, /requirePermission\("whatsapp\.settings"\)/, "no staff permission on the escalation setting");
-  const page = read("src/app/admin/whatsapp/page.tsx");
-  assert.match(page, /canAssignHelpChats && <HelpSettingsCard \/>/, "the card is shown to the owner only");
+  const tab = read("src/components/admin/whatsapp/SettingsTab.tsx");
+  assert.match(tab, /canAssignHelpChats && <HelpSettingsCard \/>/, "the card is shown to the owner only");
+  assert.match(read("src/app/admin/whatsapp/page.tsx"), /canAssignHelpChats=\{canAssignHelpChats\}/, "the page passes the owner-only permission");
 });
 
 test("marking handled is remembered: schema, SQL, select and the sources of the detection agree", () => {

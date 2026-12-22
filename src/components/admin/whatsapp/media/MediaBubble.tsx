@@ -11,6 +11,7 @@ import { mediaViewOf } from "./media-view";
 import { useMediaUrl } from "./useMediaUrl";
 import { MediaDocument } from "./MediaDocument";
 import { MediaImage } from "./MediaImage";
+import { VoiceNote } from "./VoiceNote";
 import { MediaHiddenNotice, MediaNotice } from "./MediaNotice";
 import { useAppliedSrc } from "./useAppliedSrc";
 import type { DisplayMode } from "@/lib/wa-media-rules";
@@ -109,12 +110,12 @@ interface PlayerProps {
   reload: () => void;
 }
 
-/** Photo, audio or video with the link applied by useAppliedSrc, so a renewal never cuts what is playing. */
+/** Photo, voice note or video with the link applied by useAppliedSrc, so a renewal never cuts what is playing. */
 function MediaPlayer({ mode, latest, label, reload }: PlayerProps) {
   const { src, onPlay, onPause, onError } = useAppliedSrc(mode, latest, reload);
   if (mode === "image") return <MediaImage url={src} label={label} onBroken={onError} />;
   const events = { onPlay, onPause, onEnded: onPause, onError };
-  if (mode === "audio") return <audio controls preload="none" src={src} {...events} className="w-64 max-w-full" aria-label={label} />;
+  if (mode === "audio") return <VoiceNote src={src} label={label} onPlay={onPlay} onPause={onPause} onError={onError} />;
   return <video controls preload="metadata" src={src} {...events} className="max-h-72 max-w-full rounded-lg" aria-label={label} />;
 }
 

@@ -984,6 +984,9 @@ export interface Translations {
         retry: string;
         kindImage: string;
         kindAudio: string;
+        voicePlay: string;
+        voicePause: string;
+        voicePosition: string;
         kindVideo: string;
         kindDocument: string;
         kindSticker: string;
@@ -1067,6 +1070,17 @@ export interface Translations {
       unreadBadgeOne: string;
       unreadBadgeMany: string;
       sendFailed: string;
+      quoteYou: string;
+      quoteNoText: string;
+      quoteJump: string;
+      reactionLabel: string;
+      reactToMessage: string;
+      reactNameThumbsUp: string;
+      reactNameHeart: string;
+      reactNameLaugh: string;
+      reactNameSurprised: string;
+      reactNameSad: string;
+      reactNameThanks: string;
       sendMessage: string;
       notConnected: string;
       notConnectedDesc: string;
@@ -2466,6 +2480,8 @@ export interface Translations {
     reminder_in_quiet_hours: string;
     whatsapp_message_required: string;
     whatsapp_send_failed: string;
+    whatsapp_react_failed: string;
+    whatsapp_react_unavailable: string;
     whatsapp_invalid_body: string;
     not_bookable: string;
     phone_required: string;

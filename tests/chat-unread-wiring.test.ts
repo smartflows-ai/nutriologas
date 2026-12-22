@@ -12,6 +12,7 @@ const SYNC = read("src/app/api/internal/whatsapp/sync/route.ts");
 const READ = read("src/app/api/apps/whatsapp/chats/[id]/read/route.ts");
 const LIST = read("src/app/api/apps/whatsapp/chats/route.ts");
 const PAGE = read("src/app/admin/whatsapp/page.tsx");
+const BUBBLE = read("src/components/admin/whatsapp/ChatBubble.tsx");
 const HOOK = read("src/components/admin/whatsapp/useChatRead.ts");
 
 test("sync: the message is created and counted in one transaction; a repeat (P2002) counts nothing", () => {
@@ -44,5 +45,5 @@ test("panel: read only on a visible, focused page; days and times on the busines
   assert.match(HOOK, /addEventListener\("visibilitychange", onReturn\)/);
   assert.match(PAGE, /useChatRead\(selectedChatId, selectedChat\?\.unreadCount \?\? 0, clearUnread\)/);
   assert.match(PAGE, /dayStartIndexes\(shownMessages, zone\)/);
-  assert.match(PAGE, /timeZone: zone \}\)/);
+  assert.match(BUBBLE, /timeZone: zone \}\)/);
 });

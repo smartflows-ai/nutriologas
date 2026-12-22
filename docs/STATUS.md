@@ -2,6 +2,11 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: WhatsApp chats screen (#250) (2026-12-22, branch `feat/250-whatsapp-chat-view`, PR #251 open, not merged)
+- Split page, the new look in the business's color, voice note player, quotes and reactions (see and send), and one distribution: the page uses the whole width in its four tabs, one left and right edge (owner, 2026-12-22, rule in `ui-tenant.md`). Checked by the owner on the local app (copy of production, test chats removed after): L13 to L18 and the business color very dark and very light, all fine.
+- **SQL 46 (`prisma/sql/46-message-quote-reaction`) was applied to production on 2026-12-22 (21:38 UTC)** after a verified backup; existing rows unchanged (1053 messages before and after, same fingerprint; `whatsapp_bot_memory` present). It is additive (five nullable columns on `whatsapp_messages`). Database first, code after: the new code selects these columns on every message query, so the PR #251 merge is the next step. Proved before on the local copy (diff empty after `down.sql`, up and down).
+- Not measured: voice notes (no emulator for the files), sending a reaction through a real WhatsApp line (the local round had the connection off), `@lid` chats, a phone narrower than 390 px. Open from `/impeccable` (not done): a tone for the "Necesitan ayuda" chip, a word for the bot state on a phone, the "Conectado" dot on a very light color, the short tab label "IA".
+
 ### Pending: calendar view for /admin/citas (#225, #226) (2026-12-20, branch `feat/225-calendar-view` from main `c6f2ebc`, not committed; experimental, stays on this machine)
 - Mes, Semana, Día and Lista; color with a meaning; tap a visit or an empty spot; "Importar" from a calendar event; drag to move and stretch to change the length, with a question first (part 3).
 - Server changes: `GET /api/appointments?from&to` (range read) and `dragNotices` per visit; the panel edit accepts `durationMinutes`, a new length alone keeps the confirmation and the reminder (other resets as in main), a stretch cannot end on another day (`duration_crosses_day`; moving a visit of several days as owner still works), a visit that started keeps its length. No SQL.

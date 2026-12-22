@@ -8,6 +8,7 @@ import {
   evolutionRequest,
   instanceKeyOf,
   sendText,
+  sendReaction,
   connectionState,
   fetchInstanceInfo,
   connectQr,
@@ -298,4 +299,52 @@ test("mediaByKey with a body under the limit, or without a declared length, read
   const impl = (async () => new Response(body, { status: 201, headers: { "content-length": String(body.length) } })) as unknown as typeof fetch;
   const ok = await mediaByKey(cfg(impl), { instance: "i", apiKey: "K", key: { id: "A", remoteJid: "c@s.whatsapp.net", fromMe: false }, maxResponseBytes: 1000 });
   assert.equal(ok.ok, true);
+});
+
+// ── Ticket #250, commit 5b: reaction from the panel ──
+
+test("sendReaction posts the key of the message and the emoji to the instance, with its own key", async () => {
+  const f = fakeFetch([{ status: 201, body: { key: { id: "RK1" }, secret: "provider body" } }]);
+  const key = { id: "3EB0ABC", remoteJid: "5215550001111@s.whatsapp.net", fromMe: false };
+  const res = await sendReaction(cfg(f.impl), { instance: "inst", apiKey: "INST", key, reaction: "👍" });
+  assert.equal(f.calls[0].url, "https://evo.example.com/message/sendReaction/inst");
+  assert.equal(f.calls[0].init.method, "POST");
+  assert.equal(headerOf(f.calls[0], "apikey"), "INST");
+  assert.deepEqual(JSON.parse(String(f.calls[0].init.body)), { key, reaction: "👍" });
+  assert.deepEqual(res, { ok: true, messageId: "RK1" });
+});
+
+test("sendReaction with an empty reaction removes it", async () => {
+  const f = fakeFetch([{ status: 201, body: {} }]);
+  const res = await sendReaction(cfg(f.impl), { instance: "inst", apiKey: "K", key: { id: "A", remoteJid: "1@s.whatsapp.net", fromMe: true }, reaction: "" });
+  assert.equal(JSON.parse(String(f.calls[0].init.body)).reaction, "");
+  assert.deepEqual(res, { ok: true, messageId: null });
+});
+
+test("sendReaction never returns the body of the provider, in success or in failure", async () => {
+  const ok = await sendReaction(cfg(fakeFetch([{ status: 201, body: { message: "text of a patient", number: "5215550001111" } }]).impl), {
+    instance: "i", apiKey: "K", key: { id: "A", remoteJid: "1@s.whatsapp.net", fromMe: false }, reaction: "🙏",
+  });
+  assert.deepEqual(Object.keys(ok).sort(), ["messageId", "ok"]);
+  const failed = await sendReaction(cfg(fakeFetch([{ status: 400, body: { message: "text of a patient 5215550001111" } }]).impl), {
+    instance: "i", apiKey: "K", key: { id: "A", remoteJid: "1@s.whatsapp.net", fromMe: false }, reaction: "🙏",
+  });
+  assert.deepEqual(failed, { ok: false, status: 400, error: "http" });
+  assert.doesNotMatch(JSON.stringify(failed), /patient|5215550001111/);
+});
+
+test("sendReaction reports a network error and a timeout like the other calls", async () => {
+  const args = { instance: "i", apiKey: "K", key: { id: "A", remoteJid: "1@s.whatsapp.net", fromMe: false }, reaction: "👍" };
+  const net = await sendReaction(cfg(fakeFetch([new Error("boom")]).impl), args);
+  assert.deepEqual(net, { ok: false, status: null, error: "network" });
+  const timeout = Object.assign(new Error("t"), { name: "TimeoutError" });
+  const late = await sendReaction(cfg(fakeFetch([timeout]).impl), args);
+  assert.deepEqual(late, { ok: false, status: null, error: "timeout" });
+});
+
+test("sendReaction uses the adapter's timeout and TLS rules (a signal, no custom agent)", async () => {
+  const f = fakeFetch([{ status: 201, body: {} }]);
+  await sendReaction(cfg(f.impl), { instance: "i", apiKey: "K", key: { id: "A", remoteJid: "1@s.whatsapp.net", fromMe: false }, reaction: "👍" });
+  assert.ok(f.calls[0].init.signal);
+  assert.equal("agent" in (f.calls[0].init as object), false);
 });

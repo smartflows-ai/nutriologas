@@ -189,6 +189,30 @@ export interface MessageKey {
   fromMe: boolean;
 }
 
+/** The answer of a reaction. Only the id of the reaction is kept: the provider's body can echo the patient's text. */
+export type SendReactionResult =
+  | { ok: true; messageId: string | null }
+  | { ok: false; status: number | null; error: EvolutionError };
+
+/**
+ * A reaction to a message (ticket #250). Same timeout and TLS rules as every call here. `reaction` is the emoji, or ""
+ * to remove it. The body of the answer is never returned. Only the messaging service calls this, through the gateway.
+ */
+export async function sendReaction(
+  cfg: EvolutionConfig,
+  args: { instance: string; apiKey: string; key: MessageKey; reaction: string },
+): Promise<SendReactionResult> {
+  const res = await evolutionRequest<{ key?: { id?: unknown } }>(cfg, {
+    path: `/message/sendReaction/${seg(args.instance)}`,
+    method: "POST",
+    apiKey: args.apiKey,
+    body: { key: { remoteJid: args.key.remoteJid, fromMe: args.key.fromMe, id: args.key.id }, reaction: args.reaction },
+  });
+  if (!res.ok) return { ok: false, status: res.status, error: res.error };
+  const id = res.data?.key?.id;
+  return { ok: true, messageId: typeof id === "string" && id ? id : null };
+}
+
 type JsonRecord = Record<string, unknown>;
 
 /**

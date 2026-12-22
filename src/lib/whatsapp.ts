@@ -7,7 +7,8 @@ import { prisma } from "@/lib/db";
 import { randomUUID } from "node:crypto";
 import { WA_INVALID_NUMBER, WA_NOT_AVAILABLE } from "@/lib/whatsapp-reasons";
 import { sendOutbound, type SendOutcome } from "@/lib/messaging/service";
-import { prismaGateway, prismaOutboxStore } from "@/lib/messaging/gateway";
+import { sendReactionOutbound, type ReactionKey } from "@/lib/messaging/reaction";
+import { prismaGateway, prismaOutboxStore, prismaReactionGateway } from "@/lib/messaging/gateway";
 import { prismaChatLog } from "@/lib/messaging/chat-log-data";
 import type { ConsentState, MessagePurpose } from "@/lib/messaging/policy";
 
@@ -95,6 +96,47 @@ export async function sendWhatsAppMessage({
   } catch (error: unknown) {
     console.error("[whatsapp] Unexpected error sending WhatsApp message:", error instanceof Error ? error.name : "unknown");
     return { success: false, reason: WA_NOT_AVAILABLE };
+  }
+}
+
+export interface SendWhatsAppReactionParams {
+  tenantId: string;
+  /** Digits or the phone JID of the contact. A hidden-number JID is refused. */
+  to: string;
+  key: ReactionKey;
+  /** The emoji, or "" to remove the reaction. */
+  emoji: string;
+}
+
+/** Customer-safe reasons only: the internal decision stays in the outbox. */
+export interface SendWhatsAppReactionResult {
+  success: boolean;
+  reason?: "opted_out" | "unavailable" | "invalid_number";
+  messageId?: string | null;
+}
+
+/**
+ * A reaction from the panel (ticket #250, rule 7). The same path as a reply to a customer (policy, idempotency key,
+ * outbox, breaker) with the purpose CUSTOMER_REPLY, and never held: a reaction that the policy would hold is not sent.
+ * Each call is a new tap, so each gets its own key. Never throws.
+ */
+export async function sendWhatsAppReaction({ tenantId, to, key, emoji }: SendWhatsAppReactionParams): Promise<SendWhatsAppReactionResult> {
+  try {
+    const isJid = to.includes("@");
+    if (isJid && !to.trim().endsWith("@s.whatsapp.net")) return { success: false, reason: "invalid_number" };
+    const digits = isJid ? to.trim().replace(/@.*$/, "") : formatWhatsAppNumber(to);
+    if (!digits || digits.length < 8) return { success: false, reason: "invalid_number" };
+
+    const outcome = await sendReactionOutbound(
+      { tenantId, to: digits, key, emoji, idempotencyKey: `react:${randomUUID()}` },
+      { store: prismaOutboxStore, gateway: prismaReactionGateway, now: () => new Date() },
+    );
+    if (outcome.status === "SENT") return { success: true, messageId: outcome.messageId };
+    if (outcome.status === "BLOCKED" && outcome.decision === "BLOCKED_OPT_OUT") return { success: false, reason: "opted_out" };
+    return { success: false, reason: "unavailable" };
+  } catch (error: unknown) {
+    console.error("[whatsapp] Unexpected error sending a reaction:", error instanceof Error ? error.name : "unknown");
+    return { success: false, reason: "unavailable" };
   }
 }
 

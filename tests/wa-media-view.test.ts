@@ -116,7 +116,7 @@ test("a photo already shown keeps its link unless it breaks; documents always ta
 const source = (rel: string) => readFileSync(path.join(__dirname, "..", rel), "utf8");
 
 test("the chat page shows the text through bubbleTextOf, never the raw line next to a file", () => {
-  const page = source("src/app/admin/whatsapp/page.tsx");
+  const page = source("src/components/admin/whatsapp/ChatBubble.tsx");
   assert.match(page, /<MediaBubble media=\{msg\.media\}/);
   assert.match(page, /parseWhatsAppToMarkdown\(bubbleTextOf\(msg\.content, msg\.media \?\? null\)/);
   assert.doesNotMatch(page, /parseWhatsAppToMarkdown\(msg\.content\)/);
