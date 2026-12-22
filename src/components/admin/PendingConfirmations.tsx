@@ -128,8 +128,8 @@ export default function PendingConfirmations() {
       ) : (
         <ul className="divide-y divide-gray-100 dark:divide-gray-800 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
           {items.map((visit) => (
-            <li key={visit.id} className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 space-y-1">
+            <li key={visit.id} className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
+              <div className="min-w-0 space-y-1 sm:flex-1 sm:max-w-3xl">
                 <p className="font-semibold text-sm text-gray-900 dark:text-white truncate">
                   {visit.customerName || visit.customerPhone || "—"}
                 </p>

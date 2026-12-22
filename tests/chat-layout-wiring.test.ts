@@ -66,19 +66,19 @@ test("the open-chat marker is set only while a chat is open in the chats tab", (
   assert.match(PAGE, /data-chat-open=\{activeTab === "chats" && selectedChat \? "" : undefined\}/);
 });
 
-test("Confirmaciones and Configuración get today's frame back inside (same width, centered); Mensajes uses the whole width", () => {
-  assert.match(PAGE, /const FRAMED_TAB = "mx-auto w-full max-w-\[1120px\] px-2 box-border"/);
+test("the four tabs share one left and right edge: none carries a frame of its own", () => {
+  assert.doesNotMatch(PAGE, /FRAMED_TAB/, "no framed-tab constant");
   const afterChats = PAGE.slice(PAGE.indexOf(': activeTab === "confirmations" ?'));
-  for (const tab of ["<PendingConfirmations />", "<SettingsTab"]) {
+  assert.doesNotMatch(code(afterChats), /max-w-\[1120px\]|max-w-(5xl|6xl|7xl)|mx-auto/, "no cap or centering on a tab");
+  for (const tab of ["<PendingConfirmations />", "<MessagesTab />", "<SettingsTab"]) {
     const at = afterChats.indexOf(tab);
     assert.ok(at > 0, tab);
-    assert.match(afterChats.slice(Math.max(0, at - 220), at), /FRAMED_TAB/, `${tab} sits inside the frame`);
+    assert.match(afterChats.slice(Math.max(0, at - 160), at), /<div className="w-full[^"]*">/, `${tab} fills the page`);
   }
-  const msgAt = afterChats.indexOf("<MessagesTab />");
-  assert.doesNotMatch(afterChats.slice(Math.max(0, msgAt - 120), msgAt), /FRAMED_TAB/, "Mensajes is not framed");
-  assert.match(afterChats.slice(Math.max(0, msgAt - 120), msgAt), /w-full lg:h-full/);
-  const chatsBranch = PAGE.slice(PAGE.indexOf('{activeTab === "chats" ? ('), PAGE.indexOf(': activeTab === "confirmations" ?'));
-  assert.doesNotMatch(chatsBranch, /FRAMED_TAB/, "the chats tab does not");
+  // Inside, nothing is centered and nothing stretches to the far edge: Configuración puts its two cards side by side from lg,
+  // and a Confirmaciones row keeps its buttons right after its text.
+  assert.match(read("src/components/admin/whatsapp/SettingsTab.tsx"), /mt-6 grid gap-6 lg:grid-cols-2 items-start/);
+  assert.match(read("src/components/admin/PendingConfirmations.tsx"), /sm:flex-row sm:items-center sm:gap-8">\s*<div className="min-w-0 space-y-1 sm:flex-1 sm:max-w-3xl">/);
 });
 
 // ---------------------------------------------------------------- the top row

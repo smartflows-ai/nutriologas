@@ -40,9 +40,6 @@ const HIGHLIGHT_MS = 1600;
 // without dvh keep the 100vh value. With a chat open the page has no padding around it; on the list it has 0.5 rem on each side.
 const PHONE_CHAT_CAP = "max-md:max-h-[100vh] max-md:supports-[height:100dvh]:max-h-[100dvh]";
 const PHONE_LIST_CAP = "max-md:max-h-[calc(100vh-1rem)] max-md:supports-[height:100dvh]:max-h-[calc(100dvh-1rem)]";
-// Confirmaciones and Configuración keep today's frame (Mensajes personalizados uses the whole width: its two columns grow, owner 2026-12-22) inside the full-width page: the same 1104 px of content, centered
-// (the admin cap was 1152 px with 24 px of padding; the page's own padding is 16 px from md and 8 px on a phone).
-const FRAMED_TAB = "mx-auto w-full max-w-[1120px] px-2 box-border";
 
 export default function WhatsAppPage() {
   return (
@@ -488,9 +485,9 @@ function WhatsAppPageContent() {
 
   return (
     // #250, rule 8: this page leaves the admin width cap in its four tabs (data-admin-wide, read by the admin layout with
-    // CSS alone) and takes the whole height of the frame. The title row always spans the full width so it does not jump
-    // between tabs; the three tabs that are not Chats get today's frame back inside (FRAMED_TAB). On a phone with a chat
-    // open the chat uses the whole screen (data-chat-open) and the title and tabs hide.
+    // CSS alone) and takes the whole height of the frame. The four tabs share the same left and right edge, so the module
+    // reads as one screen (owner, 2026-12-22): no tab carries a frame of its own. On a phone with a chat open the chat uses
+    // the whole screen (data-chat-open) and the title and tabs hide.
     <div
       data-admin-wide=""
       data-chat-open={activeTab === "chats" && selectedChat ? "" : undefined}
@@ -624,7 +621,7 @@ function WhatsAppPageContent() {
         </div>
       ) : activeTab === "confirmations" ? (
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim [scrollbar-gutter:stable]">
-          <div className={FRAMED_TAB}>
+          <div className="w-full">
             <PendingConfirmations />
           </div>
         </div>
@@ -638,7 +635,7 @@ function WhatsAppPageContent() {
       ) : (
         /* Settings Tab */
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-slim [scrollbar-gutter:stable]">
-          <div className={FRAMED_TAB}>
+          <div className="w-full">
             <SettingsTab
               config={config}
               setConfig={setConfig}
