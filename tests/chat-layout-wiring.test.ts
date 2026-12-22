@@ -117,6 +117,8 @@ test("the list is 340 to 400 px wide, the search shares its row with refresh and
   assert.match(LIST, /aria-label=\{t\.crm\.whatsapp\.updateList\}/, "refresh is an icon button with its name");
   assert.match(LIST, /<SoundToggle sound=\{sound\} \/>/);
   assert.match(LIST, /flex-nowrap overflow-x-auto/);
+  // The scrollbar of that row is hidden: a visible one sat on top of the chips (owner, 2026-12-22).
+  assert.match(LIST, /flex-nowrap overflow-x-auto[^"]*!\[scrollbar-width:none\] \[&::-webkit-scrollbar\]:!hidden/);
   assert.doesNotMatch(LIST, /flex flex-wrap gap-2/);
 });
 

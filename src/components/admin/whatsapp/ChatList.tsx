@@ -68,7 +68,7 @@ export default function ChatList({
         </button>
         <SoundToggle sound={sound} />
       </div>
-      <div className="px-2 md:px-3 py-1.5 border-b border-gray-100 dark:border-gray-800 flex flex-nowrap overflow-x-auto gap-1.5 scrollbar-slim">
+      <div className="px-2 md:px-3 py-1.5 border-b border-gray-100 dark:border-gray-800 flex flex-nowrap overflow-x-auto gap-1.5 ![scrollbar-width:none] [&::-webkit-scrollbar]:!hidden">
         <FilterChip active={helpFilter === "all"} onClick={() => setHelpFilter("all")}>
           {t.crm.whatsapp.help.filterAll}
         </FilterChip>
