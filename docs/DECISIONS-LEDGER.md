@@ -1165,3 +1165,9 @@ D10 (2026-12-21, from the round): the phone of a visit, in the panel and in the 
 D9 (same day): the visit panel shows by which means the visit was created, in a "Medio" line beside the visit's data: WhatsApp, Página web, Panel or "Importada de tu calendario". An empty or unknown channel shows no line, never the raw value; a calendar event shows none; a cancelled or deleted visit still shows it. Only the panel (not the list card or the calendar block). Owner's decision inside #245.
 
 Consequences: no SQL. The agenda reads up to 25 events by id per request when linked events are missing from the range. A few seconds after a move the warning may show once. An event moved in Google to a visit's hour no longer hides: it is busy twice only if the hours differ.
+
+## 2026-12-22 — Claude — The WhatsApp chats screen: look, `wa-ui` as a model, no ticks and one width per module (#250, branch feat/250-whatsapp-chat-view)
+
+Decision (owner, 2026-12-22): D1, `wa-ui` is a model to copy from, never a dependency. D2, no delivery or read ticks. D3, one width and one left and right edge for all the tabs of a module: the WhatsApp page leaves the admin cap in its four tabs with `data-admin-wide` read by the admin layout with CSS alone (`has-[...]`), and no tab carries a frame of its own (the earlier choice of keeping two tabs in a 1120 px frame split the module in two and was reverted the same day). D4, the title row never scrolls sideways: "Conectado" is a dot and one word, and the tabs drop whole to a second row when they do not fit. D5, the help strip is one row with its buttons always in view, without "Necesita ayuda:" (the full sentence is in `title`); on a phone priority and wait go on their own line.
+
+Consequences: SQL 46 (five nullable columns) is applied before the merge; `ui-tenant.md` carries the rules; a change to one tab of a module is looked at together with the others.

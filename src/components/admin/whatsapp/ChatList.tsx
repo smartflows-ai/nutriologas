@@ -1,6 +1,6 @@
 "use client";
 // src/components/admin/whatsapp/ChatList.tsx
-// The list pane of the chats tab: the search with refresh and sound on its row, the filters in one row that scrolls sideways
+// The list pane of the chats tab: the search with refresh and sound on its row, the filters that wrap when the list is narrow
 // and the rows, one page at a time (the next page is added when the list reaches its end). 340 to 400 px wide from md (#250). The order is decided before it gets here (src/lib/chat-order.ts).
 import type { Dispatch, SetStateAction } from "react";
 import { RefreshCw, Search } from "lucide-react";

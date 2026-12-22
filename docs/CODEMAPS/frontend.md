@@ -25,6 +25,7 @@ admin/      AdminSidebar (serviceFirst label, integration filtering) CreditsBadg
             import/     ImportScreen ImportRows ImportFilters ImportRangePicker EventColor useImportTable touch.ts (touch by pointer, #207)
             whatsapp/media/  MediaBubble MediaImage MediaDocument MediaNotice useMediaUrl useAppliedSrc media-view.ts (chat files, #182)
             whatsapp/  ChatMarkers (day label, unread line, unread badge) useChatRead (mark read on a visible page) useNewMessageSound SoundToggle (new-message sound, §D)
+                       WhatsAppHeader ChatList ChatRow ChatHeader ChatBubble MessageList Composer HelpBanner HelpRowBadge OptOutBand ChatDialogs QuoteBox ReactionPicker ReactionPills look.ts (the chats screen, split from the page in #250) media/VoiceNote
             WhatsAppRiskCard WhatsAppPauseBanner ConnectCalendarButton StaffNoSections
 auth/       ChangePasswordForm (used by cambiar-contrasena)
 crm/        SalesChart AppointmentsChart ProductsChart RatingsChart CampaignMetrics CalendarView DashboardFilters

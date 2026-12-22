@@ -78,3 +78,12 @@ Flow: `n8n/workflows/n8n-chat-workflow-v2.json` ("NewAigent - WhatsApp Bot (Chat
   - Do not enable "Require Specific Output Format" or connect an Output Parser to the agent. The free model does not follow that schema.
 
 ---
+
+### The chats screen in the panel (ticket #250, plan `whatsapp-vista-wa-ui`; `prisma/sql/46-message-quote-reaction`)
+`wa-ui` is a visual model for this screen, not a dependency: nothing from it is installed.
+- **Quotes** (`quotedKeyId`, `quotedPreview` up to 200 characters, `quotedFromMe`): `POST /api/internal/whatsapp/sync` fills them from the event. The quote shows above the text of the answering message; tapping it jumps to the original and marks it for 1.6 s (`HIGHLIGHT_MS`) when it is in the loaded page.
+- **Reactions** (`reactionToKeyId`, set also when the reaction was removed): a reaction is a small badge on its own message, not a row of the list, and a removal clears it. Seeing and sending are both supported. The panel offers six (`REACTION_EMOJIS`, `src/lib/chat-react-rules.ts`: thumbs up, heart, laugh, surprise, sad, pray) or "" to remove; anything else is refused at the route. A chat whose `remoteJid` is `@lid` has no reaction button (the connection cannot address it). A message the app made up (`bot-`, `out-`, `owner-`, `local-` ids) cannot be reacted to.
+- **`waKeyId` and the bot's echo**: the bot stores its reply under a made-up `bot-...` key; when the echo of that reply arrives, `sync` notes the real WhatsApp key in `waKeyId`, and a quote or a reaction finds a message by `keyId` OR `waKeyId`.
+- **Voice note**: play and pause, a bar that can be moved and the time ("0:12 / 0:45"); the link comes from `useAppliedSrc` (#182), so a renewed link never cuts the sound. A voice note recorded on iOS is a known issue of the connection (not measured).
+- **No ticks.** The screen does not show sent, delivered or read marks (owner decision, plan v1.3). A failed send shows a dashed bubble (`sendState === "failed"`).
+- Sending a reaction goes through the messaging service (see `whatsapp-messaging.md`, "Reactions sent from the panel").
