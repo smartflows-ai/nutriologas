@@ -6,20 +6,24 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const page = readFileSync(join(process.cwd(), "src/app/admin/whatsapp/page.tsx"), "utf8").replace(/\r\n/g, "\n");
+const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8").replace(/\r\n/g, "\n");
+// The list is its own piece since ticket #250; the page still decides which chats are listed.
+const page = read("src/app/admin/whatsapp/page.tsx");
+const list = read("src/components/admin/whatsapp/ChatList.tsx");
 
 test("the list imports the search and the page rule from chat-list-view", () => {
   assert.match(page, /from "@\/lib\/chat-list-view"/);
+  assert.match(list, /from "@\/lib\/chat-list-view"/);
   assert.match(page, /matchesChatQuery\(chat, chatQuery\)/);
-  assert.match(page, /listedChats\.slice\(0, visibleChatCount\)/);
+  assert.match(list, /listedChats\.slice\(0, visibleChatCount\)/);
 });
 
 test("the next page is added when the list reaches its end", () => {
-  assert.match(page, /onScroll=/);
-  assert.match(page, /setVisibleChatCount\(\(n\) => nextVisibleCount\(n, listedChats\.length\)\)/);
+  assert.match(list, /onScroll=/);
+  assert.match(list, /setVisibleChatCount\(\(n\) => nextVisibleCount\(n, listedChats\.length\)\)/);
 });
 
 test("the search field is labelled and its texts come from i18n", () => {
-  assert.match(page, /aria-label=\{t\.crm\.whatsapp\.searchChats\}/);
-  assert.match(page, /t\.crm\.whatsapp\.noChatsMatch/);
+  assert.match(list, /aria-label=\{t\.crm\.whatsapp\.searchChats\}/);
+  assert.match(list, /t\.crm\.whatsapp\.noChatsMatch/);
 });

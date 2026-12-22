@@ -48,6 +48,7 @@ test("the adapter also reads the nested instance shape and never falls back to a
 });
 
 test("the header shows Conectado without the colon when there is no number", () => {
-  const page = readFileSync("src/app/admin/whatsapp/page.tsx", "utf8");
-  assert.match(page, /config\.waPhoneNumber \? `\$\{t\.crm\.whatsapp\.connected\} \$\{config\.waPhoneNumber\}` : t\.crm\.whatsapp\.connectedNoNumber/);
+  const header = readFileSync("src/components/admin/whatsapp/WhatsAppHeader.tsx", "utf8");
+  assert.match(header, /phone \? `\$\{t\.crm\.whatsapp\.connected\} \$\{phone\}` : t\.crm\.whatsapp\.connectedNoNumber/);
+  assert.match(readFileSync("src/app/admin/whatsapp/page.tsx", "utf8"), /phone=\{config\.waPhoneNumber\}/);
 });

@@ -9,6 +9,7 @@ import path from "node:path";
 
 const read = (file: string) => readFileSync(path.join(__dirname, "..", file), "utf8");
 const PAGE = read("src/app/admin/whatsapp/page.tsx");
+const LISTPANE = read("src/components/admin/whatsapp/ChatList.tsx");
 const HOOK = read("src/components/admin/whatsapp/useNewMessageSound.ts");
 const BELL = read("src/components/admin/whatsapp/SoundToggle.tsx");
 
@@ -16,7 +17,8 @@ test("panel: every chats answer from the server goes through the sound check", (
   const calls = PAGE.match(/sound\.onChats\(/g) ?? [];
   // The first load, the 5-second poll and the refresh after a help action.
   assert.equal(calls.length, 3);
-  assert.match(PAGE, /<SoundToggle sound=\{sound\} \/>/);
+  assert.match(LISTPANE, /<SoundToggle sound=\{sound\} \/>/);
+  assert.match(PAGE, /sound=\{sound\}/);
 });
 
 test("sound: woken by the first click or key, played only when running, errors never break the poll", () => {
