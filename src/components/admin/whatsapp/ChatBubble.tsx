@@ -10,22 +10,34 @@ import { localeFor } from "@/lib/utils";
 import { MediaBubble } from "@/components/admin/whatsapp/media/MediaBubble";
 import { bubbleTextOf } from "@/components/admin/whatsapp/media/media-view";
 import { parseWhatsAppToMarkdown } from "@/components/admin/whatsapp/chat-text";
+import { QuoteBox } from "@/components/admin/whatsapp/QuoteBox";
+import { ReactionPills } from "@/components/admin/whatsapp/ReactionPills";
+import type { QuoteView, ReactionPill } from "@/lib/chat-reactions";
 
 interface Props {
   msg: any;
   zone: string;
   onRetry: (msg: any) => void;
   onMediaChanged: () => void;
+  /** The message this one answers (rule 4), when it has one. */
+  quote: QuoteView<any> | null;
+  /** Reactions stuck to this message (rule 2). */
+  pills: ReactionPill[];
+  contactName: string;
+  /** Flashes for a moment after a quote box jumped here. */
+  highlighted: boolean;
+  onJump: (messageId: string) => void;
 }
 
-export default function ChatBubble({ msg, zone, onRetry, onMediaChanged }: Props) {
+export default function ChatBubble({ msg, zone, onRetry, onMediaChanged, quote, pills, contactName, highlighted, onJump }: Props) {
   const { t, lang } = useTranslation();
   return (
-    <div className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'}`}>
+    <div className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'} ${pills.length > 0 ? 'pb-3' : ''}`}>
       {/* Flat, in the business's own color (ticket #250, rule 1): a sent bubble is a light tint of the theme color with dark
           text, a received one is neutral. The neutral hairline keeps a sent bubble visible when the color is very light
           or very dark. The corner of the sender is tighter, like a chat tail. */}
-      <div className={`max-w-[85%] md:max-w-[75%] px-3 py-2 rounded-xl text-sm border ${msg.sendState === "failed" ? 'border-dashed' : ''} ${msg.fromMe ? 'bg-primary/25 dark:bg-primary/40 text-gray-900 dark:text-gray-50 border-black/10 dark:border-white/20 rounded-tr-sm' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-50 border-gray-200 dark:border-gray-700 rounded-tl-sm'}`}>
+      <div className={`relative max-w-[85%] md:max-w-[75%] px-3 py-2 rounded-xl text-sm border ${highlighted ? 'ring-2 ring-gray-900/40 dark:ring-white/60' : ''} ${msg.sendState === "failed" ? 'border-dashed' : ''} ${msg.fromMe ? 'bg-primary/25 dark:bg-primary/40 text-gray-900 dark:text-gray-50 border-black/10 dark:border-white/20 rounded-tr-sm' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-50 border-gray-200 dark:border-gray-700 rounded-tl-sm'}`}>
+        {quote && <QuoteBox view={quote} contactName={contactName} onJump={onJump} />}
         {msg.media && <MediaBubble media={msg.media} onChanged={onMediaChanged} />}
         {/* With a file, its caption shows and the marker ("[Imagen]") never does (#182, bubbleTextOf). */}
         {bubbleTextOf(msg.content, msg.media ?? null) !== null && (
@@ -66,6 +78,7 @@ export default function ChatBubble({ msg, zone, onRetry, onMediaChanged }: Props
             </button>
           )}
         </p>
+        <ReactionPills pills={pills} />
       </div>
     </div>
   );

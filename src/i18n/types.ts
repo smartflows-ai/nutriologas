@@ -1070,6 +1070,10 @@ export interface Translations {
       unreadBadgeOne: string;
       unreadBadgeMany: string;
       sendFailed: string;
+      quoteYou: string;
+      quoteNoText: string;
+      quoteJump: string;
+      reactionLabel: string;
       sendMessage: string;
       notConnected: string;
       notConnectedDesc: string;

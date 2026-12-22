@@ -12,6 +12,7 @@ import { useTranslation } from "@/i18n";
 import { useChatRead } from "@/components/admin/whatsapp/useChatRead";
 import { useNewMessageSound } from "@/components/admin/whatsapp/useNewMessageSound";
 import { dayStartIndexes } from "@/lib/chat-day-labels";
+import { groupChatMessages } from "@/lib/chat-reactions";
 import { unreadDividerIndex } from "@/lib/chat-unread";
 import { DEFAULT_TIME_ZONE } from "@/lib/clinic-time";
 import { translateApiError } from "@/i18n/validation";
@@ -32,6 +33,9 @@ import SettingsTab from "@/components/admin/whatsapp/SettingsTab";
 import { DeleteChatDialog, NoticeDialog, type ChatNotice } from "@/components/admin/whatsapp/ChatDialogs";
 
 // The page reads the ?chat= link with useSearchParams, which needs a Suspense boundary in the App Router.
+/** How long the original of a quote stays marked after the jump. */
+const HIGHLIGHT_MS = 1600;
+
 export default function WhatsAppPage() {
   return (
     <Suspense fallback={null}>
@@ -119,6 +123,19 @@ function WhatsAppPageContent() {
   }, [selectedChat?.id]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  // #250 rule 4: a quote box jumps to its original and flashes it for a moment.
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const jumpToMessage = useCallback((messageId: string) => {
+    const target = messagesContainerRef.current?.querySelector(`[data-msg-id="${CSS.escape(messageId)}"]`);
+    if (!target) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+    setHighlightId(messageId);
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
+  }, []);
+  useEffect(() => () => { if (highlightTimer.current) clearTimeout(highlightTimer.current); }, []);
   const isAtBottomRef = useRef(true);
   const prevMessagesLengthRef = useRef(0);
 
@@ -162,7 +179,9 @@ function WhatsAppPageContent() {
     }
   }, [selectedChatId]);
 
-  const shownMessages = visibleMessages(messages, unsentMessages, selectedChatId ?? "");
+  const loadedMessages = visibleMessages(messages, unsentMessages, selectedChatId ?? "");
+  // #250: reactions stuck to a loaded message leave the list and show as pills on it; the rest stay as lines.
+  const { rows: shownMessages, pillsOf, originalOf } = groupChatMessages(loadedMessages);
   // Opening a chat on a visible page marks it read for the team; the count it had draws the "N unread" line (W2).
   const clearUnread = useCallback((chatId: string) => {
     setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, unreadCount: 0 } : c)));
@@ -526,6 +545,11 @@ function WhatsAppPageContent() {
                   onScroll={handleMessagesScroll}
                   onRetry={(msg) => selectedChat && void deliverMessage(selectedChat.id, msg.content, msg.id)}
                   onMediaChanged={() => selectedChat && void fetchMessages(selectedChat.id)}
+                  pillsOf={pillsOf}
+                  originalOf={originalOf}
+                  contactName={selectedChat.pushName || t.whatsappUi.client}
+                  highlightId={highlightId}
+                  onJump={jumpToMessage}
                 />
 
                 {/* Composer: the owner can write to the contact; sending pauses the bot */}

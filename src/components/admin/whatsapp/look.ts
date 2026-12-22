@@ -8,3 +8,7 @@
  */
 export const PRIMARY_EDGE =
   "border border-transparent dark:border-[color:color-mix(in_srgb,rgb(var(--color-primary-rgb))_60%,white)]";
+
+/** The bar of a quote box: the business color, lightened in dark mode like PRIMARY_EDGE so a very dark color still shows. */
+export const PRIMARY_BAR =
+  "border-primary dark:border-[color:color-mix(in_srgb,rgb(var(--color-primary-rgb))_60%,white)]";

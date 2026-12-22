@@ -6,6 +6,7 @@ import { Fragment, type RefObject } from "react";
 import { DaySeparator, UnreadDivider } from "@/components/admin/whatsapp/ChatMarkers";
 import ChatBubble from "@/components/admin/whatsapp/ChatBubble";
 import { dayLabelOf } from "@/lib/chat-day-labels";
+import { quoteViewOf, type ChatMsg, type ChatView, type ReactionPill } from "@/lib/chat-reactions";
 import { useTranslation } from "@/i18n";
 
 interface Props {
@@ -21,10 +22,16 @@ interface Props {
   onScroll: () => void;
   onRetry: (msg: any) => void;
   onMediaChanged: () => void;
+  /** Pills and originals of the loaded messages (groupChatMessages). */
+  pillsOf: (messageId: string | null | undefined) => ReactionPill[];
+  originalOf: ChatView<ChatMsg>["originalOf"];
+  contactName: string;
+  highlightId: string | null;
+  onJump: (messageId: string) => void;
 }
 
 export default function MessageList({
-  shownMessages, dayStarts, dividerAt, dividerCount, now, zone, dayWords, containerRef, endRef, onScroll, onRetry, onMediaChanged,
+  shownMessages, dayStarts, dividerAt, dividerCount, now, zone, dayWords, containerRef, endRef, onScroll, onRetry, onMediaChanged, pillsOf, originalOf, contactName, highlightId, onJump,
 }: Props) {
   const { lang } = useTranslation();
   return (
@@ -37,7 +44,20 @@ export default function MessageList({
         <Fragment key={msg.id || i}>
         {dayStarts.has(i) && <DaySeparator label={dayLabelOf(msg.timestamp, now, zone, lang, dayWords)} />}
         {i === dividerAt && <UnreadDivider count={dividerCount} />}
-        <ChatBubble msg={msg} zone={zone} onRetry={onRetry} onMediaChanged={onMediaChanged} />
+        {/* data-msg-id: where a quote box jumps to */}
+        <div data-msg-id={msg.id}>
+          <ChatBubble
+            msg={msg}
+            zone={zone}
+            onRetry={onRetry}
+            onMediaChanged={onMediaChanged}
+            quote={quoteViewOf(msg, originalOf)}
+            pills={pillsOf(msg.id)}
+            contactName={contactName}
+            highlighted={!!msg.id && msg.id === highlightId}
+            onJump={onJump}
+          />
+        </div>
         </Fragment>
       ))}
       <div ref={endRef} />
