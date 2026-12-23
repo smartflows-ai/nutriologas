@@ -1178,3 +1178,9 @@ Decision (owner, plan `colores-cita-espejo` v1.1): D1, an imported visit is pain
 
 Consequences: no SQL. `syncCalendarConfirmed` no longer leaves on an imported Google event (its rules moved to `calendar-confirmed-paint-core.ts`); the panel's move of an imported visit now ends with the color write; `calendar-event-color.ts`, `calendar-cancel-data.ts`, `calendar-cancel-paint.ts` and `calendar-cancel-sync-core.ts` carry small additive changes. New routes `GET`/`POST /api/apps/calendar/repaint`. The code ships for every business with the switch off; nothing is painted until a business turns it on.
 
+
+## 2026-12-23 — Claude — "Colores de citas" goes back to Apps → Google; D7 reversed (#255, branch fix/255-colors-back-to-apps)
+
+- Trigger (developer, seen in production after #256): the card sat at the end of `/admin/negocio`, under the page's "Guardar Cambios", and saved on every choice. Two ways to save on one screen confused, looked wrong and read worse.
+- Decision: D7 reversed by the developer on 2026-12-23: it goes back to Apps → Google, because two ways to save on one screen confuse. The window of the Google card holds everything #256 added (preview, 11 colors, both switches, "Pintar mis citas por venir"); `?cancelSettings=1` opens it and the agenda's icon links there; the business page has nothing of it. The window is titled "Colores de citas", like its button (developer, same day).
+- Consequences: `src/lib/business-colors-link.ts` deleted; the "connect Google" and read-only views had no way in (the button is on the Google card only and Apps is ADMIN only) and were removed with their texts (`colorsSection`, `colorsSectionDesc`, `noGoogleText`, `noGoogleLink`, `readOnlyText`); any answer of the settings route but the settings shows the load error. No SQL and no server route changed. The admin frame fix of #257 stays.

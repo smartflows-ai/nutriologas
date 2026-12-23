@@ -35,7 +35,6 @@ import { calendarNoticeOf } from "@/lib/calendar-import-move";
 import AgendaViewSwitch, { type AgendaViewName } from "@/components/admin/appointments/calendar/AgendaViewSwitch";
 import { AgendaColorsProvider } from "@/components/admin/appointments/AgendaColors";
 import { BRAND_ONLY, parseAgendaColors, type AgendaColors } from "@/lib/agenda-state-color";
-import { BUSINESS_COLORS_HREF } from "@/lib/business-colors-link";
 
 // The calendar view (#225) loads only in the browser and only when chosen: FullCalendar measures the page.
 const AgendaCalendar = dynamic(() => import("@/components/admin/appointments/calendar/AgendaCalendar"), { ssr: false });
@@ -601,10 +600,10 @@ function CitasContent() {
                 <span>{t.agenda.connectCalendar}</span>
               )}
             </Link>
-            {/* The calendar's colors and what cancelling does (P12): admin only, "Colores de citas" in the business page. */}
+            {/* "Colores de citas", the calendar's colors and what cancelling does (P12): admin only, opens the window in Apps. */}
             {hasCalendarIntegration && calendarAccount?.provider === "GOOGLE" && (
               <Link
-                href={BUSINESS_COLORS_HREF}
+                href="/admin/apps?cancelSettings=1"
                 title={t.crm.apps.cancelSettings.fromAgenda}
                 aria-label={t.crm.apps.cancelSettings.fromAgenda}
                 className="hidden sm:inline-flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10 hover:bg-primary/15 text-primary transition-colors duration-150"

@@ -935,8 +935,6 @@ export const en: Translations = {
       hoursAddBlock: "Add block (for example, after lunch)",
       hoursRemoveBlock: "Remove block",
       hoursHint: "Appointments are offered within these hours, based on each service's duration.",
-      colorsSection: "Appointment colors",
-      colorsSectionDesc: "The colors your appointments have in the schedule and in your Google Calendar. Each change saves right away.",
       hoursDays: {
         monday: "Monday",
         tuesday: "Tuesday",
@@ -971,7 +969,7 @@ export const en: Translations = {
       connect: "Connect",
       cancelSettings: {
         open: "Appointment colors",
-        title: "Calendar settings",
+        title: "Appointment colors",
         intro: "Choose the color of your appointments in Google and what happens when an appointment is cancelled.",
         deleteLabel: "Delete from the calendar",
         deleteDesc: "When cancelled, the appointment is removed from your Google calendar and its time becomes free. This includes appointments you imported from your calendar.",
@@ -1012,9 +1010,6 @@ export const en: Translations = {
         loadError: "We could not load this setting. Try again.",
         fromAgenda: "Appointment colors",
         previewTitle: "How your appointments look in the schedule",
-        noGoogleText: "Connect your Google Calendar to choose colors you will see there too.",
-        noGoogleLink: "Connect Google Calendar",
-        readOnlyText: "Only an administrator of the business can change these colors.",
         paintImportedTitle: "Also paint my imported appointments",
         paintImportedDesc: "Appointments you imported from your Google Calendar take the color of their state when confirmed, like the others. Their earlier color is saved and comes back if you turn this off. Off, the app does not change their color.",
         repaintTitle: "Paint my upcoming appointments",
