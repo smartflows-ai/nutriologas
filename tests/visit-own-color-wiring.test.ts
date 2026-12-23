@@ -59,7 +59,7 @@ test("calendar block: the dot never replaces the status; its name reaches the to
 });
 
 test("settings window: the hand-colors switch saves on change like the colors", () => {
-  assert.match(WINDOW, /<HandColorsSwitch[\s\S]{0,300}onChange=\{\(on\) => void choose\(withHandColorsChoice\(shown, on\)\)\}/);
+  assert.match(WINDOW, /<SettingSwitch\s+titleId="hand-colors-title"[\s\S]{0,300}onChange=\{\(on\) => void choose\(withHandColorsChoice\(shown, on\)\)\}/);
   assert.match(WINDOW, /role="switch"/);
   assert.match(WINDOW, /handColorsRespected: next\.handColors === true/);
 });

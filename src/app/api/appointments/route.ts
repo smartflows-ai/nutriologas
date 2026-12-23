@@ -22,6 +22,7 @@ import { dropLinkedExternal, fetchExternalAgenda } from "@/lib/external-calendar
 import { withNativeMismatches } from "@/lib/native-calendar-mismatch-sync";
 import { calendarColorSettingsFor } from "@/lib/calendar-cancel-data";
 import { calendarColorViewOf, colorContextOf, ownColorChoices } from "@/lib/visit-own-color";
+import { BRAND_ONLY, agendaColorsOf, type AgendaColors } from "@/lib/agenda-state-color";
 import { agendaCounts, matchesAgendaFilter } from "@/lib/agenda-calendar-rows";
 import { omitReminderError } from "@/lib/reminder-state";
 import { optedOutKeysOf, whatsappPermissionOf } from "@/lib/whatsapp-permission";
@@ -221,6 +222,8 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
   }
 
   const days = Array.from(new Set(all.map((a) => dayOf(String(a.appointmentDate)))));
+  // The colors every member of the team sees in the agenda (plan colores-cita-espejo, part C).
+  const agendaColors = await agendaColorsFor(tenantId);
 
   const showDeleted = status === "DELETED" && canSeeDeleted;
   const matchesStatus = (a: { source?: string; status: string; customerConfirmedAt?: Date | null }) => showDeleted || matchesAgendaFilter(a, status);
@@ -250,6 +253,7 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
       counts,
       days,
       timeZone: zone,
+      agendaColors,
     });
   }
 
@@ -261,7 +265,30 @@ async function getAdminAgenda(req: NextRequest, tenantId: string, role: string) 
     counts,
     days,
     timeZone: zone,
+    agendaColors,
   });
+}
+
+/**
+ * The business's agenda colors (plan colores-cita-espejo, part C, #255): whether Google is connected and the three
+ * colors of the states, read from this business's Google connection only. The settings route is for ADMIN; the agenda
+ * is for the whole team, so this read-only copy carries the colors and nothing else of the connection (no token, mail
+ * or id). Unreadable: the brand's tones.
+ */
+async function agendaColorsFor(tenantId: string): Promise<AgendaColors> {
+  try {
+    const [connection, tenant] = await Promise.all([
+      prisma.connectedApp.findUnique({
+        where: { tenantId_provider: { tenantId, provider: "GOOGLE" } },
+        select: { metadata: true },
+      }),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { theme: { select: { primaryColor: true } } } }),
+    ]);
+    return agendaColorsOf(connection !== null, connection?.metadata ?? null, tenant?.theme?.primaryColor ?? null);
+  } catch (err) {
+    console.warn("[GET /api/appointments] Could not read the agenda colors:", err instanceof Error ? err.message : "error");
+    return BRAND_ONLY;
+  }
 }
 
 /**

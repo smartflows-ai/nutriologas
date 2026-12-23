@@ -15,7 +15,8 @@ import { useCalendarAccount } from "@/hooks/useCalendarAccount";
 import ConfirmModal from "@/components/shared/ConfirmModal";
 import ProgressLabel from "@/components/ui/ProgressLabel";
 import WhatsAppConnectModal from "./WhatsAppConnectModal";
-import CalendarCancelSettings from "@/components/admin/apps/CalendarCancelSettings";
+import Link from "next/link";
+import { BUSINESS_COLORS_HREF } from "@/lib/business-colors-link";
 import StatusBadge from "@/components/ui/StatusBadge";
 
 // ── Feature definitions ─────────────────────────────────────────
@@ -136,11 +137,11 @@ export default function AppsPage() {
   const [loading, setLoading] = useState(true);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
-  // "Al cancelar una cita" (P12). Opened from the Google card, or from Citas with ?cancelSettings=1.
-  const [cancelSettingsOpen, setCancelSettingsOpen] = useState(false);
+  // The calendar's colors and what cancelling does moved to "Colores de citas" in the business page (plan
+  // colores-cita-espejo, part D; owner D7). An old link with ?cancelSettings=1 goes there.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("cancelSettings") === "1") setCancelSettingsOpen(true);
-  }, []);
+    if (new URLSearchParams(window.location.search).get("cancelSettings") === "1") router.replace(BUSINESS_COLORS_HREF);
+  }, [router]);
 
   // Custom modals
   const [confirmState, setConfirmState] = useState<{ title: string; message: string; onConfirm: () => void } | null>(null);
@@ -350,16 +351,16 @@ export default function AppsPage() {
                         </p>
                       )}
 
-                      {/* What a cancelled visit does to its Google event (P12). Google only: Outlook keeps deleting. */}
+                      {/* The calendar's colors and what cancelling does (P12), in "Colores de citas" of the business page
+                          (owner D7). Google only: Outlook keeps deleting and has no colors. */}
                       {activeConn.provider === "GOOGLE" && (
-                        <button
-                          type="button"
-                          onClick={() => setCancelSettingsOpen(true)}
+                        <Link
+                          href={BUSINESS_COLORS_HREF}
                           className="text-xs font-medium text-primary hover:underline flex items-center gap-1.5"
                         >
                           <Settings2 size={12} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
                           {t.crm.apps.cancelSettings.open}
-                        </button>
+                        </Link>
                       )}
 
                       {/* Instagram Business Account status for Meta card */}
@@ -514,7 +515,6 @@ export default function AppsPage() {
         />
       )}
 
-      {cancelSettingsOpen && <CalendarCancelSettings onClose={() => setCancelSettingsOpen(false)} />}
 
       {/* Custom Confirm Modal */}
       {confirmState && (

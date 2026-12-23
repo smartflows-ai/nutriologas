@@ -1,14 +1,20 @@
 "use client";
 // src/components/admin/apps/CalendarCancelSettings.tsx
-// The window "Ajustes del calendario" (plan importadas-mover-google): the color of the visits the app puts in Google
+// "Colores de citas" (plan colores-cita-espejo, part D, #255; owner D5, D7): it was the window "Ajustes del calendario"
+// in Apps and is now a card of /admin/negocio, with the same rules. With Google it holds the three colors, what
+// cancelling does, the two switches ("Respetar los colores…" and "Pintar también mis citas importadas") and the
+// one-time brush; above them, a preview of the agenda with those colors. Without Google (404) it shows the brand's
+// tones and asks to connect; someone who may not change it (403) sees the preview with no controls.
+// Before (plan importadas-mover-google): the color of the visits the app puts in Google
 // (§C, none by default), and what cancelling does (P12): delete the event, or keep it painted in one of three colors.
 // The two colors are never the same. Every choice saves at once, with no Save button (§C v11, owner 2026-12-19); only a
 // new cancel color that events of the next four weeks already use, or that could not be counted, asks first.
 // Saves go one after another and the last choice wins. Admin only (the routes check it). Text from i18n.
 // Look (owner, 2026-12-19, /impeccable): colors are a row of swatches with a check on the chosen one and its name
-// below; the two cancel choices are cards; header, scrolling body and a footer with the save status, like FormPanel.
+// below; the two cancel choices are cards; a footer with the save status.
 import { useEffect, useRef, useState } from "react";
-import { CalendarCog, Check, CircleAlert, Loader2, X } from "lucide-react";
+import Link from "next/link";
+import { Check, CircleAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { fill } from "@/lib/utils";
@@ -16,6 +22,11 @@ import { GOOGLE_EVENT_COLORS } from "@/lib/calendar-color";
 import { hexToRgbChannels, readableTextOn } from "@/lib/theme-vars";
 import { cancelColorChoices, type CancelColorId, type CancelSetting } from "@/lib/calendar-cancel-mode";
 import { confirmedColorChoices, confirmedColorFor, eventColorChoices } from "@/lib/calendar-event-color";
+import { agendaColorsFrom, BRAND_ONLY } from "@/lib/agenda-state-color";
+import { AgendaColorsProvider } from "@/components/admin/appointments/AgendaColors";
+import CalendarLegend from "@/components/admin/appointments/calendar/CalendarLegend";
+import CalendarRepaint from "./CalendarRepaint";
+import type { AgendaLook } from "@/lib/agenda-event-look";
 import {
   isLatestReply,
   needsCount,
@@ -25,6 +36,7 @@ import {
   withEventColorChoice,
   withHandColorsChoice,
   withModeChoice,
+  withPaintImportedChoice,
   type CountResult,
   type SavedSettings,
 } from "@/lib/calendar-settings-autosave";
@@ -41,6 +53,12 @@ type Status =
 type SaveResult = { ok: true; saved: SavedSettings } | { ok: false; message: string };
 
 const SETTINGS_URL = "/api/apps/calendar/settings";
+
+/** What the card can show: the settings, no Google connected (404), or no right to change them (403). */
+type Access = "loading" | "settings" | "no_google" | "read_only" | "failed";
+
+/** The states the preview shows: the ones that take a color of their own (owner D6, D10). */
+const PREVIEW_LOOKS: readonly AgendaLook[] = ["scheduled", "waiting", "confirmed", "cancelled"];
 
 // The same radio dot as RadioOption, for the cards below.
 const RADIO_DOT =
@@ -150,15 +168,17 @@ async function countEvents(colorId: string): Promise<CountResult> {
 }
 
 /**
- * "Respetar los colores que pongo a mano en Google" (plan color-de-cita, owner P5): off by default. On, a color painted
- * by hand in Google is kept when a visit is confirmed or reopened; the app shows it either way.
+ * A switch row of the card: "Respetar los colores que pongo a mano en Google" (plan color-de-cita, owner P5) and
+ * "Pintar también mis citas importadas" (plan colores-cita-espejo, owner D8). Both are off by default.
  */
-function HandColorsSwitch({
+function SettingSwitch({
+  titleId,
   checked,
   title,
   description,
   onChange,
 }: {
+  titleId: string;
   checked: boolean;
   title: string;
   description: string;
@@ -167,14 +187,14 @@ function HandColorsSwitch({
   return (
     <label className="flex cursor-pointer items-start justify-between gap-4 min-h-11">
       <span className="min-w-0">
-        <span id="hand-colors-title" className="block text-sm font-semibold text-gray-900 dark:text-white">{title}</span>
+        <span id={titleId} className="block text-sm font-semibold text-gray-900 dark:text-white">{title}</span>
         <span className="mt-1 block text-xs leading-relaxed text-gray-500 dark:text-gray-400">{description}</span>
       </span>
       <input
         type="checkbox"
         role="switch"
         aria-checked={checked}
-        aria-labelledby="hand-colors-title"
+        aria-labelledby={titleId}
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
         className="peer sr-only"
@@ -191,12 +211,12 @@ function HandColorsSwitch({
   );
 }
 
-export default function CalendarCancelSettings({ onClose }: { onClose: () => void }) {
+export default function CalendarCancelSettings() {
   const { t } = useTranslation();
   const copy = t.crm.apps.cancelSettings;
   const [shown, setShown] = useState<SavedSettings | null>(null);
   const [brandColor, setBrandColor] = useState<string | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [access, setAccess] = useState<Access>("loading");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [ask, setAsk] = useState<{ next: SavedSettings; count: number | null } | null>(null);
   // What the server holds now (the value to go back to), the latest choice, and the save queue.
@@ -208,50 +228,43 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
   const queued = useRef<SavedSettings | null>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  // The page behind stays still while the window is open (on a phone it would scroll under the sheet).
-  useEffect(() => {
-    const before = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = before;
-    };
-  }, []);
-
-  useEffect(() => {
     let alive = true;
-    fetch(SETTINGS_URL)
+    fetch(SETTINGS_URL, { cache: "no-store" })
       .then(async (res) => {
+        if (res.status === 404) return "no_google" as const;
+        if (res.status === 401 || res.status === 403) return "read_only" as const;
         if (!res.ok) throw new Error(String(res.status));
         return (await res.json()) as SavedSettings & { brandColor?: string | null };
       })
       .then((reply) => {
         if (!alive) return;
+        if (typeof reply === "string") return setAccess(reply);
         const saved = {
           setting: reply.setting,
           eventColorId: reply.eventColorId,
           confirmedColorId: reply.confirmedColorId ?? null,
           handColors: reply.handColors === true,
+          paintImported: reply.paintImported === true,
         };
         setBrandColor(reply.brandColor ?? null);
         stored.current = saved;
         expected.current = saved;
         setShown(saved);
+        setAccess("settings");
       })
-      .catch(() => alive && setLoadFailed(true));
+      .catch(() => alive && setAccess("failed"));
     return () => {
       alive = false;
     };
   }, []);
 
   const patch = async (next: SavedSettings): Promise<SaveResult> => {
-    const colors = { eventColorId: next.eventColorId, confirmedColorId: next.confirmedColorId, handColorsRespected: next.handColors === true };
+    const colors = {
+      eventColorId: next.eventColorId,
+      confirmedColorId: next.confirmedColorId,
+      handColorsRespected: next.handColors === true,
+      paintImported: next.paintImported === true,
+    };
     const body = next.setting.mode === "keep" ? { mode: "keep", colorId: next.setting.colorId, ...colors } : { mode: "delete", ...colors };
     try {
       const res = await fetch(SETTINGS_URL, {
@@ -268,6 +281,7 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
           eventColorId: reply.eventColorId ?? null,
           confirmedColorId: reply.confirmedColorId ?? null,
           handColors: reply.handColors === true,
+          paintImported: reply.paintImported === true,
         },
       };
     } catch {
@@ -367,161 +381,176 @@ export default function CalendarCancelSettings({ onClose }: { onClose: () => voi
     return null;
   })();
 
-  return (
-    // Phones: a sheet from the bottom, full width, the title and Cerrar always in view. Wide screens: a centred card in
-    // two columns, the colors on the left and "Al cancelar una cita" on the right, all in view (owner, 2026-12-19).
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="calendar-cancel-title"
-        className="bg-white dark:bg-gray-950 rounded-t-2xl sm:rounded-xl shadow-lg border border-b-0 sm:border-b border-gray-200 dark:border-gray-800 w-full sm:max-w-md md:max-w-3xl max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[90vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 dark:border-gray-800">
-          <h2 id="calendar-cancel-title" className="flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
-            <CalendarCog size={18} className="text-primary shrink-0" aria-hidden="true" />
-            {copy.title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.common.close}
-            className="h-11 w-11 -mr-2.5 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
+  // The preview reads the colors as the agenda will (plan colores-cita-espejo, part C), with every change on screen.
+  const previewColors = shown
+    ? agendaColorsFrom({ cancel: shown.setting, eventColorId: shown.eventColorId, confirmedColorId: shown.confirmedColorId }, brandColor)
+    : BRAND_ONLY;
+  const preview = (
+    <div className="rounded-lg border border-gray-200 dark:border-gray-800 p-3">
+      <AgendaColorsProvider value={previewColors}>
+        <CalendarLegend looks={PREVIEW_LOOKS} title={copy.previewTitle} />
+      </AgendaColorsProvider>
+    </div>
+  );
 
-        <div className="px-4 sm:px-6 py-5 overflow-y-auto overscroll-contain scrollbar-slim">
-          <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{copy.intro}</p>
-
-          {!shown && !loadFailed && (
-            <div className="mt-5 space-y-3 animate-pulse" aria-busy="true">
-              <span className="sr-only">{copy.previewLoading}</span>
-              <div className="h-4 w-1/3 rounded bg-gray-100 dark:bg-gray-800" />
-              <div className="h-11 w-full rounded bg-gray-100 dark:bg-gray-800" />
-              <div className="h-16 w-full rounded-lg bg-gray-100 dark:bg-gray-800" />
-              <div className="h-16 w-full rounded-lg bg-gray-100 dark:bg-gray-800" />
-            </div>
-          )}
-          {loadFailed && (
-            <p className="mt-5 flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200">
-              <CircleAlert size={16} className="mt-0.5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
-              {copy.loadError}
-            </p>
-          )}
-
-          {shown && (
-            <div className="mt-5 space-y-6 md:space-y-0 md:grid md:grid-cols-2">
-              <div className="space-y-6 min-w-0 md:pr-8">
-              <SwatchPicker
-                name="event-color"
-                legend={copy.eventColorTitle}
-                description={copy.eventColorDesc}
-                choices={[null, ...eventChoices]}
-                value={shown.eventColorId}
-                labelOf={(id) => (id ? colorName(id) : copy.eventColorNone)}
-                onChoose={(id) => void choose(withEventColorChoice(shown, id))}
-              />
-
-              <SwatchPicker
-                name="confirmed-color"
-                legend={copy.confirmedColorTitle}
-                description={copy.confirmedColorDesc}
-                choices={[null, ...confirmedChoices]}
-                value={shown.confirmedColorId}
-                labelOf={(id) => (id ? colorName(id) : brandLabel)}
-                onChoose={(id) => void choose(withConfirmedColorChoice(shown, id))}
-                noneShows={brandConfirmedId}
-              />
-
-              <HandColorsSwitch
-                checked={shown.handColors === true}
-                title={copy.handColorsTitle}
-                description={copy.handColorsDesc}
-                onChange={(on) => void choose(withHandColorsChoice(shown, on))}
-              />
-              </div>
-
-              <section className="min-w-0 pt-6 border-t border-gray-100 dark:border-gray-800 md:pt-0 md:border-t-0 md:border-l md:pl-8" aria-labelledby="calendar-cancel-mode-title">
-                <h3 id="calendar-cancel-mode-title" className="text-sm font-semibold text-gray-900 dark:text-white">{copy.cancelTitle}</h3>
-                <div className="mt-3 space-y-2" role="radiogroup" aria-labelledby="calendar-cancel-mode-title">
-                  <ModeCard
-                    value="delete"
-                    checked={mode === "delete"}
-                    title={copy.deleteLabel}
-                    description={copy.deleteDesc}
-                    onChoose={() => void choose(withModeChoice(shown, "delete"))}
-                  />
-                  <ModeCard
-                    value="keep"
-                    checked={mode === "keep"}
-                    title={copy.keepLabel}
-                    description={copy.keepDesc}
-                    onChoose={() => void choose(withModeChoice(shown, "keep"))}
-                  />
-                </div>
-
-                {mode === "keep" && (
-                  <div className="mt-4 sm:pl-7">
-                    <SwatchPicker
-                      name="cancel-color"
-                      legend={copy.colorLabel}
-                      choices={cancelChoices}
-                      value={cancelColorId}
-                      labelOf={(id) => (id ? colorName(id) : "")}
-                      onChoose={(id) => id && void choose(withCancelColorChoice(shown, id as CancelColorId))}
-                    />
-                  </div>
-                )}
-
-                {ask && (
-                  <div className="mt-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3" role="alert">
-                    <p className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-100">
-                      <CircleAlert size={16} className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true" />
-                      {askText}
-                    </p>
-                    <div className="mt-3 flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => answer(false)}
-                        className="px-3 py-1.5 min-h-11 sm:min-h-0 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-                      >
-                        {copy.no}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => answer(true)}
-                        className="px-3 py-1.5 min-h-11 sm:min-h-0 text-sm font-semibold rounded-lg bg-primary text-[color:var(--on-primary)] hover:opacity-90 transition-opacity"
-                      >
-                        {copy.yes}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </section>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800">
-          <p
-            className={`flex items-center gap-1.5 min-w-0 text-xs ${status.kind === "error" ? "text-red-600 dark:text-red-400" : "text-gray-500 dark:text-gray-400"}`}
-            aria-live="polite"
-          >
-            {statusIcon}
-            <span>{statusText}</span>
-          </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 px-4 py-2 min-h-11 sm:min-h-0 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-          >
-            {t.common.close}
-          </button>
-        </div>
+  if (access === "loading") {
+    return (
+      <div className="space-y-3 animate-pulse" aria-busy="true">
+        <span className="sr-only">{copy.previewLoading}</span>
+        <div className="h-4 w-1/3 rounded bg-gray-100 dark:bg-gray-800" />
+        <div className="h-11 w-full rounded bg-gray-100 dark:bg-gray-800" />
+        <div className="h-16 w-full rounded-lg bg-gray-100 dark:bg-gray-800" />
       </div>
+    );
+  }
+
+  if (access === "failed") {
+    return (
+      <p className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200">
+        <CircleAlert size={16} className="mt-0.5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
+        {copy.loadError}
+      </p>
+    );
+  }
+
+  // Without Google (D10): the brand's tones, and the way to choose colors that Google shows too.
+  if (access === "no_google" || access === "read_only" || !shown) {
+    return (
+      <div className="space-y-3">
+        {preview}
+        <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+          {access === "no_google" ? copy.noGoogleText : copy.readOnlyText}
+        </p>
+        {access === "no_google" && (
+          <Link href="/admin/apps" className="btn-secondary inline-flex items-center gap-2 min-h-11 sm:min-h-0">
+            {copy.noGoogleLink}
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-1">
+        <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{copy.intro}</p>
+        {/* Every choice saves at once: its state stays in view at the top of the card (the page has its own Save).
+            It sits with the intro, so an idle card does not show an empty gap (browser view, 22-dic). */}
+        <p
+          className={`flex items-center gap-1.5 min-h-5 min-w-0 text-xs ${status.kind === "error" ? "text-red-600 dark:text-red-400" : "text-gray-500 dark:text-gray-400"}`}
+          aria-live="polite"
+        >
+          {statusIcon}
+          <span>{statusText}</span>
+        </p>
+      </div>
+      {preview}
+
+      {/* Two columns on wide screens: the colors on the left, "Al cancelar una cita" on the right; one on phones. */}
+      <div className="space-y-6 md:space-y-0 md:grid md:grid-cols-2">
+        <div className="space-y-6 min-w-0 md:pr-8">
+          <SwatchPicker
+            name="event-color"
+            legend={copy.eventColorTitle}
+            description={copy.eventColorDesc}
+            choices={[null, ...eventChoices]}
+            value={shown.eventColorId}
+            labelOf={(id) => (id ? colorName(id) : copy.eventColorNone)}
+            onChoose={(id) => void choose(withEventColorChoice(shown, id))}
+          />
+
+          <SwatchPicker
+            name="confirmed-color"
+            legend={copy.confirmedColorTitle}
+            description={copy.confirmedColorDesc}
+            choices={[null, ...confirmedChoices]}
+            value={shown.confirmedColorId}
+            labelOf={(id) => (id ? colorName(id) : brandLabel)}
+            onChoose={(id) => void choose(withConfirmedColorChoice(shown, id))}
+            noneShows={brandConfirmedId}
+          />
+        </div>
+
+        <section className="min-w-0 pt-6 border-t border-gray-100 dark:border-gray-800 md:pt-0 md:border-t-0 md:border-l md:pl-8" aria-labelledby="calendar-cancel-mode-title">
+          <h3 id="calendar-cancel-mode-title" className="text-sm font-semibold text-gray-900 dark:text-white">{copy.cancelTitle}</h3>
+          <div className="mt-3 space-y-2" role="radiogroup" aria-labelledby="calendar-cancel-mode-title">
+            <ModeCard
+              value="delete"
+              checked={mode === "delete"}
+              title={copy.deleteLabel}
+              description={copy.deleteDesc}
+              onChoose={() => void choose(withModeChoice(shown, "delete"))}
+            />
+            <ModeCard
+              value="keep"
+              checked={mode === "keep"}
+              title={copy.keepLabel}
+              description={copy.keepDesc}
+              onChoose={() => void choose(withModeChoice(shown, "keep"))}
+            />
+          </div>
+
+          {mode === "keep" && (
+            <div className="mt-4 sm:pl-7">
+              <SwatchPicker
+                name="cancel-color"
+                legend={copy.colorLabel}
+                choices={cancelChoices}
+                value={cancelColorId}
+                labelOf={(id) => (id ? colorName(id) : "")}
+                onChoose={(id) => id && void choose(withCancelColorChoice(shown, id as CancelColorId))}
+              />
+            </div>
+          )}
+
+          {ask && (
+            <div className="mt-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3" role="alert">
+              <p className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-100">
+                <CircleAlert size={16} className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true" />
+                {askText}
+              </p>
+              <div className="mt-3 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => answer(false)}
+                  className="px-3 py-1.5 min-h-11 sm:min-h-0 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                >
+                  {copy.no}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => answer(true)}
+                  className="px-3 py-1.5 min-h-11 sm:min-h-0 text-sm font-semibold rounded-lg bg-primary text-[color:var(--on-primary)] hover:opacity-90 transition-opacity"
+                >
+                  {copy.yes}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="space-y-4 pt-5 border-t border-gray-100 dark:border-gray-800">
+        <SettingSwitch
+          titleId="hand-colors-title"
+          checked={shown.handColors === true}
+          title={copy.handColorsTitle}
+          description={copy.handColorsDesc}
+          onChange={(on) => void choose(withHandColorsChoice(shown, on))}
+        />
+        <SettingSwitch
+          titleId="paint-imported-title"
+          checked={shown.paintImported === true}
+          title={copy.paintImportedTitle}
+          description={copy.paintImportedDesc}
+          onChange={(on) => void choose(withPaintImportedChoice(shown, on))}
+        />
+      </div>
+
+      <div className="pt-5 border-t border-gray-100 dark:border-gray-800">
+        <CalendarRepaint />
+      </div>
+
     </div>
   );
 }

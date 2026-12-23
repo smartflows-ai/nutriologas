@@ -52,6 +52,8 @@ test("confirmed: one computation (chosen, else the brand skipping the other two)
   assert.deepEqual(callersOf("googleColorIdFor"), ["src/lib/calendar-event-color.ts"]);
   assert.deepEqual(callersOf("confirmedColorFor"), [
     "src/components/admin/apps/CalendarCancelSettings.tsx",
+    // The agenda fills a confirmed visit with the same color the sync paints (plan colores-cita-espejo, part C).
+    "src/lib/agenda-state-color.ts",
     // The paint on confirm moved out of calendar-sync.ts into its core (plan colores-cita-espejo); the one-time brush
     // asks the same function for the confirmed color.
     "src/lib/calendar-confirmed-paint-core.ts",
@@ -102,16 +104,21 @@ test("window (v11): saves on selection, no Save button; one save at a time; a st
   assert.match(WINDOW, /setShown\(expected\.current\);/);
 });
 
-test("window layout: two columns on wide screens, a sheet from the bottom on phones", () => {
+test("\"Colores de citas\" (owner D7): a card of the business page, two columns on wide screens, one on phones", () => {
   const WINDOW = read("src/components/admin/apps/CalendarCancelSettings.tsx");
-  // Phones: anchored to the bottom, full width, rounded top, the iPhone home bar respected; centred card from sm.
-  assert.match(WINDOW, /fixed inset-0 z-50 bg-black\/40 flex items-end sm:items-center justify-center sm:p-4/);
-  assert.match(WINDOW, /rounded-t-2xl sm:rounded-xl/);
-  assert.match(WINDOW, /pb-\[max\(0\.75rem,env\(safe-area-inset-bottom\)\)\]/);
-  // Wide screens: the two colors on the left, "Al cancelar una cita" on the right.
-  assert.match(WINDOW, /md:max-w-3xl/);
+  // No longer a window: no overlay, no page lock, nothing to close (arch, 23-dic).
+  assert.doesNotMatch(WINDOW, /fixed inset-0/);
+  assert.doesNotMatch(WINDOW, /document\.body\.style\.overflow/);
+  // Wide screens: the two colors on the left, "Al cancelar una cita" on the right; phones: one column that wraps.
   assert.match(WINDOW, /md:grid md:grid-cols-2/);
-  // The page behind does not scroll while the window is open; the close button is a 44px target.
-  assert.match(WINDOW, /document\.body\.style\.overflow = "hidden";/);
-  assert.match(WINDOW, /aria-label=\{t\.common\.close\}\s*className="h-11 w-11/);
+  assert.match(WINDOW, /space-y-6 md:space-y-0 md:grid md:grid-cols-2/);
+  assert.match(WINDOW, /min-w-0 md:pr-8/);
+  // Every swatch and button stays a 44px target on phones.
+  assert.match(WINDOW, /relative h-11 w-11 flex items-center justify-center/);
+  assert.match(WINDOW, /min-h-11 sm:min-h-0/);
+  // The business page holds it outside its form (it saves on its own), with a tighter padding on phones.
+  const PAGE = read("src/app/admin/negocio/page.tsx");
+  assert.match(PAGE, /<\/form>\s*\{\/\* Colores de citas[\s\S]*?<section\s+id=\{BUSINESS_COLORS_SECTION_ID\}/);
+  assert.match(PAGE, /scroll-mt-6 p-4 sm:p-6/);
+  assert.match(PAGE, /<CalendarCancelSettings \/>/);
 });

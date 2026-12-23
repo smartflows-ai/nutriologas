@@ -1,6 +1,7 @@
 // src/lib/calendar-color.ts
 // Google Calendar does not take a hex color for an event: only a colorId from its own palette. These are the tones
 // its screens show for ids 1 to 11 (the API reference does not list them; `colors.get` returns the ids). Pure.
+import { hexToRgbChannels, readableTextOn } from "@/lib/theme-vars";
 
 export const GOOGLE_EVENT_COLORS: Readonly<Record<string, string>> = {
   "1": "#7986cb", // lavender
@@ -15,6 +16,15 @@ export const GOOGLE_EVENT_COLORS: Readonly<Record<string, string>> = {
   "10": "#0b8043", // basil
   "11": "#d50000", // tomato
 };
+
+/**
+ * The text color that reads on one of Google's event tones (plan colores-cita-espejo, part C): near-black or white,
+ * whichever contrasts more (the same rule as the brand's --on-primary). Null for an id outside the palette.
+ */
+export function textOnGoogleColor(colorId: string): string | null {
+  const hex = GOOGLE_EVENT_COLORS[colorId];
+  return hex ? readableTextOn(hexToRgbChannels(hex)) : null;
+}
 
 function rgbOf(hex: string): [number, number, number] | null {
   const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());

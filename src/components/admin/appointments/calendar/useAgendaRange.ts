@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgendaRange } from "@/lib/agenda-range";
 import type { BusinessHours } from "@/lib/business-hours";
+import { parseAgendaColors, type AgendaColors } from "@/lib/agenda-state-color";
 import type { AppointmentItem } from "../types";
 
 export const AUTO_REFRESH_MS = 60_000;
@@ -19,6 +20,8 @@ export interface AgendaRangeAnswer {
   readonly total: number;
   readonly truncated: boolean;
   readonly hours: BusinessHours | null;
+  /** The business's colors of the states (plan colores-cita-espejo, part C). */
+  readonly colors: AgendaColors;
 }
 
 interface Options {
@@ -62,6 +65,7 @@ export function useAgendaRange({ range, status, q, refreshKey, paused }: Options
           total: d.total ?? d.items.length,
           truncated: d.truncated === true,
           hours: d.hours ?? null,
+          colors: parseAgendaColors(d.agendaColors),
         });
         setFailed(false);
       } catch {

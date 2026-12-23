@@ -25,6 +25,7 @@ import type { AppointmentItem } from "../types";
 import { useAgendaRange } from "./useAgendaRange";
 import CalendarEventBlock from "./CalendarEventBlock";
 import CalendarLegend from "./CalendarLegend";
+import { AgendaColorsProvider, useAgendaColors } from "../AgendaColors";
 import VisitSheet from "./VisitSheet";
 import SlotPickCard from "./SlotPickCard";
 import DragConfirm, { type PendingDrag } from "./DragConfirm";
@@ -110,6 +111,8 @@ export default function AgendaCalendar({ view, status, q, refreshKey, paused, on
   const revertRef = useRef<(() => void) | null>(null);
   // After a save the visit stays where it was dropped until the new answer arrives (no jump back and forth).
   const releaseAfterRead = useRef(false);
+  // The page's colors (its last list answer) until this calendar's own answer arrives.
+  const outerColors = useAgendaColors();
   const { data, loading, failed } = useAgendaRange({
     range,
     status,
@@ -344,6 +347,8 @@ export default function AgendaCalendar({ view, status, q, refreshKey, paused, on
     "inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors";
 
   return (
+    // The blocks, the legend and the visit panel read the colors of this answer (plan colores-cita-espejo, part C).
+    <AgendaColorsProvider value={data?.colors ?? outerColors}>
     <div className="space-y-3">
       {/* Toolbar: today, previous, next and the period on screen. */}
       <div className="flex flex-wrap items-center gap-2">
@@ -469,5 +474,6 @@ export default function AgendaCalendar({ view, status, q, refreshKey, paused, on
         </VisitSheet>
       )}
     </div>
+    </AgendaColorsProvider>
   );
 }
