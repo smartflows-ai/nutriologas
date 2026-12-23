@@ -8,6 +8,7 @@ import { fetchMediaAtArrival, noteMediaFromSync } from "@/lib/wa-media-data";
 import { mediaStoreConfigured } from "@/lib/wa-media-storage";
 import { OPTED_OUT_PAUSE } from "@/lib/help-actions";
 import { raiseHelpOnChat, type HelpChatRow, type HelpTenant } from "@/lib/help-requests";
+import { customerWroteAboutHelp } from "@/lib/help-state";
 import { HELP_CHAT_SELECT, HELP_TENANT_SELECT, realHelpDeps } from "@/lib/help-data";
 import { REACTION_MESSAGE_TYPE, unreadChange } from "@/lib/chat-unread";
 import { NextRequest } from "next/server";
@@ -86,8 +87,14 @@ export async function POST(req: NextRequest) {
       }
     });
 
-    // A customer who writes again while a person is needed and nobody took the chat: the panel says so.
-    if (!fromMe && !data.message?.reactionMessage && chat.helpPriority > 0 && !chat.helpTakenAt) {
+    // A customer who writes again while a person is needed and nobody took the chat, or who writes after the chat was
+    // marked handled (so the flag shows when the bot escalates again): the panel says so.
+    const wroteAboutHelp = customerWroteAboutHelp(
+      { priority: chat.helpPriority, takenAt: chat.helpTakenAt, resolvedAt: chat.helpResolvedAt },
+      timestamp,
+      content,
+    );
+    if (!fromMe && !data.message?.reactionMessage && wroteAboutHelp) {
       await (prisma as any).whatsAppChat.update({ where: { id: chat.id }, data: { helpCustomerWroteAt: timestamp } });
     }
 

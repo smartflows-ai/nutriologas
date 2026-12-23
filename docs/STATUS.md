@@ -68,6 +68,12 @@
 - Commit 5 is `e810379`. Commit 6 `4eb068f` (plan v11): "Ajustes del calendario" saves on selection with no Save button; it asks "¿Usar este color?" only for a new cancel color that N events already use, or when they cannot be counted.
 - Next: the rehearsal on newy only, in production, with the owner's yes before any step that uses a phone.
 
+### Pending: help alert system review (2026-12-23, branch `fix/help-alert-system-review`, PR to main)
+- A handled chat reopens its alert only when the patient asks again whether they were attended (`src/lib/help-follow-up.ts`). The local review's HIGH finding (thank-you messages reopening alerts) is fixed. No SQL change.
+- Before the n8n step: the owner pastes the Bot Agent rule from `n8n/docs/cambios-n8n-2026-12-23-escalacion.md` by hand (backup first). Without it the agent does not escalate again on a handled chat; the server still reopens the alert for "sin respuesta" after 10 minutes.
+- Checked: `help-follow-up`, `help-state`, `help-requests`, `help-already-raised`, `minors-bot` (79 of 79); `tsc` clean. Not re-run this session: the full suite (38 failures were already on the branch and are not about help; not compared against main) and `npm run build`.
+- `package-lock.json`: `devOptional` reclassifications from npm; check on the Vercel build before deploying.
+
 ### Pending: marking a chat handled brought the same alert back (2026-12-18, branch `fix/help-resolve-no-repeat`, pushed at `c1fc11d` with main merged in; PR to main next)
 - Found in the executions of "NewAigent - Appointment Reminders" (read-only): the runs of 20:06 and 21:51 UTC raised 6 "unanswered" requests each, the runs in between 0. Marking a chat handled without writing a reply reset its help state, and the next run raised it again because the customer's message was still the last one.
 - Fix: nullable `WhatsAppChat.helpResolvedAt` (`prisma/sql/44-help-resolved-at`), stamped by `resolvePatch`, read by `detectUnanswered`. Tests first (4 failed, then passed); the SQL equals the `prisma migrate diff` output and ran up, down, up on a throwaway local copy; end to end on the local QA app: 10 of 10 (alert once, no alert after marking handled over three runs, a new customer message opens a request again, another chat unaffected). Full suite: the same 31 failures as before, none about help; `tsc` clean. Numbered 44 because 43 is `43-reminders-resumed-at` on main.

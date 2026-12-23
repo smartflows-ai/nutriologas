@@ -111,12 +111,12 @@ export const realUnansweredSource: UnansweredSource = {
       take: 500,
     });
     const waitingSince = Date.now() - UNANSWERED_MINUTES * 60 * 1000;
-    const out: { chat: HelpChatRow; tenant: HelpTenant; lastInboundAt: Date }[] = [];
+    const out: { chat: HelpChatRow; tenant: HelpTenant; lastInboundAt: Date; lastInboundText: string | null }[] = [];
     for (const { tenant, messages, ...chat } of rows) {
       const last = messages[0];
       // A reaction or a media placeholder needs no answer.
       if (!last || last.fromMe || last.timestamp.getTime() > waitingSince || /^(Reacci|\[)/.test(last.content)) continue;
-      out.push({ chat: chat as HelpChatRow, tenant: tenant as HelpTenant, lastInboundAt: last.timestamp });
+      out.push({ chat: chat as HelpChatRow, tenant: tenant as HelpTenant, lastInboundAt: last.timestamp, lastInboundText: last.content });
     }
     return out;
   },

@@ -1,7 +1,7 @@
 // A chat's help state: it opens, goes up in priority, never goes down, and is cleared when someone handles it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NO_HELP, raiseHelp, resolveHelp, unansweredReason, shouldReopenHelp, type HelpState } from "../src/lib/help-state";
+import { NO_HELP, customerWroteAboutHelp, raiseHelp, resolveHelp, unansweredReason, shouldReopenHelp, type HelpState } from "../src/lib/help-state";
 import { HELP_PRIORITY } from "../src/lib/help-reasons";
 
 const NOW = new Date("2026-11-18T16:00:00.000Z");
@@ -20,11 +20,10 @@ test("a higher priority reason replaces the lower one, keeps the first request t
   assert.equal(result.notify, true);
 });
 
-test("the same reason again updates requestedAt to reflect the re-request and does not notify again", () => {
+test("the same reason again changes nothing and does not notify again", () => {
   const open: HelpState = { reason: "person_requested", priority: HELP_PRIORITY.HIGH, requestedAt: EARLIER };
   const result = raiseHelp(open, "person_requested", NOW);
-  // Same priority, so notify is false, but requestedAt is updated to show the re-request
-  assert.deepEqual(result.state, { reason: "person_requested", priority: HELP_PRIORITY.HIGH, requestedAt: NOW });
+  assert.equal(result.state, open);
   assert.equal(result.notify, false);
 });
 
@@ -69,12 +68,39 @@ test("an unanswered message at twice the limit is high", () => {
   assert.equal(unansweredReason(NOW, minutesAgo(19), 10), "unanswered");
 });
 
-// Same priority re-requests: timestamp updates but no re-notification
-test("a medium-priority reason requested again updates timestamp without notifying", () => {
-  const open: HelpState = { reason: "purchase_intent", priority: HELP_PRIORITY.MEDIUM, requestedAt: EARLIER };
-  const result = raiseHelp(open, "purchase_intent", NOW);
-  assert.deepEqual(result.state, { reason: "purchase_intent", priority: HELP_PRIORITY.MEDIUM, requestedAt: NOW });
+test("the same priority with another reason changes nothing, so a server-raised reason stays final", () => {
+  const open: HelpState = { reason: "booking_limit", priority: HELP_PRIORITY.MEDIUM, requestedAt: EARLIER };
+  const result = raiseHelp(open, "unanswered", NOW);
+  assert.equal(result.state, open);
   assert.equal(result.notify, false);
+});
+
+test("a lower priority reason returns the same state object, so nothing is saved and nobody is told", () => {
+  const open: HelpState = { reason: "person_requested", priority: HELP_PRIORITY.HIGH, requestedAt: EARLIER };
+  const result = raiseHelp(open, "purchase_intent", NOW);
+  assert.equal(result.state, open);
+  assert.equal(result.notify, false);
+});
+
+// A customer who writes again after the chat was marked handled: the flag shows only once the bot escalates again.
+test("a patient who asks again after the chat was marked handled is flagged, one from before it is not", () => {
+  const before = new Date("2026-11-18T14:00:00.000Z");
+  const handled = { priority: 0, takenAt: null, resolvedAt: EARLIER };
+  assert.equal(customerWroteAboutHelp(handled, NOW, "¿Ya me contestaron?"), true);
+  assert.equal(customerWroteAboutHelp(handled, before, "¿Ya me contestaron?"), false);
+});
+
+test("a message about something else after the chat was marked handled is not flagged", () => {
+  const handled = { priority: 0, takenAt: null, resolvedAt: EARLIER };
+  assert.equal(customerWroteAboutHelp(handled, NOW, "¿A qué hora abren el sábado?"), false);
+});
+
+test("an open request with nobody in charge is flagged when the customer writes, whatever the text", () => {
+  assert.equal(customerWroteAboutHelp({ priority: HELP_PRIORITY.HIGH, takenAt: null, resolvedAt: null }, NOW, "Hola"), true);
+});
+
+test("a chat a person already took is not flagged", () => {
+  assert.equal(customerWroteAboutHelp({ priority: HELP_PRIORITY.HIGH, takenAt: EARLIER, resolvedAt: null }, NOW, "¿Ya me contestaron?"), false);
 });
 
 // shouldReopenHelp: detect customer re-engagement after resolution
