@@ -105,12 +105,14 @@ test("the state is saved even when no notice could be sent, so the chat still sh
   assert.equal("helpOwnerNotifiedAt" in f.saved[0].data, false);
 });
 
-test("the same reason again changes nothing and tells nobody", async () => {
+test("the same reason again updates timestamp to reflect the re-request and tells nobody", async () => {
   const f = fakeDeps([assistant("a")]);
   const open = chat({ helpReason: "person_requested", helpPriority: 2, helpRequestedAt: minutesAgo(3), assignedToId: "a" });
   const out = await raiseHelpOnChat(f.deps, TENANT, open, "person_requested", NOW);
-  assert.deepEqual(out, { raised: false, notified: null });
-  assert.equal(f.saved.length, 0);
+  // Same priority means: update requestedAt to show re-request, but don't re-notify
+  assert.deepEqual(out, { raised: true, notified: null });
+  assert.equal(f.saved.length, 1);
+  assert.deepEqual(f.saved[0].data.helpRequestedAt, NOW);
   assert.equal(f.toAssistant.length, 0);
 });
 
