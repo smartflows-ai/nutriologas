@@ -26,11 +26,32 @@ export function raiseHelp(state: HelpState, reason: HelpReason, now: Date): Rais
   if (priority > state.priority) {
     return { state: { reason, priority, requestedAt: state.requestedAt }, notify: true };
   }
-  return { state, notify: false };
+  if (priority === state.priority) {
+    // Same priority: update the reason if different, and requestedAt to reflect this new request.
+    // No re-notification (notify: false). This ensures the database is updated even when the help
+    // state priority doesn't change, so the UI can detect and display the update.
+    if (reason === state.reason) {
+      return { state: { reason, priority, requestedAt: now }, notify: false };
+    }
+    // Different reason, same priority: replace the reason and update the timestamp
+    return { state: { reason, priority, requestedAt: now }, notify: false };
+  }
+  // Lower priority: never lowers an open request, return a new object with unchanged values
+  return { state: { reason: state.reason, priority: state.priority, requestedAt: state.requestedAt }, notify: false };
 }
 
 export function resolveHelp(_state: HelpState): HelpState {
   return NO_HELP;
+}
+
+/**
+ * Detect if a customer re-engaged after a chat was marked handled.
+ * Returns true if: chat was resolved AND customer wrote AFTER it was resolved.
+ * This signals a re-raise of the help request with potential escalation.
+ */
+export function shouldReopenHelp(resolvedAt: Date | null, customerWroteAt: Date | null): boolean {
+  if (!resolvedAt || !customerWroteAt) return false;
+  return customerWroteAt > resolvedAt;
 }
 
 const MS_PER_MINUTE = 60 * 1000;

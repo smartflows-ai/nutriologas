@@ -28,10 +28,18 @@ export function alreadyRaisedBody() {
   };
 }
 
-/** True when asking for `reason` changes nothing because the request is already open (same reason or a higher one). */
+/**
+ * True when asking for `reason` changes nothing because an equal or higher priority request is already open.
+ * Returns true if the new reason's priority is equal to or lower than the current priority (meaning the
+ * new request doesn't escalate the help level). The specific reason doesn't matter: once a person is told
+ * at a given priority level, any request at that level or below doesn't trigger new notifications.
+ */
 export function requestAlreadyOpen(state: HelpState, reason: HelpReason, now: Date): boolean {
   if (!isReasonEnabled(reason) || state.priority <= 0) return false;
-  return raiseHelp(state, reason, now).state === state;
+  const result = raiseHelp(state, reason, now);
+  // The request is "already open" if the priority doesn't increase (new priority <= current priority).
+  // Note: raiseHelp may update the reason even when priority stays the same, so we check priority, not object identity.
+  return result.state.priority === state.priority;
 }
 
 /**

@@ -67,6 +67,9 @@ export async function raiseHelpOnChat(
 ): Promise<RaiseOutcome> {
   const before = stateOf(chat);
   const raised = raiseHelp(before, reason, now);
+  // CRITICAL FIX: raiseHelp() now returns a new state object even when priority stays the same,
+  // updating requestedAt to reflect the re-request. This ensures the database is updated
+  // (which triggers updatedAt) so the UI can detect and refresh the alert.
   if (raised.state === before) return { raised: false, notified: null };
 
   const data: Record<string, unknown> = {
