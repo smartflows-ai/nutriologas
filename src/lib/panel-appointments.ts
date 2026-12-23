@@ -77,7 +77,15 @@ export const realPanelDeps: PanelDeps = {
     if (outcome === "restored") await syncVisitColor(tenantId, visit.id);
     return outcome;
   },
-  moveImportedEvent: (tenantId, before, after) => moveImportedEvent(tenantId, before, after),
+  moveImportedEvent: async (tenantId, before, after) => {
+    const moved = await moveImportedEvent(tenantId, before, after);
+    // A new time resets the confirmation: the event's confirmed paint goes in the same request, right after its time
+    // (plan colores-cita-espejo v1.1). Best effort; an imported event the app never painted is left alone.
+    if (before.appointmentDate.getTime() !== after.appointmentDate.getTime()) {
+      await syncVisitColor(tenantId, before.id, { clear: true });
+    }
+    return moved;
+  },
   replaceEvent: (tenantId, visit, event) => replaceCalendarEvent(tenantId, visit, event),
   reloadVisit: (tenantId, id) =>
     prisma.appointment.findFirst({ where: { id, tenantId, deletedAt: null }, include: appointmentInclude }),

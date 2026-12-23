@@ -33,6 +33,9 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { calendarNoticeOf } from "@/lib/calendar-import-move";
 import AgendaViewSwitch, { type AgendaViewName } from "@/components/admin/appointments/calendar/AgendaViewSwitch";
+import { AgendaColorsProvider } from "@/components/admin/appointments/AgendaColors";
+import { BRAND_ONLY, parseAgendaColors, type AgendaColors } from "@/lib/agenda-state-color";
+import { BUSINESS_COLORS_HREF } from "@/lib/business-colors-link";
 
 // The calendar view (#225) loads only in the browser and only when chosen: FullCalendar measures the page.
 const AgendaCalendar = dynamic(() => import("@/components/admin/appointments/calendar/AgendaCalendar"), { ssr: false });
@@ -181,6 +184,8 @@ function CitasContent() {
   const PAGE_SIZE = 20;
   const [items, setItems] = useState<AppointmentItem[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  // The business's colors of the states, from the list's last answer (plan colores-cita-espejo, part C).
+  const [agendaColors, setAgendaColors] = useState<AgendaColors>(BRAND_ONLY);
   const [appointmentDays, setAppointmentDays] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -290,6 +295,7 @@ function CitasContent() {
         setTotal(data.total ?? 0);
         setCounts(data.counts ?? {});
         setAppointmentDays(data.days ?? []);
+        setAgendaColors(parseAgendaColors(data.agendaColors));
       } catch (e) {
         console.error("Error fetching appointments:", e);
       } finally {
@@ -555,6 +561,7 @@ function CitasContent() {
   );
 
   return (
+    <AgendaColorsProvider value={agendaColors}>
     <div className="space-y-6">
       {/* ── HEADER ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -594,10 +601,10 @@ function CitasContent() {
                 <span>{t.agenda.connectCalendar}</span>
               )}
             </Link>
-            {/* What a cancelled visit does to its Google event (P12): admin only, opens the window in Apps. */}
+            {/* The calendar's colors and what cancelling does (P12): admin only, "Colores de citas" in the business page. */}
             {hasCalendarIntegration && calendarAccount?.provider === "GOOGLE" && (
               <Link
-                href="/admin/apps?cancelSettings=1"
+                href={BUSINESS_COLORS_HREF}
                 title={t.crm.apps.cancelSettings.fromAgenda}
                 aria-label={t.crm.apps.cancelSettings.fromAgenda}
                 className="hidden sm:inline-flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10 hover:bg-primary/15 text-primary transition-colors duration-150"
@@ -843,6 +850,7 @@ function CitasContent() {
         </div>
       )}
     </div>
+    </AgendaColorsProvider>
   );
 }
 

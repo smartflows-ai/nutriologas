@@ -47,13 +47,14 @@ test("save: both colors checked together; the same color twice is refused", () =
     eventColorId: "2",
     confirmedColorId: null,
     handColors: false,
+    paintImported: false,
   });
   assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "11", eventColorId: "11" }, NONE), { ok: false, error: "same_color" });
-  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "11" }, NONE), { ok: true, setting: { mode: "delete" }, eventColorId: "11", confirmedColorId: null, handColors: false });
-  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: null }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: null, confirmedColorId: null, handColors: false });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "11" }, NONE), { ok: true, setting: { mode: "delete" }, eventColorId: "11", confirmedColorId: null, handColors: false, paintImported: false });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: null }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: null, confirmedColorId: null, handColors: false, paintImported: false });
   assert.deepEqual(calendarSettingsInput({ mode: "delete", eventColorId: "99" }, NONE), { ok: false, error: "invalid_event_color" });
   // An older window that does not send the event color keeps the stored one.
-  assert.deepEqual(calendarSettingsInput({ mode: "delete" }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: "4", confirmedColorId: null, handColors: false });
+  assert.deepEqual(calendarSettingsInput({ mode: "delete" }, STORED_4), { ok: true, setting: { mode: "delete" }, eventColorId: "4", confirmedColorId: null, handColors: false, paintImported: false });
   assert.deepEqual(calendarSettingsInput({ mode: "keep", colorId: "6" }, { eventColorId: "6", confirmedColorId: null }), { ok: false, error: "same_color" });
   assert.deepEqual(calendarSettingsInput({ mode: "other" }, NONE), { ok: false, error: "invalid_mode" });
 });

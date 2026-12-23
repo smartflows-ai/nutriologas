@@ -18,6 +18,7 @@ import {
   Clock,
   MapPin,
   Plus,
+  Palette,
 } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -26,6 +27,8 @@ import { buildFullPhone, splitFullPhone, DEFAULT_DIAL_CODE, PHONE_COUNTRIES, def
 import { translateApiError } from "@/i18n/validation";
 import { ownerNameIsFilled } from "@/lib/owner-name";
 import AddressSearch from "@/components/shared/AddressSearch";
+import CalendarCancelSettings from "@/components/admin/apps/CalendarCancelSettings";
+import { BUSINESS_COLORS_SECTION_ID } from "@/lib/business-colors-link";
 import { DEFAULT_TIME_ZONE } from "@/lib/clinic-time";
 import { minorsPolicyOf, type MinorsPolicy } from "@/lib/minors-policy";
 import { fill } from "@/lib/utils";
@@ -127,6 +130,13 @@ export default function BusinessProfilePage() {
   const [zoneShiftConfirmed, setZoneShiftConfirmed] = useState(false);
   const [location, setLocation] = useState<BusinessLocation | null>(null);
   const [hours, setHours] = useState<BusinessHours>(DEFAULT_BUSINESS_HOURS);
+
+  // Apps, the agenda and the old ?cancelSettings=1 link open "Colores de citas" (owner D7): the page draws its sections
+  // only once it has loaded, so the browser's own jump to the anchor has nothing to reach; it is done here once.
+  useEffect(() => {
+    if (loading || window.location.hash !== `#${BUSINESS_COLORS_SECTION_ID}`) return;
+    document.getElementById(BUSINESS_COLORS_SECTION_ID)?.scrollIntoView({ block: "start" });
+  }, [loading]);
 
   // Store initial saved values to display as reference and placeholders
   const [initialData, setInitialData] = useState<{
@@ -961,6 +971,24 @@ export default function BusinessProfilePage() {
         </div>
       </form>
 
+      {/* Colores de citas (plan colores-cita-espejo, part D; owner D5, D7): outside the form, because every choice saves
+          at once and the page's Save button does not touch it. ADMIN only, like the whole page; the routes check it. */}
+      <section
+        id={BUSINESS_COLORS_SECTION_ID}
+        aria-labelledby="business-colors-title"
+        className="mt-8 scroll-mt-20 md:scroll-mt-6 p-4 sm:p-6 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-5"
+      >
+        <div className="flex items-center gap-2.5 pb-4 border-b border-gray-100 dark:border-gray-800">
+          <Palette size={20} className="text-primary shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <h2 id="business-colors-title" className="font-semibold text-gray-900 dark:text-white text-base">
+              {t.crm.business.colorsSection}
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400">{t.crm.business.colorsSectionDesc}</p>
+          </div>
+        </div>
+        <CalendarCancelSettings />
+      </section>
     </div>
   );
 }

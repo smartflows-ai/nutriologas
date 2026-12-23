@@ -14,11 +14,11 @@ const realDeps: OwnColorDeps = {
       select: { id: true, status: true, appointmentDate: true, externalProvider: true, externalEventId: true, bookingChannel: true, customerConfirmedAt: true },
     }),
   settings: async (tenantId) => {
-    const [{ colors, handColors }, tenant] = await Promise.all([
+    const [{ colors, handColors, paintImported }, tenant] = await Promise.all([
       calendarColorSettingsFor(tenantId),
       prisma.tenant.findUnique({ where: { id: tenantId }, select: { theme: { select: { primaryColor: true } } } }),
     ]);
-    return { colors, handColors, brandHex: tenant?.theme?.primaryColor ?? null };
+    return { colors, handColors, paintImported, brandHex: tenant?.theme?.primaryColor ?? null };
   },
   googleToken: (tenantId) => getAppToken(tenantId, "GOOGLE"),
   readEvent: getCalendarEvent,

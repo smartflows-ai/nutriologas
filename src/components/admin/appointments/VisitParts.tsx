@@ -18,7 +18,10 @@ import { confirmationState } from "@/lib/confirmation-state";
 import { useBusinessTimeZone } from "@/components/shared/BusinessTimeZone";
 import { whenLineOf } from "@/lib/visit-when";
 import { nativeMismatchLabel, shownNativeMismatch } from "@/lib/native-calendar-mismatch";
-import { STATUS_STYLE } from "./statusStyle";
+import { LOOK_STYLE, paintOf } from "./statusStyle";
+import { useAgendaColors } from "./AgendaColors";
+import { lookOf } from "@/lib/agenda-event-look";
+import { stateFillOf } from "@/lib/agenda-state-color";
 import type { AppointmentItem, TrailEntry, VisitStatus } from "./types";
 
 // A calendar event that is not a visit (#210) has no status color: a neutral tag with a calendar icon and a word.
@@ -33,6 +36,7 @@ export function isCalendarRow(appt: Pick<AppointmentItem, "source">): boolean {
 /** The status chip: a visit's status (by its confirmation facts when active), or "En tu calendario" for an event. */
 export function StatusChip({ appt }: { readonly appt: AppointmentItem }) {
   const { t } = useTranslation();
+  const colors = useAgendaColors();
   const isExternal = isCalendarRow(appt);
   // An event from the calendar never shows a visit status, whatever its status field says (#210).
   const calendarStatus = isExternal ? (appt.status === CANCELLED_IN_CALENDAR ? CANCELLED_IN_CALENDAR : IN_CALENDAR) : null;
@@ -51,8 +55,12 @@ export function StatusChip({ appt }: { readonly appt: AppointmentItem }) {
     confirmationRequestedAt: appt.confirmationRequestedAt,
     autoReleasedAt: appt.autoReleasedAt,
   });
-  const needsConfirmation = isActive && confirmation !== "confirmed";
-  const style = STATUS_STYLE[needsConfirmation ? "PENDING" : appt.status] || STATUS_STYLE.PENDING;
+  // The same look, icon and fill as the calendar block (plan colores-cita-espejo, part C): one state, one color. A
+  // deleted visit keeps the look of its status here (the chip says the status; the trail says it was deleted).
+  const look = lookOf({ ...appt, deletedAt: null });
+  const lookStyle = LOOK_STYLE[look];
+  const LookIcon = lookStyle.icon;
+  const paint = paintOf(look, stateFillOf(look, colors, appt.calendarColor?.colorId ?? null), "chip");
   const statusLabel: Record<string, string> = {
     PENDING: t.agenda.statusPending,
     CONFIRMED: t.agenda.statusConfirmed,
@@ -63,8 +71,8 @@ export function StatusChip({ appt }: { readonly appt: AppointmentItem }) {
   const activeLabel =
     confirmation === "confirmed" ? t.agenda.statusConfirmed : confirmation === "waiting" ? t.agenda.statusWaiting : t.agenda.statusScheduled;
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${style.bg} ${style.text} ${style.border}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${paint.className}`} style={paint.style}>
+      <LookIcon size={12} className="shrink-0" aria-hidden="true" />
       {isActive ? activeLabel : statusLabel[appt.status] || statusLabel.PENDING}
     </span>
   );

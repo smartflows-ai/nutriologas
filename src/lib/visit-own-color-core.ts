@@ -32,6 +32,8 @@ export interface OwnColorSettings {
   readonly handColors: boolean;
   /** The brand's primary color: the default confirmed color. */
   readonly brandHex: string | null;
+  /** "Pintar también mis citas importadas" (plan colores-cita-espejo v1.2); missing: off. */
+  readonly paintImported?: boolean;
 }
 
 export interface OwnColorDeps {
@@ -83,7 +85,7 @@ export async function setOwnColorCore(
   const visit = await deps.visit(tenantId, visitId);
   if (!visit) return fail("appointment_not_found", 404);
   if (!canPaintVisit(visit, now) || !visit.externalEventId) return fail("calendar_color_not_allowed", 409);
-  const { colors, handColors, brandHex } = await deps.settings(tenantId);
+  const { colors, handColors, brandHex, paintImported } = await deps.settings(tenantId);
   const choices = ownColorChoices(colors, brandHex);
   if (chosen !== null && !choices.includes(chosen)) return fail("calendar_color_invalid", 400);
   const ctx = colorContextOf(colors, handColors);
@@ -99,6 +101,7 @@ export async function setOwnColorCore(
       confirmed: visit.customerConfirmedAt !== null,
       ctx,
       confirmedColorId: confirmedColorFor(brandHex, colors),
+      paintImported: paintImported === true,
     });
     if (patch) {
       try {

@@ -804,6 +804,8 @@ export interface Translations {
       hoursAddBlock: string;
       hoursRemoveBlock: string;
       hoursHint: string;
+      colorsSection: string;
+      colorsSectionDesc: string;
       hoursDays: {
         monday: string;
         tuesday: string;
@@ -866,6 +868,33 @@ export interface Translations {
         saved: string;
         loadError: string;
         fromAgenda: string;
+        previewTitle: string;
+        noGoogleText: string;
+        noGoogleLink: string;
+        readOnlyText: string;
+        paintImportedTitle: string;
+        paintImportedDesc: string;
+        repaintTitle: string;
+        repaintDesc: string;
+        repaintButton: string;
+        repaintCounting: string;
+        repaintNone: string;
+        repaintCountOne: string;
+        repaintCountMany: string;
+        repaintConfirmed: string;
+        repaintScheduled: string;
+        repaintKept: string;
+        repaintImportedOut: string;
+        repaintYes: string;
+        repaintNo: string;
+        repaintPainting: string;
+        repaintDone: string;
+        repaintPainted: string;
+        repaintAlreadyOk: string;
+        repaintSkipped: string;
+        repaintFailed: string;
+        repaintLeft: string;
+        repaintError: string;
       };
       whatsappModal: {
         title: string;
@@ -2593,6 +2622,9 @@ export interface Translations {
     calendar_color_gone: string;
     calendar_color_failed: string;
     calendar_colors_same: string;
+    calendar_repaint_google_required: string;
+    calendar_repaint_rate_limited: string;
+    calendar_repaint_failed: string;
     quick_service_name_required: string;
     quick_service_duration_required: string;
     quick_service_price_required: string;
