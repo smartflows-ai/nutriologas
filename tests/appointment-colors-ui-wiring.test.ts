@@ -3,7 +3,7 @@
 // Run: npx tsx --test tests/appointment-colors-ui-wiring.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
@@ -80,24 +80,35 @@ test("the agenda's colors: read only, this business's Google connection, nothing
   assert.doesNotMatch(fn.slice(0, fn.indexOf("\n}\n")), /accessToken|refreshToken|email|connectedByUserId/);
 });
 
-test("D7: \"Colores de citas\" lives in the business page; Apps, the agenda and the old link lead there", () => {
-  assert.match(NEGOCIO, /id=\{BUSINESS_COLORS_SECTION_ID\}/);
-  assert.match(NEGOCIO, /\{t\.crm\.business\.colorsSection\}/);
-  assert.match(NEGOCIO, /document\.getElementById\(BUSINESS_COLORS_SECTION_ID\)\?\.scrollIntoView/);
-  assert.match(APPS, /href=\{BUSINESS_COLORS_HREF\}/);
-  assert.match(APPS, /get\("cancelSettings"\) === "1"\) router\.replace\(BUSINESS_COLORS_HREF\)/);
-  assert.doesNotMatch(APPS, /<CalendarCancelSettings/);
-  assert.match(CITAS, /href=\{BUSINESS_COLORS_HREF\}/);
-  assert.doesNotMatch(CITAS, /cancelSettings=1/);
+test("D7 reversed (23-dic): \"Colores de citas\" is the window of Apps -> Google again; the business page has none", () => {
+  // Apps opens the window from the Google card, and ?cancelSettings=1 opens it again (the agenda's link).
+  assert.match(APPS, /import CalendarCancelSettings from "@\/components\/admin\/apps\/CalendarCancelSettings";/);
+  assert.match(APPS, /const \[cancelSettingsOpen, setCancelSettingsOpen\] = useState\(false\);/);
+  assert.match(APPS, /get\("cancelSettings"\) === "1"\) setCancelSettingsOpen\(true\);/);
+  assert.match(APPS, /onClick=\{\(\) => setCancelSettingsOpen\(true\)\}/);
+  assert.match(APPS, /\{cancelSettingsOpen && <CalendarCancelSettings onClose=\{\(\) => setCancelSettingsOpen\(false\)\} \/>\}/);
+  // The agenda's icon leads to the window, not to the business page.
+  assert.match(CITAS, /href="\/admin\/apps\?cancelSettings=1"/);
+  // Nothing of the colors is left in the business page: no section, no icon, no jump to an anchor.
+  for (const [name, source] of [["apps", APPS], ["citas", CITAS], ["negocio", NEGOCIO]] as const) {
+    assert.doesNotMatch(source, /BUSINESS_COLORS_|business-colors-link|colores-citas/, `${name} still points to the old section`);
+  }
+  assert.doesNotMatch(NEGOCIO, /CalendarCancelSettings|colorsSection/);
+  assert.equal(existsSync(join(process.cwd(), "src/lib/business-colors-link.ts")), false);
+  // The button, the agenda's icon and the window's title say the same (owner, 23-dic).
+  const es = read("src/i18n/es.ts");
+  const block = es.slice(es.indexOf("cancelSettings: {"));
+  assert.match(block, /^\s+open: "Colores de citas",\n\s+title: "Colores de citas",/m);
 });
 
-test("D: without Google a preview of the brand and a way to connect; without the right, the preview and no controls", () => {
-  assert.match(SETTINGS, /if \(res\.status === 404\) return "no_google" as const;/);
-  assert.match(SETTINGS, /if \(res\.status === 401 \|\| res\.status === 403\) return "read_only" as const;/);
-  const early = SETTINGS.slice(SETTINGS.indexOf('if (access === "no_google"'), SETTINGS.indexOf("  return (\n    <div className=\"space-y-5\">"));
-  assert.match(early, /\{preview\}/);
-  assert.match(early, /copy\.noGoogleText : copy\.readOnlyText/);
-  assert.doesNotMatch(early, /SwatchPicker|SettingSwitch|CalendarRepaint|ModeCard/);
+test("the window opens only with Google and for an administrator: any other answer is the load error", () => {
+  // Apps shows the button on the Google card only, Apps is ADMIN only, and the agenda's icon needs both: the views
+  // "connect your Google" and "only an administrator" had no way in, so they and their texts are gone.
+  assert.match(SETTINGS, /if \(!res\.ok\) throw new Error\(String\(res\.status\)\);/);
+  assert.doesNotMatch(SETTINGS, /no_google|read_only|noGoogleText|noGoogleLink|readOnlyText/);
+  for (const file of ["src/i18n/es.ts", "src/i18n/en.ts", "src/i18n/types.ts"]) {
+    assert.doesNotMatch(read(file), /\b(colorsSection|colorsSectionDesc|noGoogleText|noGoogleLink|readOnlyText)\b/, file);
+  }
   assert.match(SETTINGS, /<CalendarLegend looks=\{PREVIEW_LOOKS\} title=\{copy\.previewTitle\} \/>/);
 });
 
@@ -136,12 +147,4 @@ test("on a Google tone the block's second lines are not faded (an 80% line fell 
   assert.match(BLOCK, /const faded = fill\.kind === "google" \? "" : /);
   assert.doesNotMatch(BLOCK, /className="[^"]*\bopacity-\d{2}\b/);
   assert.match(BLOCK, /agenda-event-service truncate \$\{faded/);
-});
-
-test("the card's save line sits with the intro, so an idle card shows no empty gap", () => {
-  assert.match(SETTINGS, /<div className="space-y-1">\s*<p className="[^"]*">\{copy\.intro\}<\/p>/);
-});
-
-test("the link to the card clears the floating menu button on phones", () => {
-  assert.match(NEGOCIO, /scroll-mt-20 md:scroll-mt-6/);
 });

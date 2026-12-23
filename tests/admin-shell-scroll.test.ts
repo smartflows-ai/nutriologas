@@ -1,4 +1,4 @@
-// #255 hotfix: opening /admin/negocio#colores-citas moved the whole admin frame up and left a black band below it.
+// #255 hotfix: opening the colors card moved the whole admin frame up and left a black band below it.
 // Cause seen in the browser: a hidden input (`sr-only`, position absolute) with no positioned ancestor is placed
 // against the viewport, not against <main>, so it made the document thousands of pixels tall; the jump to the card
 // (scrollIntoView, like the browser's jump to a #anchor) then scrolled the window by hundreds of pixels.

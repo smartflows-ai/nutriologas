@@ -1,10 +1,11 @@
 "use client";
 // src/components/admin/apps/CalendarCancelSettings.tsx
-// "Colores de citas" (plan colores-cita-espejo, part D, #255; owner D5, D7): it was the window "Ajustes del calendario"
-// in Apps and is now a card of /admin/negocio, with the same rules. With Google it holds the three colors, what
-// cancelling does, the two switches ("Respetar los colores…" and "Pintar también mis citas importadas") and the
-// one-time brush; above them, a preview of the agenda with those colors. Without Google (404) it shows the brand's
-// tones and asks to connect; someone who may not change it (403) sees the preview with no controls.
+// "Colores de citas" (plan colores-cita-espejo, part D, #255): the window of the Google card in Apps. D7 put it in
+// /admin/negocio for a day; the developer brought it back on 2026-12-23, because a card that saves at once under the
+// page's own Save button gave one screen two ways to save. It holds the three colors, what cancelling does, the two
+// switches ("Respetar los colores…" and "Pintar también mis citas importadas") and the one-time brush; above them, a
+// preview of the agenda with those colors. It opens only from Google (the card's button, or the agenda's icon with
+// ?cancelSettings=1), and Apps is ADMIN only, so any answer but the settings is the load error.
 // Before (plan importadas-mover-google): the color of the visits the app puts in Google
 // (§C, none by default), and what cancelling does (P12): delete the event, or keep it painted in one of three colors.
 // The two colors are never the same. Every choice saves at once, with no Save button (§C v11, owner 2026-12-19); only a
@@ -13,8 +14,8 @@
 // Look (owner, 2026-12-19, /impeccable): colors are a row of swatches with a check on the chosen one and its name
 // below; the two cancel choices are cards; a footer with the save status.
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { Check, CircleAlert, Loader2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { CalendarCog, Check, CircleAlert, Loader2, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { fill } from "@/lib/utils";
@@ -54,8 +55,8 @@ type SaveResult = { ok: true; saved: SavedSettings } | { ok: false; message: str
 
 const SETTINGS_URL = "/api/apps/calendar/settings";
 
-/** What the card can show: the settings, no Google connected (404), or no right to change them (403). */
-type Access = "loading" | "settings" | "no_google" | "read_only" | "failed";
+/** What the window can show: the settings once they load, or the load error. */
+type Access = "loading" | "settings" | "failed";
 
 /** The states the preview shows: the ones that take a color of their own (owner D6, D10). */
 const PREVIEW_LOOKS: readonly AgendaLook[] = ["scheduled", "waiting", "confirmed", "cancelled"];
@@ -213,7 +214,7 @@ function SettingSwitch({
   );
 }
 
-export default function CalendarCancelSettings() {
+export default function CalendarCancelSettings({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const copy = t.crm.apps.cancelSettings;
   const [shown, setShown] = useState<SavedSettings | null>(null);
@@ -230,17 +231,31 @@ export default function CalendarCancelSettings() {
   const queued = useRef<SavedSettings | null>(null);
 
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  // The page behind stays still while the window is open (on a phone it would scroll under the sheet).
+  useEffect(() => {
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, []);
+
+  useEffect(() => {
     let alive = true;
     fetch(SETTINGS_URL, { cache: "no-store" })
       .then(async (res) => {
-        if (res.status === 404) return "no_google" as const;
-        if (res.status === 401 || res.status === 403) return "read_only" as const;
         if (!res.ok) throw new Error(String(res.status));
         return (await res.json()) as SavedSettings & { brandColor?: string | null };
       })
       .then((reply) => {
         if (!alive) return;
-        if (typeof reply === "string") return setAccess(reply);
         const saved = {
           setting: reply.setting,
           eventColorId: reply.eventColorId,
@@ -395,57 +410,24 @@ export default function CalendarCancelSettings() {
     </div>
   );
 
-  if (access === "loading") {
-    return (
-      <div className="space-y-3 animate-pulse" aria-busy="true">
-        <span className="sr-only">{copy.previewLoading}</span>
-        <div className="h-4 w-1/3 rounded bg-gray-100 dark:bg-gray-800" />
-        <div className="h-11 w-full rounded bg-gray-100 dark:bg-gray-800" />
-        <div className="h-16 w-full rounded-lg bg-gray-100 dark:bg-gray-800" />
-      </div>
-    );
-  }
+  const loadingView = (
+    <div className="space-y-3 animate-pulse" aria-busy="true">
+      <span className="sr-only">{copy.previewLoading}</span>
+      <div className="h-4 w-1/3 rounded bg-gray-100 dark:bg-gray-800" />
+      <div className="h-11 w-full rounded bg-gray-100 dark:bg-gray-800" />
+      <div className="h-16 w-full rounded-lg bg-gray-100 dark:bg-gray-800" />
+    </div>
+  );
 
-  if (access === "failed") {
-    return (
-      <p className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200">
-        <CircleAlert size={16} className="mt-0.5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
-        {copy.loadError}
-      </p>
-    );
-  }
+  const failedView = (
+    <p className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200">
+      <CircleAlert size={16} className="mt-0.5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
+      {copy.loadError}
+    </p>
+  );
 
-  // Without Google (D10): the brand's tones, and the way to choose colors that Google shows too.
-  if (access === "no_google" || access === "read_only" || !shown) {
-    return (
-      <div className="space-y-3">
-        {preview}
-        <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-          {access === "no_google" ? copy.noGoogleText : copy.readOnlyText}
-        </p>
-        {access === "no_google" && (
-          <Link href="/admin/apps" className="btn-secondary inline-flex items-center gap-2 min-h-11 sm:min-h-0">
-            {copy.noGoogleLink}
-          </Link>
-        )}
-      </div>
-    );
-  }
-
-  return (
+  const settingsView = shown && (
     <div className="space-y-5">
-      <div className="space-y-1">
-        <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{copy.intro}</p>
-        {/* Every choice saves at once: its state stays in view at the top of the card (the page has its own Save).
-            It sits with the intro, so an idle card does not show an empty gap (browser view, 22-dic). */}
-        <p
-          className={`flex items-center gap-1.5 min-h-5 min-w-0 text-xs ${status.kind === "error" ? "text-red-600 dark:text-red-400" : "text-gray-500 dark:text-gray-400"}`}
-          aria-live="polite"
-        >
-          {statusIcon}
-          <span>{statusText}</span>
-        </p>
-      </div>
       {preview}
 
       {/* Two columns on wide screens: the colors on the left, "Al cancelar una cita" on the right; one on phones. */}
@@ -552,7 +534,65 @@ export default function CalendarCancelSettings() {
       <div className="pt-5 border-t border-gray-100 dark:border-gray-800">
         <CalendarRepaint />
       </div>
-
     </div>
+  );
+
+  const content = access === "loading" ? loadingView : access === "settings" && settingsView ? settingsView : failedView;
+
+  return createPortal(
+    // Phones: a sheet from the bottom, full width, the title and Cerrar always in view. Wide screens: a centred card in
+    // two columns. Portaled to the body, so no box of the admin frame can clip or move it; it scrolls inside (#257).
+    <div
+      className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4"
+      style={{ fontFamily: "var(--font-family-base), system-ui, sans-serif" }}
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="calendar-cancel-title"
+        className="bg-white dark:bg-gray-950 rounded-t-2xl sm:rounded-xl shadow-lg border border-b-0 sm:border-b border-gray-200 dark:border-gray-800 w-full sm:max-w-md md:max-w-3xl max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[90vh] flex flex-col text-gray-900 dark:text-gray-100"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 dark:border-gray-800">
+          <h2 id="calendar-cancel-title" className="flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
+            <CalendarCog size={18} className="text-primary shrink-0" aria-hidden="true" />
+            {copy.title}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.common.close}
+            className="h-11 w-11 -mr-2.5 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="flex-1 min-h-0 px-4 sm:px-6 py-5 overflow-y-auto overscroll-contain scrollbar-slim space-y-5">
+          <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{copy.intro}</p>
+          {content}
+        </div>
+
+        {/* Every choice saves at once: its state sits here, next to Cerrar, so no empty line waits under the intro. */}
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800">
+          <p
+            className={`flex items-center gap-1.5 min-w-0 text-xs ${status.kind === "error" ? "text-red-600 dark:text-red-400" : "text-gray-500 dark:text-gray-400"}`}
+            aria-live="polite"
+          >
+            {statusIcon}
+            <span>{statusText}</span>
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 px-4 py-2 min-h-11 sm:min-h-0 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+          >
+            {t.common.close}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

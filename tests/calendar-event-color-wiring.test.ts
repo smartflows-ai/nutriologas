@@ -104,21 +104,28 @@ test("window (v11): saves on selection, no Save button; one save at a time; a st
   assert.match(WINDOW, /setShown\(expected\.current\);/);
 });
 
-test("\"Colores de citas\" (owner D7): a card of the business page, two columns on wide screens, one on phones", () => {
+test("\"Colores de citas\" (D7 reversed, 23-dic): a window over Apps, two columns on wide screens, one on phones", () => {
   const WINDOW = read("src/components/admin/apps/CalendarCancelSettings.tsx");
-  // No longer a window: no overlay, no page lock, nothing to close (arch, 23-dic).
-  assert.doesNotMatch(WINDOW, /fixed inset-0/);
-  assert.doesNotMatch(WINDOW, /document\.body\.style\.overflow/);
+  // A window on top of the page: portaled to the body with the base font, the page behind stays still, Esc closes it.
+  assert.match(WINDOW, /createPortal\(/);
+  assert.match(WINDOW, /document\.body,?\s*\);/);
+  assert.match(WINDOW, /fontFamily: "var\(--font-family-base\), system-ui, sans-serif"/);
+  assert.match(WINDOW, /fixed inset-0/);
+  assert.match(WINDOW, /role="dialog"\s+aria-modal="true"\s+aria-labelledby="calendar-cancel-title"/);
+  assert.match(WINDOW, /document\.body\.style\.overflow = "hidden";/);
+  assert.match(WINDOW, /if \(e\.key === "Escape"\) onClose\(\);/);
+  // It fits the screen (dvh where supported) and scrolls inside, so it never grows the page (#257).
+  assert.match(WINDOW, /max-h-\[92vh\] supports-\[height:100dvh\]:max-h-\[92dvh\]/);
+  assert.match(WINDOW, /flex-1 min-h-0 px-4 sm:px-6 py-5 overflow-y-auto overscroll-contain/);
+  // "Guardando... / Guardado" lives in the bottom bar next to Cerrar: no empty line under the intro (the 40px gap).
+  assert.doesNotMatch(WINDOW, /min-h-5/);
+  assert.match(WINDOW, /border-t[^"]*">\s*<p[\s\S]*?aria-live="polite"[\s\S]*?\{t\.common\.close\}/);
   // Wide screens: the two colors on the left, "Al cancelar una cita" on the right; phones: one column that wraps.
-  assert.match(WINDOW, /md:grid md:grid-cols-2/);
   assert.match(WINDOW, /space-y-6 md:space-y-0 md:grid md:grid-cols-2/);
   assert.match(WINDOW, /min-w-0 md:pr-8/);
   // Every swatch and button stays a 44px target on phones.
   assert.match(WINDOW, /relative h-11 w-11 flex items-center justify-center/);
   assert.match(WINDOW, /min-h-11 sm:min-h-0/);
-  // The business page holds it outside its form (it saves on its own), with a tighter padding on phones.
-  const PAGE = read("src/app/admin/negocio/page.tsx");
-  assert.match(PAGE, /<\/form>\s*\{\/\* Colores de citas[\s\S]*?<section\s+id=\{BUSINESS_COLORS_SECTION_ID\}/);
-  assert.match(PAGE, /scroll-mt-6 p-4 sm:p-6/);
-  assert.match(PAGE, /<CalendarCancelSettings \/>/);
+  // The business page no longer holds it.
+  assert.doesNotMatch(read("src/app/admin/negocio/page.tsx"), /CalendarCancelSettings/);
 });

@@ -804,8 +804,6 @@ export interface Translations {
       hoursAddBlock: string;
       hoursRemoveBlock: string;
       hoursHint: string;
-      colorsSection: string;
-      colorsSectionDesc: string;
       hoursDays: {
         monday: string;
         tuesday: string;
@@ -869,9 +867,6 @@ export interface Translations {
         loadError: string;
         fromAgenda: string;
         previewTitle: string;
-        noGoogleText: string;
-        noGoogleLink: string;
-        readOnlyText: string;
         paintImportedTitle: string;
         paintImportedDesc: string;
         repaintTitle: string;

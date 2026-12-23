@@ -936,8 +936,6 @@ export const es: Translations = {
       hoursAddBlock: "Agregar bloque (por ejemplo, después de comer)",
       hoursRemoveBlock: "Quitar bloque",
       hoursHint: "Las citas se ofrecen dentro de este horario, según la duración de cada servicio.",
-      colorsSection: "Colores de citas",
-      colorsSectionDesc: "Los colores con los que ves tus citas en la agenda y en tu Google Calendar. Cada cambio se guarda al momento.",
       hoursDays: {
         monday: "Lunes",
         tuesday: "Martes",
@@ -972,7 +970,7 @@ export const es: Translations = {
       connect: "Conectar",
       cancelSettings: {
         open: "Colores de citas",
-        title: "Ajustes del calendario",
+        title: "Colores de citas",
         intro: "Elige el color de tus citas en Google y qué pasa cuando una cita se cancela.",
         deleteLabel: "Eliminar del calendario",
         deleteDesc: "Al cancelar, la cita se borra de tu calendario de Google y su horario queda libre. También las citas que importaste desde tu calendario.",
@@ -1013,9 +1011,6 @@ export const es: Translations = {
         loadError: "No pudimos cargar este ajuste. Intenta de nuevo.",
         fromAgenda: "Colores de citas",
         previewTitle: "Así se ven tus citas en la agenda",
-        noGoogleText: "Conecta tu Google Calendar para elegir los colores que verás también allá.",
-        noGoogleLink: "Conectar Google Calendar",
-        readOnlyText: "Solo un administrador del negocio puede cambiar estos colores.",
         paintImportedTitle: "Pintar también mis citas importadas",
         paintImportedDesc: "Las citas que importaste desde tu Google Calendar toman el color de su estado al confirmarse, igual que las demás. El color que tenían se guarda y vuelve si apagas esto. Apagado, la app no les cambia el color.",
         repaintTitle: "Pintar mis citas por venir",
