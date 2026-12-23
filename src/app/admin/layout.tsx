@@ -56,8 +56,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <TenantMetaProvider value={{ vertical: tenant?.vertical ?? "ECOMMERCE", isBookingEnabled: tenant?.isBookingEnabled ?? true, serviceModes: tenant?.serviceModes ?? "IN_PERSON", role }}>
     <BusinessTimeZoneProvider timeZone={usableTimeZone(tenant?.timeZone)}>
+    {/* The frame never scrolls (#255 hotfix): it is the containing block of absolute boxes no page positioned (a hidden
+        sr-only input used to grow the document and a jump to an anchor scrolled the window), and it clips with
+        overflow: clip, which no anchor or scrollIntoView can scroll; overflow-hidden stays for browsers without clip. */}
     <div
-      className="flex flex-col h-screen bg-slate-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 overflow-hidden"
+      className="relative flex flex-col h-screen bg-slate-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 overflow-hidden supports-[overflow:clip]:overflow-clip"
       style={{ fontFamily: "var(--font-family-base), system-ui, sans-serif" }}
     >
       <style dangerouslySetInnerHTML={{ __html: dynamicStyles }} />
@@ -71,7 +74,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       {showTrialBanner && !showExpiredGate && <TrialBanner daysLeft={trialDaysLeft} canManageBilling={canManageBilling} />}
       {!showExpiredGate && <WhatsAppPauseBanner />}
 
-      <div className="flex flex-1 overflow-hidden">
+      {/* min-h-0: a clipped box is not a scroll container, so without it the row grows to the page and <main> stops scrolling */}
+      <div className="flex flex-1 min-h-0 overflow-hidden supports-[overflow:clip]:overflow-clip">
         <AdminSidebar 
           userName={session.user?.name ?? session.user?.email}
           role={role}

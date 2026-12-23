@@ -2,7 +2,12 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
-### Pending: Google colors of appointments, parts C and D, the screens (#255) (2026-12-23, branch `feat/appointment-colors-ui` from `b6f806b`, not committed)
+### Pending: hotfix, the admin frame moved after opening "Colores de citas" (#255) (2026-12-23, branch `fix/255-admin-shell-scroll` from main `7ca6487`, not committed)
+- Seen in production after #256: opening `/admin/negocio#colores-citas` (desktop, dark, newy with Google) left the sidebar cut at the top and a black band below. Cause, reproduced on the local mirror: the card's switches have a hidden `sr-only` input (position absolute) with no positioned ancestor, so it was placed against the viewport and made the document thousands of pixels tall; the jump to the card then scrolled the window (337 px at 390 px wide, 527 px at 1366).
+- Fix in the frame (`src/app/admin/layout.tsx`): the frame is `relative` and clips with `overflow: clip` (`overflow-hidden` kept for browsers without it); the row gets `min-h-0`, since a clipped box no longer shrinks and `<main>` would stop scrolling. At the source, the switch's `<label>` in `CalendarCancelSettings.tsx` is `relative`, so its hidden input stays inside it (also in Safari before 16). Test `tests/admin-shell-scroll.test.ts`.
+- Checked on the local mirror, before and after, with a test hidden input added in the page: negocio#colores-citas, Citas and WhatsApp (chat list, no chat opened), 1366 and 390 px, dark. Not checked: the real card with Google (none on the mirror), a phone with a chat open (`data-chat-open`), Safari before 16 (falls back to `overflow-hidden`).
+
+### Merged in #256 (7ca6487): Google colors of appointments, parts C and D, the screens (#255) (2026-12-23)
 - Part C: the agenda (Mes, Semana, Día, Lista, cards, visit panel and legend) fills each visit with Google's color of its state with Google connected, the own color while active, and the brand's tones without Google (no fixed red); `src/lib/agenda-state-color.ts`, read-only `agendaColors` in `GET /api/appointments`. Part D: "Colores de citas" in `/admin/negocio` (the former window, plus "Pintar también mis citas importadas" and "Pintar mis citas por venir"); Apps and Citas lead there. No SQL.
 - Checked: new tests (rule written first and seen failing), full suite, `tsc` and `npm run build` in the worktree. Not checked in a browser, against the database or real Google; the minimal-ui scripts do not exist on this machine (checked by hand with grep). Known limit (owner, accepted): the rule follows the state, so an older event may show its old color in Google until the one-time brush runs.
 

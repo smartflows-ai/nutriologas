@@ -185,7 +185,9 @@ function SettingSwitch({
   onChange: (on: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-4 min-h-11">
+    // relative: the hidden input below is position absolute; without it the input escaped to the page and made the
+    // document grow, so the jump to this card scrolled the whole window (#255 hotfix).
+    <label className="relative flex cursor-pointer items-start justify-between gap-4 min-h-11">
       <span className="min-w-0">
         <span id={titleId} className="block text-sm font-semibold text-gray-900 dark:text-white">{title}</span>
         <span className="mt-1 block text-xs leading-relaxed text-gray-500 dark:text-gray-400">{description}</span>
