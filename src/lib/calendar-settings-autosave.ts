@@ -16,6 +16,8 @@ export interface SavedSettings {
   readonly confirmedColorId: string | null;
   /** "Respetar los colores que pongo a mano en Google" (plan color-de-cita); missing: off. Never asks: it frees nothing. */
   readonly handColors?: boolean;
+  /** "Pintar también mis citas importadas" (plan colores-cita-espejo); missing: off. Never asks: it paints nothing by itself. */
+  readonly paintImported?: boolean;
 }
 
 export type CountResult = { readonly kind: "count"; readonly count: number } | { readonly kind: "unknown" };
@@ -65,6 +67,11 @@ export function withConfirmedColorChoice(current: SavedSettings, confirmedColorI
 /** The hand-colors switch flipped (plan color-de-cita): saved at once, like the visits' color. */
 export function withHandColorsChoice(current: SavedSettings, on: boolean): SavedSettings {
   return { ...current, handColors: on };
+}
+
+/** The imported-visits switch flipped: saved at once. */
+export function withPaintImportedChoice(current: SavedSettings, on: boolean): SavedSettings {
+  return { ...current, paintImported: on };
 }
 
 /** Whether the choice puts a cancel color in use that was not in use before: events of that color would turn free. */

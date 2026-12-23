@@ -52,23 +52,27 @@ test("confirmed: one computation (chosen, else the brand skipping the other two)
   assert.deepEqual(callersOf("googleColorIdFor"), ["src/lib/calendar-event-color.ts"]);
   assert.deepEqual(callersOf("confirmedColorFor"), [
     "src/components/admin/apps/CalendarCancelSettings.tsx",
-    "src/lib/calendar-sync.ts",
+    // The paint on confirm moved out of calendar-sync.ts into its core (plan colores-cita-espejo); the one-time brush
+    // asks the same function for the confirmed color.
+    "src/lib/calendar-confirmed-paint-core.ts",
+    "src/lib/calendar-repaint-core.ts",
     // The panel's "Color" leaves it out and goes back to it (plan color-de-cita).
     "src/lib/visit-own-color-core.ts",
     "src/lib/visit-own-color.ts",
   ]);
-  assert.match(SYNC, /const ours = confirmedColorFor\(mark\.primaryColor, colors\);/);
+  const PAINT = read("src/lib/calendar-confirmed-paint-core.ts");
+  assert.match(PAINT, /const ours = confirmedColorFor\(mark\.primaryColor, colors\);/);
   // The same paint, except over a respected own color (plan color-de-cita).
-  assert.match(SYNC, /confirmColorPatch\(colorMarksOf\(event\), ours, mark\.confirmed, colorContextOf\(colors, handColors\)\)/);
+  assert.match(PAINT, /confirmColorPatch\(marks, ours, mark\.confirmed, ctx\)/);
 });
 
 test("reopen: the chosen color replaces our cancel paint", () => {
   assert.match(CORE, /const eventColorId = await deps\.eventColor\(tenantId\);/);
-  assert.match(CORE, /reopenPaintPatch\(paintStateOf\(event\), addEmail, eventColorId, beforeMode\)/);
+  assert.match(CORE, /reopenPaintPatch\(paintStateOf\(event\), addEmail, eventColorId, beforeMode, original\)/);
 });
 
 test("settings: the three colors saved together; the cancel time only moves when the cancel setting changes", () => {
-  assert.match(ROUTE, /calendarSettingsInput\(body, \{ \.\.\.stored, handColors: handColorsOf\(connection\.metadata\) \}\)/);
+  assert.match(ROUTE, /calendarSettingsInput\(body, \{\s+\.\.\.stored,\s+handColors: handColorsOf\(connection\.metadata\),/);
   assert.match(ROUTE, /sameCancelSetting\(stored\.cancel, input\.setting\)/);
   assert.match(ROUTE, /withConfirmedColor\(withEventColor\(withCancel, input\.eventColorId\), input\.confirmedColorId\)/);
   // The hand-colors switch is saved with them and never moves the cancel time (plan color-de-cita).

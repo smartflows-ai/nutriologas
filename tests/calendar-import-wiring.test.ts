@@ -157,7 +157,7 @@ test("move: the panel edit sends an imported visit through the move path, before
   assert.ok(guard < body.search(/deps\.moveImportedEvent\(/), "the import branch must call the move path");
   assert.ok(body.search(/deps\.moveImportedEvent\(/) < body.search(/deps\.updateEvent\(/), "an imported visit must stop before updateEvent");
   assert.ok(body.search(/deps\.moveImportedEvent\(/) < body.search(/deps\.replaceEvent\(/), "an imported visit must stop before replaceEvent");
-  assert.match(read("src/lib/panel-appointments.ts"), /moveImportedEvent: \(tenantId, before, after\) => moveImportedEvent\(tenantId, before, after\),/);
+  assert.match(read("src/lib/panel-appointments.ts"), /moveImportedEvent: async \(tenantId, before, after\) => \{\s+const moved = await moveImportedEvent\(tenantId, before, after\);/);
 });
 
 test("move: the bot reschedule sends an imported visit through the same move path, never syncCalendarUpdate", () => {

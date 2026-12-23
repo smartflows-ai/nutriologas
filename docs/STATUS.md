@@ -2,6 +2,11 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: Google colors of appointments, parts A and B (#255) (2026-12-23, branch `feat/appointment-colors-paint` from main `5347a6f`, not committed; parts C and D, the screens, are fullstack2's)
+- Part A: with the business's switch "Pintar también mis citas importadas" (off at the start), confirming an imported visit paints its Google event with the confirmed color, keeping the color it had (`naColorOriginal`); when it stops being confirmed (a move or a reopen) it takes the visits' color like a native one and keeps the color it had saved (v1.2); with "Sin color" chosen, or the switch off, the color it had comes back (none when it is now the cancel color) and the app takes its own paint away. Part B: `GET`/`POST /api/apps/calendar/repaint` ("Pintar mis citas por venir": count first, then paint once, one by one). No SQL. Rules: `integrations.md`.
+- Checked: new tests (written first and seen failing) with Google and the database injected; full suite, `tsc` and `npm run build` pass in the worktree. **Not checked against real Google or the database**, and not how a calendar with Google's "event labels" shows the color.
+- Next: arch's review, then the owner's yes for commit, push and PR; round in newy with both branches (plan section 8); doctorgcenter only with its own yes.
+
 ### Pending: readable bot replies, precedence and output guard (2026-12-22, not committed; n8n delivery prepared, pending the owner's paste)
 - Delivery: `n8n/docs/cambios-n8n-2026-12-22-formato-respuestas.md` (two nodes: **Clean Reply** code and the **Bot Agent** system message). Read against the live version `f13ba88d` (2026-12-22 22:09 UTC); re-read the node when pasting. No app code, no SQL. Nothing was written to n8n by an agent.
 - Why (read-only counts over 238 real replies of two health businesses, 90 days, no text kept): 59 to 66 % of replies have 3 or more sentences, 38 to 43 % no line break, 33 % use `**`, none uses label lines; no template leaks, no markdown links or tables, no fallback apologies. One business has a custom prompt of about 17,400 characters with its own communication rules; the prompt had no stated precedence between platform and business text.

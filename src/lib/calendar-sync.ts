@@ -4,7 +4,8 @@
 // logged and never fails a booking.
 import { AppProvider, Prisma } from "@prisma/client";
 import { categoriesChange } from "@/lib/calendar-color";
-import { colorContextOf, colorMarksOf, confirmColorPatch, createColorOf, respectedOwnColor } from "@/lib/visit-own-color";
+import { colorContextOf, colorMarksOf, createColorOf, respectedOwnColor } from "@/lib/visit-own-color";
+import { paintConfirmedCore, type ConfirmedPaintDeps } from "@/lib/calendar-confirmed-paint-core";
 import { prisma } from "@/lib/db";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { createCalendarEvent, getCalendarEvent, setCalendarEventColor, deleteCalendarEvent, fetchCalendarEvents, updateCalendarEvent } from "@/lib/google-calendar";
@@ -22,7 +23,6 @@ import { hiddenImportEvents, isImported } from "@/lib/calendar-import-rule";
 import { exactMirroredEventIds, mirroredEventIds, withoutMirroredEvents } from "@/lib/calendar-mirror-rule";
 import { importLinksFor } from "@/lib/calendar-import-data";
 import { calendarColorSettingsFor, calendarColorsFor, cancelSettingFor, eventLinkStatesFor } from "@/lib/calendar-cancel-data";
-import { confirmedColorFor } from "@/lib/calendar-event-color";
 import { freedEventIds } from "@/lib/calendar-cancel-rule";
 import type { BusySpan } from "@/lib/slot-capacity";
 
@@ -432,32 +432,32 @@ export async function syncCalendarDelete(tenantId: string, link: SyncTarget): Pr
 
 /**
  * Marks the mirror event of a confirmed visit (the business color in Google, a category in Outlook), or removes the
- * mark. What the business set by hand stays. Best effort: it never fails the confirmation. An imported visit's event is never written (#189).
+ * mark. What the business set by hand stays. Best effort: it never fails the confirmation. An imported visit's Google
+ * event is painted only with the business's switch (plan colores-cita-espejo, part A), and its own paint is always taken
+ * away; Outlook never gets an imported visit's mark (#189). The rules live in `calendar-confirmed-paint-core.ts`.
  */
 export async function syncCalendarConfirmed(
   tenantId: string,
   link: SyncTarget,
   mark: { confirmed: boolean; primaryColor: string | null; label: string; ourLabels: readonly string[] },
 ): Promise<void> {
-  if (isImported(link) || !link.externalProvider || !link.externalEventId) return;
+  if (!link.externalProvider || !link.externalEventId) return;
+  if (link.externalProvider === "GOOGLE") return paintConfirmedCore(confirmedPaintDeps, tenantId, link, mark);
+  if (isImported(link)) return;
   try {
     const token = await getAppToken(tenantId, link.externalProvider);
     if (!token) return;
-    if (link.externalProvider === "GOOGLE") {
-      const event = await getCalendarEvent(token, link.externalEventId);
-      if (!event) return;
-      // The chosen confirmed color, else the brand's tone skipping the cancel and visits' colors (owner, fb-215 and
-      // v12); unconfirmed, back to the visits' color. A respected own color stays (plan color-de-cita).
-      const { colors, handColors } = await calendarColorSettingsFor(tenantId);
-      const ours = confirmedColorFor(mark.primaryColor, colors);
-      const patch = confirmColorPatch(colorMarksOf(event), ours, mark.confirmed, colorContextOf(colors, handColors));
-      if (patch) await setCalendarEventColor(token, link.externalEventId, patch);
-    } else {
-      const current = await getMicrosoftEventCategories(token, link.externalEventId);
-      const next = categoriesChange(current, mark.label, mark.ourLabels, mark.confirmed);
-      if (next) await setMicrosoftEventCategories(token, link.externalEventId, next);
-    }
+    const current = await getMicrosoftEventCategories(token, link.externalEventId);
+    const next = categoriesChange(current, mark.label, mark.ourLabels, mark.confirmed);
+    if (next) await setMicrosoftEventCategories(token, link.externalEventId, next);
   } catch (err) {
     console.error("[calendar-sync] Could not mark the calendar event:", err instanceof Error ? err.message : "error");
   }
 }
+
+const confirmedPaintDeps: ConfirmedPaintDeps = {
+  settings: calendarColorSettingsFor,
+  googleToken: (tenantId) => getAppToken(tenantId, "GOOGLE"),
+  readEvent: getCalendarEvent,
+  writeColor: setCalendarEventColor,
+};

@@ -47,7 +47,19 @@ export function cancelPaintPatch(state: PaintState, colorId: string, removeEmail
  * by `reopenBeforeOf`): "keep" (a respected own color comes back), "drop" (a panel color that is now the cancel color
  * never comes back: the visits' color, or none) or "default" (as before: the visits' color, else the color it had).
  */
-export type ReopenBefore = "keep" | "drop" | "default";
+export type ReopenBefore = "keep" | "drop" | "default" | "original" | "rest";
+
+/**
+ * An imported event the app painted (plan colores-cita-espejo v1.2). Mode "original": reopening gives back the color it
+ * had and clears our paint marks. Mode "rest" (the switch is on): the visits' color, the confirmed mark goes and the color
+ * it had stays saved. The confirmed paint is set again from the facts afterwards.
+ */
+export interface ReopenOriginal {
+  /** The color it had (null: none, also when it is today's cancel color). Not used in mode "rest". */
+  readonly colorId: string | null;
+  /** The names of our paint marks the event carries, to remove. */
+  readonly clear: readonly string[];
+}
 
 /** The PATCH that undoes our paint on reopen (and invites the patient again); null when the event carries no mark of ours. */
 export function reopenPaintPatch(
@@ -55,19 +67,32 @@ export function reopenPaintPatch(
   addEmail: string | null,
   eventColorId: string | null = null,
   beforeMode: ReopenBefore = "default",
+  original: ReopenOriginal | null = null,
 ): EventPatch | null {
   if (!state.cancelMark) return null;
   const ourColorStill = state.colorId === state.cancelMark;
   const missing = !!addEmail && !state.attendees.some((a) => sameEmail(a.email, addEmail));
   const before = state.colorBefore ? state.colorBefore : null;
   // The visits' color chosen by the admin (plan §C) wins over the color it had; none chosen: the color it had, as before.
-  const back = beforeMode === "keep" ? before : beforeMode === "drop" ? eventColorId : eventColorId ?? before;
+  const back =
+    beforeMode === "original" && original
+      ? original.colorId
+      : beforeMode === "rest"
+        ? eventColorId
+        : beforeMode === "keep"
+        ? before
+        : beforeMode === "drop"
+          ? eventColorId
+          : eventColorId ?? before;
   // The visits' color written by the app carries its mark, so it is never taken for an own color later.
   const rest: Record<string, string> =
-    ourColorStill && beforeMode !== "keep" && eventColorId !== null && back === eventColorId ? { [REST_MARK]: eventColorId } : {};
+    ourColorStill && beforeMode !== "keep" && beforeMode !== "original" && eventColorId !== null && back === eventColorId
+      ? { [REST_MARK]: eventColorId }
+      : {};
+  const cleared: Record<string, null> = (beforeMode === "original" || beforeMode === "rest") && original ? Object.fromEntries(original.clear.map((name) => [name, null])) : {};
   return {
     ...(ourColorStill ? { colorId: back } : {}),
-    extendedProperties: { private: { [CANCEL_MARK]: null, [COLOR_BEFORE_MARK]: null, ...rest } },
+    extendedProperties: { private: { [CANCEL_MARK]: null, [COLOR_BEFORE_MARK]: null, ...cleared, ...rest } },
     ...(missing && addEmail ? { attendees: [...state.attendees, { email: addEmail }] } : {}),
   };
 }

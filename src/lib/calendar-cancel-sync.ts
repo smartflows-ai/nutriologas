@@ -19,6 +19,7 @@ const realDeps: CancelSyncDeps = {
   setting: cancelSettingFor,
   eventColor: async (tenantId) => (await calendarColorsFor(tenantId)).eventColorId,
   handColors: async (tenantId) => (await calendarColorSettingsFor(tenantId)).handColors,
+  paintImported: async (tenantId) => (await calendarColorSettingsFor(tenantId)).paintImported,
   googleToken: (tenantId) => getAppToken(tenantId, "GOOGLE"),
   readEvent: getCalendarEvent,
   patchEvent: (token, eventId, patch, sendUpdates) => patchCalendarEvent(token, eventId, patch, sendUpdates),
