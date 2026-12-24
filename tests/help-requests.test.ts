@@ -230,15 +230,18 @@ test("a chat marked handled stays quiet until the customer writes again (no new 
   assert.deepEqual(never, { checked: 1, raised: 1 });
 });
 
-test("after a chat was marked handled, a message about something else does not reopen it, even when nobody answers", async () => {
+test("after a chat was marked handled, a thank-you does not reopen it, a message about something else does", async () => {
   const f = fakeDeps([assistant("a")]);
   const source = (text: string) => ({
     loadCandidates: async () => [{ chat: chat({ helpResolvedAt: minutesAgo(30) }), tenant: TENANT, lastInboundAt: minutesAgo(12), lastInboundText: text }],
   });
-  const other = await detectUnanswered(f.deps, source("Oiga, a qué hora abren el sábado?"), NOW);
-  assert.deepEqual(other, { checked: 1, raised: 0 });
+  const thanks = await detectUnanswered(f.deps, source("Gracias"), NOW);
+  assert.deepEqual(thanks, { checked: 1, raised: 0 });
   assert.equal(f.saved.length, 0);
-  // The same wait, but the patient asks whether they were attended: that reopens the request.
+  const other = await detectUnanswered(f.deps, source("Oiga, a qué hora abren el sábado?"), NOW);
+  assert.deepEqual(other, { checked: 1, raised: 1 });
+  f.saved.length = 0;
+  // The same wait, but the patient asks whether they were attended: that reopens the request too.
   const followUp = await detectUnanswered(f.deps, source("¿Ya me contestaron?"), NOW);
   assert.deepEqual(followUp, { checked: 1, raised: 1 });
   assert.equal(f.saved[0].data.helpReason, "unanswered");

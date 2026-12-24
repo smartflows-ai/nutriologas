@@ -83,16 +83,17 @@ test("a lower priority reason returns the same state object, so nothing is saved
 });
 
 // A customer who writes again after the chat was marked handled: the flag shows only once the bot escalates again.
-test("a patient who asks again after the chat was marked handled is flagged, one from before it is not", () => {
+test("a patient who writes after the chat was marked handled is flagged, one from before it is not", () => {
   const before = new Date("2026-11-18T14:00:00.000Z");
   const handled = { priority: 0, takenAt: null, resolvedAt: EARLIER };
   assert.equal(customerWroteAboutHelp(handled, NOW, "¿Ya me contestaron?"), true);
   assert.equal(customerWroteAboutHelp(handled, before, "¿Ya me contestaron?"), false);
 });
 
-test("a message about something else after the chat was marked handled is not flagged", () => {
+test("a thank-you after the chat was marked handled is not flagged, a message about something else is", () => {
   const handled = { priority: 0, takenAt: null, resolvedAt: EARLIER };
-  assert.equal(customerWroteAboutHelp(handled, NOW, "¿A qué hora abren el sábado?"), false);
+  assert.equal(customerWroteAboutHelp(handled, NOW, "Gracias"), false);
+  assert.equal(customerWroteAboutHelp(handled, NOW, "¿A qué hora abren el sábado?"), true);
 });
 
 test("an open request with nobody in charge is flagged when the customer writes, whatever the text", () => {

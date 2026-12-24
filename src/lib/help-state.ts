@@ -2,7 +2,7 @@
 // A chat's help state. It opens with a reason, goes up in priority, never goes down, and is cleared when somebody
 // handles it. Pure: each call returns a new object, the I/O code only hands it to Prisma.
 import { HELP_PRIORITY, isReasonEnabled, priorityOf, type HelpReason } from "@/lib/help-reasons";
-import { isAttentionFollowUp } from "@/lib/help-follow-up";
+import { reopensHandledChat } from "@/lib/help-follow-up";
 
 export interface HelpState {
   readonly reason: HelpReason | null;
@@ -35,8 +35,8 @@ export function raiseHelp(state: HelpState, reason: HelpReason, now: Date): Rais
 
 /**
  * Whether a customer message should be flagged on the chat as "wrote again". An open request with nobody in charge is
- * flagged at once. On a chat marked handled, only a message written after it was marked that asks again whether they
- * were attended is flagged: a message about something else leaves the chat quiet until they ask.
+ * flagged at once. On a chat marked handled, a message written after it was marked is flagged unless it is noise (an
+ * acknowledgement, a reaction or a file alone): see reopensHandledChat.
  */
 export function customerWroteAboutHelp(
   chat: { priority: number; takenAt: Date | null; resolvedAt: Date | null },
@@ -45,7 +45,7 @@ export function customerWroteAboutHelp(
 ): boolean {
   if (chat.takenAt) return false;
   if (chat.priority > HELP_PRIORITY.NONE) return true;
-  return shouldReopenHelp(chat.resolvedAt, inboundAt) && isAttentionFollowUp(text);
+  return shouldReopenHelp(chat.resolvedAt, inboundAt) && reopensHandledChat(text);
 }
 
 export function resolveHelp(_state: HelpState): HelpState {

@@ -5,7 +5,7 @@
 import { helpNoticeText, type NoticeKind } from "@/lib/help-notice";
 import { isHelpReason, type HelpReason } from "@/lib/help-reasons";
 import { assignmentReminderDue, escalationDue, helpNotifyPlan, pickFirstResponder, type Assistant, type AssignmentState } from "@/lib/help-routing";
-import { isAttentionFollowUp } from "@/lib/help-follow-up";
+import { reopensHandledChat } from "@/lib/help-follow-up";
 import { raiseHelp, unansweredReason, type HelpState } from "@/lib/help-state";
 import { tenantPublicUrl } from "@/lib/tenant-url";
 
@@ -175,9 +175,9 @@ export async function detectUnanswered(
   for (const { chat, tenant, lastInboundAt, lastInboundText } of candidates) {
     // Marked handled after this message: a person already dealt with it. Only a newer message can open a request.
     if (chat.helpResolvedAt && lastInboundAt.getTime() <= chat.helpResolvedAt.getTime()) continue;
-    // Marked handled, and the newer message is about something else: it stays quiet until the patient asks whether
-    // they were attended.
-    if (chat.helpResolvedAt && !isAttentionFollowUp(lastInboundText)) continue;
+    // Marked handled, and the newer message is only noise (a "gracias", a reaction, a file alone): it stays quiet.
+    // Any other written message reopens, with the bot on or off.
+    if (chat.helpResolvedAt && !reopensHandledChat(lastInboundText)) continue;
     const reason = unansweredReason(now, lastInboundAt, UNANSWERED_MINUTES);
     if (!reason) continue;
     const outcome = await raiseHelpOnChat(deps, tenant, chat, reason, now);

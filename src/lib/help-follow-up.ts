@@ -1,8 +1,9 @@
 // src/lib/help-follow-up.ts
-// Whether a patient's message asks again about being attended ("¿ya me contestaron?", "nadie me responde", "sigo
-// esperando"). On a chat marked handled, only such a message may reopen a help request: a message about something else
-// (hours, a booking, a question) stays with the team's own pace. Pure: the text is normalized (no accents, lowercase)
-// and matched against a short list of Spanish forms. A miss means "not a follow-up": nothing reopens.
+// Which patient messages reopen the help alert of a chat marked handled. reopensHandledChat is the rule: any written
+// message does, and only noise stays quiet (an acknowledgement, a reaction, a file alone). isAttentionFollowUp
+// recognizes a message that asks again about being attended ("¿ya me contestaron?", "nadie me responde", "sigo
+// esperando"); such a phrase is text like any other, so it reopens too. Pure: the text is normalized (no accents,
+// lowercase) and matched against short lists of Spanish forms.
 
 // Only a question counts for this form: "¿ya me contestaron?". A thank-you or a report ("gracias, ya me atendieron")
 // says the opposite and must not reopen the request.
@@ -30,4 +31,35 @@ export function isAttentionFollowUp(text: string | null | undefined): boolean {
   const isQuestion = normalized.includes("?") || normalized.includes("¿");
   if (isQuestion && QUESTION_PATTERN.test(normalized)) return true;
   return FOLLOW_UP_PATTERNS.some((pattern) => pattern.test(normalized));
+}
+
+// A reaction or a file alone arrives as a placeholder ("Reacción: ...", "[Imagen]"): there is nothing to answer.
+const PLACEHOLDER_PATTERN = /^(Reacci|\[)/;
+
+// Words that, alone, only close a conversation ("gracias", "ok, perfecto", "va", "listo"). One word outside this list
+// makes the message a real one, so "ok pero necesito cambiar mi cita" is never noise.
+const ACKNOWLEDGEMENT_WORDS: ReadonlySet<string> = new Set([
+  "gracias", "muchas", "mil", "ok", "okay", "okey", "va", "vale", "listo", "lista", "perfecto", "perfecta", "enterado",
+  "enterada", "entendido", "entendida", "de", "acuerdo", "excelente", "genial", "bueno", "sale", "super", "muy", "bien",
+  "hasta", "luego", "saludos",
+]);
+
+function isAcknowledgement(text: string): boolean {
+  // Text characters: Latin letters and digits (accents are already gone), and other scripts (Greek to Hangul). Anything
+  // else (emoji, signs, spaces) only separates words.
+  const words = normalize(text.slice(0, MAX_CHECKED_LENGTH)).split(/[^a-z0-9\u0370-\u1fff\u3040-\ud7ff]+/).filter(Boolean);
+  // No words at all (a lone emoji or sign) says nothing the team needs to read. A number ("10:30") or a word in another
+  // script is a real message: it is not in the list.
+  return words.every((word) => ACKNOWLEDGEMENT_WORDS.has(word));
+}
+
+/**
+ * Whether a patient's message may reopen the help alert of a chat marked handled. Any written message does, a
+ * follow-up phrase included ("¿ya me atendieron?"); only noise is left out: an acknowledgement alone, a reaction, a
+ * file alone or an empty message. A real message must never be lost, so a doubt answers true.
+ */
+export function reopensHandledChat(text: string | null | undefined): boolean {
+  if (!text || !text.trim()) return false;
+  if (PLACEHOLDER_PATTERN.test(text)) return false;
+  return !isAcknowledgement(text);
 }

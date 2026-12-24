@@ -69,9 +69,9 @@
 - Next: the rehearsal on newy only, in production, with the owner's yes before any step that uses a phone.
 
 ### Pending: help alert system review (2026-12-23, branch `fix/help-alert-system-review`, PR to main)
-- A handled chat reopens its alert only when the patient asks again whether they were attended (`src/lib/help-follow-up.ts`). The local review's HIGH finding (thank-you messages reopening alerts) is fixed. No SQL change.
-- Before the n8n step: the owner pastes the Bot Agent rule from `n8n/docs/cambios-n8n-2026-12-23-escalacion.md` by hand (backup first). Without it the agent does not escalate again on a handled chat; the server still reopens the alert for "sin respuesta" after 10 minutes.
-- Checked: `help-follow-up`, `help-state`, `help-requests`, `help-already-raised`, `minors-bot` (79 of 79); `tsc` clean. Not re-run this session: the full suite (38 failures were already on the branch and are not about help; not compared against main) and `npm run build`.
+- A handled chat reopens its alert on any written message from the patient that waits 10 minutes, with the bot on or off; only an acknowledgement ("gracias", "ok"), a reaction or a file alone stays quiet (`reopensHandledChat` in `src/lib/help-follow-up.ts`, owner's rule of 2026-12-23: no real message may be lost). The local review's HIGH finding (thank-you messages reopening alerts) stays fixed. No SQL change.
+- Before the n8n step: the owner pastes the Bot Agent rule from `n8n/docs/cambios-n8n-2026-12-23-escalacion.md` by hand (backup first). Without it the agent does not escalate again at once on a handled chat; the server still reopens the alert for "sin respuesta" after 10 minutes.
+- Checked (2026-12-23, worktree with `npm ci` and `prisma generate`): full suite, `tsc` and `npm run build`. The "38 failures" came from a missing Prisma client in a fresh worktree, not from the code: main and the branch both give 0 failures once `npx prisma generate` has run.
 - `package-lock.json`: `devOptional` reclassifications from npm; check on the Vercel build before deploying.
 
 ### Pending: marking a chat handled brought the same alert back (2026-12-18, branch `fix/help-resolve-no-repeat`, pushed at `c1fc11d` with main merged in; PR to main next)

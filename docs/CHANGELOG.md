@@ -6,21 +6,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 > Note of 2026-12-06: the six sections below that name a pull request are merged and in production. The older sections keep the "[Unreleased]" label they were written with; it is a label of this file, not their state.
 
-## 2026-12-23 — A handled chat reopens its alert only when the patient asks again (branch fix/help-alert-system-review, PR to main)
+## 2026-12-23 — A handled chat reopens its alert on any real message from the patient (branch fix/help-alert-system-review, PR to main)
 
 ### Added
-- A patient who asks again whether they were attended ("¿ya me contestaron?", "nadie me atiende", "sigo esperando", "¿hay alguien?") on a chat marked handled repaints the alert and the "Escribió de nuevo" marker (`customerWroteAboutHelp` in `src/lib/help-state.ts`, `isAttentionFollowUp` in `src/lib/help-follow-up.ts`). Other messages on a handled chat (hours, bookings, thank-yous, "llama la atención") stay quiet, also in the 15-minute "sin respuesta" job (`detectUnanswered`).
+- After a chat is marked handled, any written message from the patient reopens the alert and the "Escribió de nuevo" marker, with the bot on or off (`customerWroteAboutHelp` in `src/lib/help-state.ts`; `detectUnanswered` after 10 minutes without a reply). Only an acknowledgement alone ("gracias", "ok", "va", "listo", "perfecto"), a reaction or a file alone stays quiet (`reopensHandledChat` in `src/lib/help-follow-up.ts`). Follow-up phrases ("¿ya me contestaron?") count as text and reopen.
 - n8n Bot Agent rule, delivered in `n8n/docs/cambios-n8n-2026-12-23-escalacion.md`: after a hand-off, a new question about whether the patient was attended makes the agent call `request_human_help` again. Pending: the owner pastes it by hand.
 
 ### Changed
 - A request with the same priority as the open one, or a lower one, returns the same state: nothing is saved and nobody is told. Before, a same-priority request with another reason replaced the reason (as on `main`). A reason the server raised (`booking_limit`, `unsupported_media`, `opted_out`) therefore stays final even when the 15-minute job raises another reason of the same priority.
 
 ### Fixed
-- "Gracias, ya me ayudaron" and "Ya me contestaron, gracias" are not follow-ups: the question form needs a `?` or `¿`.
+- A thank-you alone no longer reopens a handled chat. A chat paused as `owner_reply` can be reopened again: before, only a follow-up phrase did, and "necesito cambiar mi cita" never reopened.
 - `pg` is in `dependencies` (`src/lib/db.ts` imports it at runtime); the lockfile is regenerated from `package.json`, which reclassifies several Prisma entries as `devOptional`.
 
 ### Tests
-- `tests/help-follow-up.test.ts` (new), and changes in `tests/help-state.test.ts`, `tests/help-requests.test.ts`. `help-follow-up`, `help-state`, `help-requests`, `help-already-raised` and `minors-bot`: 79 of 79 pass; `tsc` clean.
+- `tests/help-reopen-after-handled.test.ts` (new), `tests/help-follow-up.test.ts`, and changes in `tests/help-state.test.ts` and `tests/help-requests.test.ts`.
 
 ## 2026-12-18 — Marking a chat handled no longer brings the same alert back (branch fix/help-resolve-no-repeat, PR to main pending)
 
