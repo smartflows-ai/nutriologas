@@ -105,14 +105,21 @@ test("the state is saved even when no notice could be sent, so the chat still sh
   assert.equal("helpOwnerNotifiedAt" in f.saved[0].data, false);
 });
 
-test("the same reason again updates timestamp to reflect the re-request and tells nobody", async () => {
+test("a lower reason than the open one saves nothing and tells nobody", async () => {
+  const f = fakeDeps([assistant("a")]);
+  const open = chat({ helpReason: "person_requested", helpPriority: 2, helpRequestedAt: minutesAgo(3), assignedToId: "a" });
+  const out = await raiseHelpOnChat(f.deps, TENANT, open, "purchase_intent", NOW);
+  assert.deepEqual(out, { raised: false, notified: null });
+  assert.equal(f.saved.length, 0);
+  assert.equal(f.toAssistant.length, 0);
+});
+
+test("the same reason again changes nothing and tells nobody", async () => {
   const f = fakeDeps([assistant("a")]);
   const open = chat({ helpReason: "person_requested", helpPriority: 2, helpRequestedAt: minutesAgo(3), assignedToId: "a" });
   const out = await raiseHelpOnChat(f.deps, TENANT, open, "person_requested", NOW);
-  // Same priority means: update requestedAt to show re-request, but don't re-notify
-  assert.deepEqual(out, { raised: true, notified: null });
-  assert.equal(f.saved.length, 1);
-  assert.deepEqual(f.saved[0].data.helpRequestedAt, NOW);
+  assert.deepEqual(out, { raised: false, notified: null });
+  assert.equal(f.saved.length, 0);
   assert.equal(f.toAssistant.length, 0);
 });
 
@@ -200,15 +207,15 @@ test("a failed notice to the owner is counted and is not marked as sent, so the 
 test("a customer who waits the limit without an answer opens an 'unanswered' request", async () => {
   assert.equal(UNANSWERED_MINUTES, 10);
   const f = fakeDeps([assistant("a")]);
-  const result = await detectUnanswered(f.deps, { loadCandidates: async () => [{ chat: chat(), tenant: TENANT, lastInboundAt: minutesAgo(11) }] }, NOW);
+  const result = await detectUnanswered(f.deps, { loadCandidates: async () => [{ chat: chat(), tenant: TENANT, lastInboundAt: minutesAgo(11), lastInboundText: null }] }, NOW);
   assert.deepEqual(result, { checked: 1, raised: 1 });
   assert.equal(f.saved[0].data.helpReason, "unanswered");
 });
 
 test("a chat marked handled stays quiet until the customer writes again (no new alert for the same message)", async () => {
   const f = fakeDeps([assistant("a")]);
-  const source = (lastInboundAt: Date, helpResolvedAt: Date | null) => ({
-    loadCandidates: async () => [{ chat: chat({ helpResolvedAt }), tenant: TENANT, lastInboundAt }],
+  const source = (lastInboundAt: Date, helpResolvedAt: Date | null, lastInboundText: string | null = "¿Ya me contestaron?") => ({
+    loadCandidates: async () => [{ chat: chat({ helpResolvedAt }), tenant: TENANT, lastInboundAt, lastInboundText }],
   });
   // The customer's last message is older than the moment it was marked handled: nothing to answer.
   const quiet = await detectUnanswered(f.deps, source(minutesAgo(40), minutesAgo(20)), NOW);
@@ -219,20 +226,37 @@ test("a chat marked handled stays quiet until the customer writes again (no new 
   const again = await detectUnanswered(f.deps, source(minutesAgo(15), minutesAgo(30)), NOW);
   assert.deepEqual(again, { checked: 1, raised: 1 });
   // Never marked handled: as before.
-  const never = await detectUnanswered(f.deps, source(minutesAgo(15), null), NOW);
+  const never = await detectUnanswered(f.deps, source(minutesAgo(15), null, "A qué hora abren?"), NOW);
   assert.deepEqual(never, { checked: 1, raised: 1 });
+});
+
+test("after a chat was marked handled, a thank-you does not reopen it, a message about something else does", async () => {
+  const f = fakeDeps([assistant("a")]);
+  const source = (text: string) => ({
+    loadCandidates: async () => [{ chat: chat({ helpResolvedAt: minutesAgo(30) }), tenant: TENANT, lastInboundAt: minutesAgo(12), lastInboundText: text }],
+  });
+  const thanks = await detectUnanswered(f.deps, source("Gracias"), NOW);
+  assert.deepEqual(thanks, { checked: 1, raised: 0 });
+  assert.equal(f.saved.length, 0);
+  const other = await detectUnanswered(f.deps, source("Oiga, a qué hora abren el sábado?"), NOW);
+  assert.deepEqual(other, { checked: 1, raised: 1 });
+  f.saved.length = 0;
+  // The same wait, but the patient asks whether they were attended: that reopens the request too.
+  const followUp = await detectUnanswered(f.deps, source("¿Ya me contestaron?"), NOW);
+  assert.deepEqual(followUp, { checked: 1, raised: 1 });
+  assert.equal(f.saved[0].data.helpReason, "unanswered");
 });
 
 test("twice the limit makes it high priority", async () => {
   const f = fakeDeps([assistant("a")]);
-  await detectUnanswered(f.deps, { loadCandidates: async () => [{ chat: chat(), tenant: TENANT, lastInboundAt: minutesAgo(25) }] }, NOW);
+  await detectUnanswered(f.deps, { loadCandidates: async () => [{ chat: chat(), tenant: TENANT, lastInboundAt: minutesAgo(25), lastInboundText: null }] }, NOW);
   assert.equal(f.saved[0].data.helpReason, "unanswered_long");
   assert.equal(f.saved[0].data.helpPriority, 2);
 });
 
 test("a customer who waited less than the limit is not flagged", async () => {
   const f = fakeDeps([assistant("a")]);
-  const result = await detectUnanswered(f.deps, { loadCandidates: async () => [{ chat: chat(), tenant: TENANT, lastInboundAt: minutesAgo(5) }] }, NOW);
+  const result = await detectUnanswered(f.deps, { loadCandidates: async () => [{ chat: chat(), tenant: TENANT, lastInboundAt: minutesAgo(5), lastInboundText: null }] }, NOW);
   assert.deepEqual(result, { checked: 1, raised: 0 });
   assert.equal(f.saved.length, 0);
 });

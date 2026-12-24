@@ -37,8 +37,8 @@ export function alreadyRaisedBody() {
 export function requestAlreadyOpen(state: HelpState, reason: HelpReason, now: Date): boolean {
   if (!isReasonEnabled(reason) || state.priority <= 0) return false;
   const result = raiseHelp(state, reason, now);
-  // The request is "already open" if the priority doesn't increase (new priority <= current priority).
-  // Note: raiseHelp may update the reason even when priority stays the same, so we check priority, not object identity.
+  // The request is "already open" if the priority doesn't increase (new priority <= current priority). Comparing the
+  // priority states the rule directly, without relying on the object identity raiseHelp returns.
   return result.state.priority === state.priority;
 }
 

@@ -2,6 +2,7 @@
 // A chat's help state. It opens with a reason, goes up in priority, never goes down, and is cleared when somebody
 // handles it. Pure: each call returns a new object, the I/O code only hands it to Prisma.
 import { HELP_PRIORITY, isReasonEnabled, priorityOf, type HelpReason } from "@/lib/help-reasons";
+import { reopensHandledChat } from "@/lib/help-follow-up";
 
 export interface HelpState {
   readonly reason: HelpReason | null;
@@ -26,18 +27,25 @@ export function raiseHelp(state: HelpState, reason: HelpReason, now: Date): Rais
   if (priority > state.priority) {
     return { state: { reason, priority, requestedAt: state.requestedAt }, notify: true };
   }
-  if (priority === state.priority) {
-    // Same priority: update the reason if different, and requestedAt to reflect this new request.
-    // No re-notification (notify: false). This ensures the database is updated even when the help
-    // state priority doesn't change, so the UI can detect and display the update.
-    if (reason === state.reason) {
-      return { state: { reason, priority, requestedAt: now }, notify: false };
-    }
-    // Different reason, same priority: replace the reason and update the timestamp
-    return { state: { reason, priority, requestedAt: now }, notify: false };
-  }
-  // Lower priority: never lowers an open request, return a new object with unchanged values
-  return { state: { reason: state.reason, priority: state.priority, requestedAt: state.requestedAt }, notify: false };
+  // Same or lower priority: nothing changes and nobody is told again. The same object comes back, so the caller saves
+  // nothing, and a reason the server raised (booking_limit, unsupported_media...) stays final even when the 15-minute
+  // job raises another reason of the same priority (see help-already-raised.ts).
+  return { state, notify: false };
+}
+
+/**
+ * Whether a customer message should be flagged on the chat as "wrote again". An open request with nobody in charge is
+ * flagged at once. On a chat marked handled, a message written after it was marked is flagged unless it is noise (an
+ * acknowledgement, a reaction or a file alone): see reopensHandledChat.
+ */
+export function customerWroteAboutHelp(
+  chat: { priority: number; takenAt: Date | null; resolvedAt: Date | null },
+  inboundAt: Date,
+  text: string | null | undefined,
+): boolean {
+  if (chat.takenAt) return false;
+  if (chat.priority > HELP_PRIORITY.NONE) return true;
+  return shouldReopenHelp(chat.resolvedAt, inboundAt) && reopensHandledChat(text);
 }
 
 export function resolveHelp(_state: HelpState): HelpState {

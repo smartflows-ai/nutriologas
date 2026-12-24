@@ -5,6 +5,7 @@
 import { helpNoticeText, type NoticeKind } from "@/lib/help-notice";
 import { isHelpReason, type HelpReason } from "@/lib/help-reasons";
 import { assignmentReminderDue, escalationDue, helpNotifyPlan, pickFirstResponder, type Assistant, type AssignmentState } from "@/lib/help-routing";
+import { reopensHandledChat } from "@/lib/help-follow-up";
 import { raiseHelp, unansweredReason, type HelpState } from "@/lib/help-state";
 import { tenantPublicUrl } from "@/lib/tenant-url";
 
@@ -67,9 +68,7 @@ export async function raiseHelpOnChat(
 ): Promise<RaiseOutcome> {
   const before = stateOf(chat);
   const raised = raiseHelp(before, reason, now);
-  // CRITICAL FIX: raiseHelp() now returns a new state object even when priority stays the same,
-  // updating requestedAt to reflect the re-request. This ensures the database is updated
-  // (which triggers updatedAt) so the UI can detect and refresh the alert.
+  // raiseHelp returns the same object when the request changes nothing: nothing is saved and nobody is told.
   if (raised.state === before) return { raised: false, notified: null };
 
   const data: Record<string, unknown> = {
@@ -159,8 +158,11 @@ export async function escalateDueChats(deps: EscalationDeps, now: Date): Promise
 }
 
 export interface UnansweredSource {
-  /** Chats whose last message is the customer's, with the time of that message. */
-  loadCandidates: () => Promise<{ chat: HelpChatRow; tenant: HelpTenant; lastInboundAt: Date }[]>;
+  /**
+   * Chats whose last message is the customer's, with the time and the text of that message (null for a file or an
+   * empty message).
+   */
+  loadCandidates: () => Promise<{ chat: HelpChatRow; tenant: HelpTenant; lastInboundAt: Date; lastInboundText: string | null }[]>;
 }
 
 export async function detectUnanswered(
@@ -170,9 +172,12 @@ export async function detectUnanswered(
 ): Promise<{ checked: number; raised: number }> {
   const candidates = await source.loadCandidates();
   let raised = 0;
-  for (const { chat, tenant, lastInboundAt } of candidates) {
+  for (const { chat, tenant, lastInboundAt, lastInboundText } of candidates) {
     // Marked handled after this message: a person already dealt with it. Only a newer message can open a request.
     if (chat.helpResolvedAt && lastInboundAt.getTime() <= chat.helpResolvedAt.getTime()) continue;
+    // Marked handled, and the newer message is only noise (a "gracias", a reaction, a file alone): it stays quiet.
+    // Any other written message reopens, with the bot on or off.
+    if (chat.helpResolvedAt && !reopensHandledChat(lastInboundText)) continue;
     const reason = unansweredReason(now, lastInboundAt, UNANSWERED_MINUTES);
     if (!reason) continue;
     const outcome = await raiseHelpOnChat(deps, tenant, chat, reason, now);
