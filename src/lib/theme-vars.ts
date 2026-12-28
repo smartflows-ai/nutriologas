@@ -31,9 +31,51 @@ export function readableTextOn(rgbChannels: string): string {
   return luminance > LUMINANCE_THRESHOLD ? DARK_TEXT : LIGHT_TEXT;
 }
 
+// The surfaces a chart sits on: a white card, and a gray-900 card in dark mode.
+const LIGHT_SURFACE = "#ffffff";
+const DARK_SURFACE = "#111827";
+const MARK_CONTRAST = 3;
+// The darkest light surface and the lightest dark one that brand-colored text sits on (the menu's active row).
+const LIGHT_TEXT_SURFACE = "#f3f4f6";
+const DARK_TEXT_SURFACE = "#1f2937";
+const TEXT_CONTRAST = 4.5;
+
+function luminanceOf(hex: string): number {
+  const [r, g, b] = hexToRgbChannels(hex).split(" ").map((value) => {
+    const c = Number(value) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const [high, low] = [luminanceOf(a), luminanceOf(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+/**
+ * The business color for chart marks on a surface: the color itself when it shows (3:1), else the same color moved
+ * toward black on a light surface, or toward white on a dark one, only as far as needed.
+ */
+export function chartColorOn(hex: string, surface: string, minimum: number = MARK_CONTRAST): string {
+  const channels = hexToRgbChannels(hex).split(" ").map(Number);
+  const target = luminanceOf(surface) > LUMINANCE_THRESHOLD ? 0 : 255;
+  for (let step = 0; step <= 20; step += 1) {
+    const mixed = channels.map((c) => Math.round(c + (target - c) * (step / 20)));
+    const color = `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+    if (contrastRatio(color, surface) >= minimum) return color;
+  }
+  return target === 0 ? "#000000" : "#ffffff";
+}
+
 export function themeColorVars(colors: { primaryColor?: string | null; secondaryColor?: string | null; accentColor?: string | null }) {
   const primaryRgb = hexToRgbChannels(colors.primaryColor);
+  const chartBase = colors.primaryColor || "#16a34a";
   return {
+    "--primary-text-light": chartColorOn(chartBase, LIGHT_TEXT_SURFACE, TEXT_CONTRAST),
+    "--primary-text-dark": chartColorOn(chartBase, DARK_TEXT_SURFACE, TEXT_CONTRAST),
+    "--chart-brand-light": chartColorOn(chartBase, LIGHT_SURFACE),
+    "--chart-brand-dark": chartColorOn(chartBase, DARK_SURFACE),
     "--color-primary": colors.primaryColor || "#16a34a",
     "--color-primary-rgb": primaryRgb,
     // Text and icons placed on a primary fill (bg-primary): use text-[color:var(--on-primary)], never text-white.

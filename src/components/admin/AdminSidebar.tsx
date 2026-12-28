@@ -164,7 +164,7 @@ export default function AdminSidebar({
     <div className="flex flex-col h-full bg-white/70 dark:bg-gray-950/70 border-r border-gray-100 dark:border-transparent">
       <div className="px-6 py-6 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
         <div>
-          <h1 className="font-semibold text-xl text-primary tracking-tight truncate">{tenantName || t.storefrontUi.storeFallback}</h1>
+          <h1 className="font-semibold text-xl text-[color:var(--primary-text)] tracking-tight truncate">{tenantName || t.storefrontUi.storeFallback}</h1>
           <p className="text-xs text-gray-400 font-medium truncate max-w-[160px] mt-0.5">{userName}</p>
           {staffTitleLabel && <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[160px]">{staffTitleLabel}</p>}
         </div>
@@ -189,11 +189,11 @@ export default function AdminSidebar({
                   <Link key={href} href={href}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group relative
                       ${active
-                        ? "bg-gray-100 dark:bg-gray-800 text-primary font-semibold"
+                        ? "bg-gray-100 dark:bg-gray-800 text-[color:var(--primary-text)] font-semibold"
                         : "text-gray-600 dark:text-gray-400 hover:bg-gray-100/80 dark:hover:bg-gray-800/80 hover:text-gray-900 dark:hover:text-gray-200"}`}
                   >
-                    {active && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />}
-                    <Icon size={18} className={active ? "text-primary" : "text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors"} />
+                    {active && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[var(--primary-text)] rounded-r-full" />}
+                    <Icon size={18} className={active ? "text-[color:var(--primary-text)]" : "text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors"} />
                     {label}
                     {href === "/admin/whatsapp" && <HelpCountBadge />}
                   </Link>
@@ -217,7 +217,7 @@ export default function AdminSidebar({
       <div className={`py-6 border-b border-gray-100 dark:border-gray-800 flex items-center ${collapsed ? "justify-center px-2" : "justify-between px-6"}`}>
         {!collapsed && (
           <div className="min-w-0">
-            <h1 className="font-semibold text-xl text-primary tracking-tight truncate">{tenantName || t.storefrontUi.storeFallback}</h1>
+            <h1 className="font-semibold text-xl text-[color:var(--primary-text)] tracking-tight truncate">{tenantName || t.storefrontUi.storeFallback}</h1>
             <p className="text-xs text-gray-400 font-medium truncate max-w-[160px] mt-0.5">{userName}</p>
             {staffTitleLabel && <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[160px]">{staffTitleLabel}</p>}
           </div>
@@ -249,11 +249,11 @@ export default function AdminSidebar({
                     className={`flex items-center rounded-xl text-sm font-medium transition-all duration-200 group relative
                       ${collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"}
                       ${active
-                        ? "bg-gray-100 dark:bg-gray-800 text-primary font-semibold"
+                        ? "bg-gray-100 dark:bg-gray-800 text-[color:var(--primary-text)] font-semibold"
                         : "text-gray-600 dark:text-gray-400 hover:bg-gray-100/80 dark:hover:bg-gray-800/80 hover:text-gray-900 dark:hover:text-gray-200"}`}
                   >
-                    {active && !collapsed && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full" />}
-                    <Icon size={18} className={active ? "text-primary" : "text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors"} />
+                    {active && !collapsed && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[var(--primary-text)] rounded-r-full" />}
+                    <Icon size={18} className={active ? "text-[color:var(--primary-text)]" : "text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors"} />
                     {!collapsed && label}
                     {href === "/admin/whatsapp" && <HelpCountBadge compact={collapsed} />}
                   </Link>

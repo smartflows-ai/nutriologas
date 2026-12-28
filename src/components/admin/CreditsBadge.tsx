@@ -57,13 +57,13 @@ export default function CreditsBadge() {
     ? "bg-red-500"
     : isWarning
     ? "bg-amber-400"
-    : "bg-primary";
+    : "bg-[var(--primary-text)]";
 
   const textColor = isExhausted
     ? "text-red-600 dark:text-red-400"
     : isWarning
     ? "text-amber-600 dark:text-amber-400"
-    : "text-primary";
+    : "text-[color:var(--primary-text)]";
 
   return (
     <>
@@ -81,7 +81,7 @@ export default function CreditsBadge() {
                 className={isExhausted ? "text-red-500" : "text-amber-500"}
               />
             ) : (
-              <Zap size={14} className="text-primary fill-primary/20" />
+              <Zap size={14} className="text-[color:var(--primary-text)]" />
             )}
             <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
               {t.crm.credits.badge}
@@ -89,7 +89,7 @@ export default function CreditsBadge() {
           </div>
           <ChevronRight
             size={12}
-            className="text-gray-400 group-hover:text-primary transition-colors"
+            className="text-gray-400 group-hover:text-[color:var(--primary-text)] transition-colors"
           />
         </div>
 

@@ -125,12 +125,13 @@ test("import links include every status and the deleted visits (marked for the s
   assert.doesNotMatch(data, /where: \{[^}]*(status|deletedAt)/);
 });
 
-test("new customers: the dashboard and Newy AI leave imported-only people out; the total still counts them", () => {
-  for (const file of ["src/app/admin/dashboard/page.tsx", "src/lib/ai/execute-tool.ts"]) {
-    const source = read(file);
-    assert.match(source, /const newCustomers = await prisma\.user\.count\(\{ where: newCustomersWhere\(tenantId, /, file);
-    assert.match(source, /const totalCustomers = await prisma\.user\.count\(\{ where: \{ tenantId, role: "CUSTOMER" \} \}\)/, file);
-  }
+test("new customers: Newy AI keeps its own rule (imported-only people left out); the dashboard uses the counted rule", () => {
+  const ai = read("src/lib/ai/execute-tool.ts");
+  assert.match(ai, /const newCustomers = await prisma\.user\.count\(\{ where: newCustomersWhere\(tenantId, /);
+  assert.match(ai, /const totalCustomers = await prisma\.user\.count\(\{ where: \{ tenantId, role: "CUSTOMER" \} \}\)/);
+  const dashboard = read("src/lib/dashboard/data.ts");
+  assert.match(dashboard, /const newCustomers = await prisma\.user\.count\(\{ where: newCustomerWhere\(tenantId, period\) \}\)/);
+  assert.match(dashboard, /const totalCustomers = await prisma\.user\.count\(\{ where: countedCustomer\(tenantId\) \}\)/);
 });
 
 test("consent: the business-declared source exists", () => {
