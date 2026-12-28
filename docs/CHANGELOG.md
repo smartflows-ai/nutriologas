@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## 2026-12-28 — Dashboard by business type (branch feat/dashboard-por-vertical, pull request open, not in production)
 
 ### Deployment notes (for the production release)
-- Schema: no change. No `prisma/sql` migration and no column; nothing to apply to the database before the code. The dashboard only reads.
+- Schema: no change on this branch (no `prisma/` file differs from `main`, no new `prisma/sql` folder). The dashboard only reads columns that earlier migrations created. Those must already be in production before this code ships: `21-patient-intake` (`appointments.modality`), `27-appointment-soft-delete` (`deletedAt`), `28-help-requests` (`whatsapp_chats.helpReason`, `helpPriority`), `30-whatsapp-ban-prevention` (`appointments.bookingChannel`, already read by the calendar import on `main`), `39-shared-spaces` (`resources`, `product_resources`), `40-confirmation-facts` (`confirmationRequestedAt`, `customerConfirmedAt`, `autoReleasedAt`). `docs/STATUS.md` records production for 21, 27, 28, 39 and 40; for 30 it has no dated record and must be checked read-only before the release.
 - Environment variables: none new.
 - n8n and WhatsApp bot: no change; nothing to paste into n8n.
 - Dependencies: `recharts` 3.x and `react-is` 18.x (`package.json`, `package-lock.json`). Only the dashboard and `CampaignMetrics` import Recharts.
