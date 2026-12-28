@@ -6,6 +6,51 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 > Note of 2026-12-06: the six sections below that name a pull request are merged and in production. The older sections keep the "[Unreleased]" label they were written with; it is a label of this file, not their state.
 
+## 2026-12-28 — Dashboard by business type (branch feat/dashboard-por-vertical, pull request open, not in production)
+
+### Deployment notes (for the production release)
+- Schema: no change on this branch (no `prisma/` file differs from `main`, no new `prisma/sql` folder). The dashboard only reads columns that earlier migrations created. Those must already be in production before this code ships: `21-patient-intake` (`appointments.modality`), `27-appointment-soft-delete` (`deletedAt`), `28-help-requests` (`whatsapp_chats.helpReason`, `helpPriority`), `30-whatsapp-ban-prevention` (`appointments.bookingChannel`, already read by the calendar import on `main`), `39-shared-spaces` (`resources`, `product_resources`), `40-confirmation-facts` (`confirmationRequestedAt`, `customerConfirmedAt`, `autoReleasedAt`). `docs/STATUS.md` records production for 21, 27, 28, 39 and 40; for 30 it has no dated record and must be checked read-only before the release.
+- Environment variables: none new.
+- n8n and WhatsApp bot: no change; nothing to paste into n8n.
+- Dependencies: `recharts` 3.x and `react-is` 18.x (`package.json`, `package-lock.json`). Only the dashboard and `CampaignMetrics` import Recharts.
+- Rollback: revert the merge commit. No data is written or changed by this feature.
+- Verified: `tsc --noEmit` passes; dashboard, import, time-zone and soft-delete tests pass (104 tests in that group); browser check on the local demo (see `docs/STATUS.md`). Full-suite and production build results are recorded in the pull request.
+- Open items, not blocking: the Newy AI "new customers" tool still uses the older rule; Outlook calendar import is not built.
+
+### Added
+
+### Added
+- `/admin/dashboard` shows the blocks of the business's vertical profile (`src/lib/dashboard/layout.ts`): appointments (tiles, status over time, new and returning, confirmation funnel, busiest hours, services, booking channel), with modality for health, species for pets, lead time for travel and space occupancy for service businesses; a store block for businesses with orders; a WhatsApp block (chats that need help by reason, messages, the hours customers write) when WhatsApp is connected. A business with none of them reads why.
+
+### Changed
+- Dashboard review: the busiest-hours map no longer overflows on a very long WhatsApp history (it took the min and max of every message as arguments, which failed from about 100k messages). Regression test in `tests/dashboard-metrics.test.ts`.
+- Dashboard fixes (review of the local demo): the "Pedidos vendidos" tile (paid, shipped or delivered in the period) is no longer confused with "Orders to prepare" (all paid, not yet shipped); the store tiles form one row of five from desktop; the status and returning charts use tints that stay visible in dark mode; on phones a band keeps the menu button clear of the title. Guard: `tests/dashboard-store-layout-wiring.test.ts`.
+- Dashboard, one rule for past visits: a visit of a day already gone that is still pending or confirmed is left out of every number (totals, status, rates, customers), native or imported alike, until someone closes it. Until then it shows in "Citas pasadas sin cerrar". Cut at the start of the business day (`countedVisits` in `src/lib/dashboard/customers.ts`).
+- Dashboard, past visits: "Hoy necesita atención" has a counter "Citas pasadas sin cerrar" (pending or confirmed visits of the last 30 days before today, imported ones included), linked to the agenda. Nothing changes a status by itself: the team closes them.
+- Dashboard, customers: "Customers" and "new in period" follow the same rule as visits. A customer whose only visits are imported and unconfirmed is left out; a customer whose account was made in the period with no counted visit before it is new.
+- Dashboard, imported visits: a visit copied from Google Calendar is left out of every number until someone confirms it (its "to confirm" count, the upcoming list and the totals). A patient whose first visit is imported counts as new, like any other first visit.
+- Dashboard review (calendar and WhatsApp integrations): a pet business visit with no pet (an imported Google event has none) no longer counts as a pet; WhatsApp message counts leave out group chats and broadcast lists.
+- Dashboard order: "Needs attention today" (appointments to confirm today, chats that need a person, orders to prepare) and "Upcoming appointments" (next 7 days) come first. Plain-language labels; the heat map shows 8 to 22 h and widens for earlier or later visits; the legend shows each status count; the confirmation card shows stage percentages.
+- Empty period: one message with the next step instead of six zero tiles.
+- Period select has a name attribute (fixes the browser form-field warning).
+- Large histories: the first-visit date is computed with a reduce, not a spread of every patient (no argument-limit error).
+- Days, hours and ranges are read on the business clock (`Tenant.timeZone`), not the server's.
+- Store revenue counts paid, shipped and delivered orders; before, only paid ones.
+- Recharts 2.15 to 3.x (with `react-is` 18). Chart color is the business color adjusted to 3:1 on the card, in light and dark mode. Appointment states use brand tones and grays, as the agenda does.
+
+### Fixed
+- Appointment volume counted the personal events of the connected Google or Outlook calendar and cancelled visits; it now reads the business's visits.
+- "All time" drew only the last 90 days.
+- The subscription notice was Spanish only.
+- With a very light or very dark business color, the name, the active item and the credits line of the panel menu could not be read; they now use the color adjusted to 4.5:1 (`--primary-text`), on every panel screen.
+
+### Performance
+- The dashboard reads only the visits of the period and the one before; each person's first visit comes from a grouped query.
+- The chart library loads after the page: first load of the dashboard 187 kB (277 kB on main).
+
+### Tests
+- `tests/dashboard-period.test.ts`, `tests/dashboard-metrics.test.ts`, `tests/dashboard-layout.test.ts`; `tests/theme-vars.test.ts` and `tests/calendar-import-wiring.test.ts` updated.
+
 ## 2026-12-23 — A handled chat reopens its alert on any real message from the patient (branch fix/help-alert-system-review, PR to main)
 
 ### Added

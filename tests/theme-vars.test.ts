@@ -3,7 +3,21 @@
 // Run with: npx tsx --test tests/theme-vars.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readableTextOn, themeColorVars } from "../src/lib/theme-vars";
+import { chartColorOn, contrastRatio, readableTextOn, themeColorVars } from "../src/lib/theme-vars";
+
+// Chart marks use the business color; a very light or very dark one is shifted until it shows (3:1).
+test("a chart color keeps a readable business color and shifts one that would disappear", () => {
+  assert.equal(chartColorOn("#745bff", "#ffffff"), "#745bff");
+  for (const [color, surface] of [["#f5f0a8", "#ffffff"], ["#ffffff", "#ffffff"], ["#0b1020", "#111827"], ["#000000", "#111827"]]) {
+    assert.ok(contrastRatio(chartColorOn(color, surface), surface) >= 3, `${color} on ${surface}`);
+  }
+});
+
+test("the theme exposes one chart color for light and one for dark", () => {
+  const vars = themeColorVars({ primaryColor: "#f5f0a8" });
+  assert.ok(contrastRatio(vars["--chart-brand-light"], "#ffffff") >= 3);
+  assert.equal(vars["--chart-brand-dark"], "#f5f0a8");
+});
 
 test("white text on dark colors", () => {
   assert.equal(readableTextOn("17 24 39"), "#ffffff");
@@ -46,4 +60,13 @@ test("the text on the primary color reaches 4.5:1 for light and dark business co
     const text = themeColorVars({ primaryColor: primary })["--on-primary"];
     assert.ok(contrast(primary, text) >= 4.5, `${primary} with ${text}: ${contrast(primary, text).toFixed(2)}`);
   }
+});
+
+test("brand-colored text reads on the menu's own backgrounds, light and dark", () => {
+  for (const primaryColor of ["#f5f0a8", "#0b1020", "#745bff", "#ffaca3", "#ffffff", "#000000", "#16a34a"]) {
+    const vars = themeColorVars({ primaryColor });
+    assert.ok(contrastRatio(vars["--primary-text-light"], "#f3f4f6") >= 4.5, `${primaryColor} on light`);
+    assert.ok(contrastRatio(vars["--primary-text-dark"], "#1f2937") >= 4.5, `${primaryColor} on dark`);
+  }
+  assert.equal(themeColorVars({ primaryColor: "#1d4ed8" })["--primary-text-light"], "#1d4ed8");
 });
