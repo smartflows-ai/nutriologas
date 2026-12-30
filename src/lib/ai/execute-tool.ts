@@ -3,7 +3,6 @@ import { appointmentSummary, confirmationState, shownStatusOf } from "@/lib/conf
 import { priceFieldsFor } from "@/lib/price-text";
 import { prisma } from "@/lib/db";
 import { newCustomersWhere } from "@/lib/calendar-import-rule";
-import { getPeriodDates } from "@/lib/utils";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { addClinicDays, clinicDateKeyOf, clinicDateTime, clinicTimeOf, isRealClinicTime } from "@/lib/clinic-time";
 import { getTenantTimeZone, usableTimeZone } from "@/lib/tenant-time-zone";
@@ -12,6 +11,7 @@ import { getBusyPeriods } from "@/lib/calendar-sync";
 import { slotChecker } from "@/lib/slot-check";
 import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
 import { agendaRange, attendedFigures, busiestSlots, cancellationsByWeekday, pastRange, summaryRange, type DateKeyRange } from "@/lib/ai/agenda-stats";
+import { productSales, revenueByDay, serviceTally, statusTally } from "@/lib/ai/figures";
 import { LOW_STOCK_THRESHOLD } from "@/lib/assistant/today";
 
 type Period = "day" | "week" | "month" | "year" | "all";
@@ -31,6 +31,15 @@ function clinicRange({ fromKey, toKey }: DateKeyRange, zone: string) {
   return { gte: clinicDayRange(fromKey, zone).gte, lt: clinicDayRange(toKey, zone).lt };
 }
 
+type SalesPeriod = "day" | "week" | "month" | "year";
+
+/** A sales period on the business's calendar ("month" is the current one), never on the server's clock. */
+async function periodDates(tenantId: string, period: SalesPeriod) {
+  const zone = await getTenantTimeZone(tenantId);
+  const days = summaryRange(period, clinicDateKeyOf(new Date(), zone));
+  return { zone, from: days.fromKey, to: days.toKey, startDate: clinicDayRange(days.fromKey, zone).gte, endDate: new Date() };
+}
+
 /** The business's own past days (today included) for an agenda summary. */
 async function pastAgendaDays(tenantId: string, period: string, rangeOf = pastRange) {
   const zone = await getTenantTimeZone(tenantId);
@@ -48,7 +57,7 @@ export async function executeTool(
 
       // ── VENTAS ──────────────────────────────────────────
       case "get_sales_summary": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        const { startDate, endDate, from, to } = await periodDates(tenantId, input.period);
         const orders = await prisma.order.findMany({
           where: { tenantId, status: "PAID", createdAt: { gte: startDate, lte: endDate } },
         });
@@ -69,31 +78,23 @@ export async function executeTool(
           averageTicket: orders.length > 0 ? total / orders.length : 0,
           vsLastPeriod: { amount: prevTotal, changePercent: Math.round(change) },
           period: input.period,
+          from,
+          to,
         });
       }
 
       case "get_top_products": {
-        const { startDate, endDate } = input.period !== "all" ? getPeriodDates(input.period) : { startDate: new Date(0), endDate: new Date() };
-        const limit = input.limit ?? 5;
-        const items = await prisma.orderItem.groupBy({
-          by: ["productId"],
+        const { startDate, endDate } = input.period !== "all" ? await periodDates(tenantId, input.period) : { startDate: new Date(0), endDate: new Date() };
+        const items = await prisma.orderItem.findMany({
           where: { order: { tenantId, status: "PAID", createdAt: { gte: startDate, lte: endDate } } },
-          _sum: { quantity: true, unitPrice: true },
-          orderBy: { _sum: { quantity: "desc" } },
-          take: limit,
+          select: { productId: true, quantity: true, unitPrice: true, product: { select: { name: true } } },
         });
-        const enriched = await Promise.all(
-          items.map(async (item) => {
-            const p = await prisma.product.findUnique({ where: { id: item.productId }, select: { name: true, price: true } });
-            return { name: p?.name ?? "Desconocido", unitsSold: item._sum.quantity ?? 0, revenue: item._sum.unitPrice ?? 0 };
-          })
-        );
-        return JSON.stringify(enriched);
+        return JSON.stringify(productSales(items.map((item) => ({ ...item, name: item.product.name })), input.limit ?? 5));
       }
 
       case "get_orders_by_status": {
         // "all" is every order in that state, whatever its date: what the screen of today counts.
-        const dates = input.period && input.period !== "all" ? getPeriodDates(input.period) : null;
+        const dates = input.period && input.period !== "all" ? await periodDates(tenantId, input.period) : null;
         const where = { tenantId, status: input.status, ...(dates ? { createdAt: { gte: dates.startDate, lte: dates.endDate } } : {}) };
         const total = await prisma.order.count({ where });
         const orders = await prisma.order.findMany({
@@ -106,24 +107,18 @@ export async function executeTool(
       }
 
       case "get_revenue_trend": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        const { startDate, endDate, zone } = await periodDates(tenantId, input.period);
         const orders = await prisma.order.findMany({
           where: { tenantId, status: "PAID", createdAt: { gte: startDate, lte: endDate } },
           select: { total: true, createdAt: true },
           orderBy: { createdAt: "asc" },
         });
-        // Agrupar por dia
-        const grouped: Record<string, number> = {};
-        for (const o of orders) {
-          const key = o.createdAt.toISOString().split("T")[0];
-          grouped[key] = (grouped[key] ?? 0) + o.total;
-        }
-        return JSON.stringify(Object.entries(grouped).map(([date, revenue]) => ({ date, revenue })));
+        return JSON.stringify(revenueByDay(orders, zone));
       }
 
       // ── CLIENTES ────────────────────────────────────────
       case "get_customer_stats": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        const { startDate, endDate } = await periodDates(tenantId, input.period);
         const totalCustomers = await prisma.user.count({ where: { tenantId, role: "CUSTOMER" } });
         // Imported patients (#189) were already the business's: they are not new customers.
         const newCustomers = await prisma.user.count({ where: newCustomersWhere(tenantId, { gte: startDate, lte: endDate }) });
@@ -136,7 +131,7 @@ export async function executeTool(
       }
 
       case "get_top_customers": {
-        const { startDate, endDate } = input.period === "all" ? { startDate: new Date(0), endDate: new Date() } : getPeriodDates(input.period as "day" | "week" | "month" | "year");
+        const { startDate, endDate } = input.period === "all" ? { startDate: new Date(0), endDate: new Date() } : await periodDates(tenantId, input.period as SalesPeriod);
         const limit = input.limit ?? 5;
         const grouped = await prisma.order.groupBy({
           by: ["userId"],
@@ -186,7 +181,7 @@ export async function executeTool(
       }
 
       case "get_products_performance": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        const { startDate, endDate } = await periodDates(tenantId, input.period);
         const products = await prisma.product.findMany({
           where: { tenantId, deletedAt: null },
           include: {
@@ -245,8 +240,22 @@ export async function executeTool(
           take: Math.min(Number(input.limit) || 20, 50),
         });
 
+        // Every status of the period, whatever the list filters or cuts: what the model must count with.
+        const everyVisit = (
+          await prisma.appointment.findMany({
+            where: { tenantId, deletedAt: null, ...(days ? { appointmentDate: clinicRange(days, zone) } : {}) },
+            select: { status: true, product: { select: { name: true, price: true, priceMode: true } } },
+          })
+        ).map((v) => ({
+          status: v.status,
+          service: v.product?.name ?? "Consulta General",
+          price: v.product && (!v.product.priceMode || v.product.priceMode === "FIXED") ? v.product.price : null,
+        }));
+
         return JSON.stringify({
           count: total,
+          byStatus: statusTally(everyVisit),
+          byService: serviceTally(everyVisit),
           listed: appointments.length,
           period: input.period ?? (input.date ? `date:${input.date}` : "all"),
           ...(days ? { from: days.fromKey, to: days.toKey } : {}),

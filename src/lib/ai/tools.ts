@@ -238,7 +238,7 @@ export const CHAT_TOOLS: OpenRouterTool[] = [
     type: "function",
     function: {
       name: "get_appointments",
-      description: "Consulta las citas y consultas médicas o de servicios registradas en la agenda del negocio. Permite filtrar por periodo (today, tomorrow, week = próximos 7 días, month = próximos 30 días, past_week, past_month, all), estado (PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW, ALL) o fecha exacta (YYYY-MM-DD). Devuelve datos del paciente, servicio, horario, estado y notas clínicas.",
+      description: "Consulta las citas y consultas médicas o de servicios registradas en la agenda del negocio. Permite filtrar por periodo (today, tomorrow, week = próximos 7 días, month = próximos 30 días, past_week, past_month, all), estado (PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW, ALL) o fecha exacta (YYYY-MM-DD). Devuelve datos del paciente, servicio, horario y estado. Para contar o comparar usa count, byStatus y byService (por servicio: agendadas, vigentes, canceladas, inasistencias y valor), calculados sobre TODAS las citas del periodo: la lista puede venir cortada, no la cuentes. Para el servicio más pedido de siempre usa period all.",
       parameters: {
         type: "object",
         properties: {
