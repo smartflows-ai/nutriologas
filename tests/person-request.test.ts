@@ -218,6 +218,14 @@ const NODES_ADDED_AFTER_PERSON_GUARD = [
   "Write Media Reply",
   // N3: booking claim guard
   "Guard: Booking Claim",
+  // Item handoff (Product.botHandling): the guard and the help raise for an item the team handles
+  "Guard: Item Handoff",
+  "Mark Help: Item Inquiry",
+  // Reactions (whatsapp/sync confirms the visit, the bot does not run): the guard and the stored reaction
+  "Guard: Is Reaction",
+  "Write Customer Reaction",
+  "Turn Is Wait",
+  "Turn Is Skip",
 ];
 const WORKFLOW_NODE_COUNT = 47 + NODES_ADDED_AFTER_PERSON_GUARD.length;
 
@@ -235,12 +243,21 @@ test("the workflow has the person guard and the later file branch and booking cl
   const names = new Set(w.nodes.map((n) => n.name));
   assert.equal(names.size, w.nodes.length, "names are unique");
   const adj = new Map<string, string[]>();
+  // The one intended loop is the one-turn wait: Wait Batch goes back to Get Pending Messages, and the
+  // server caps it (waits, MAX_WAITS). It is the only edge left out of the cycle check, and it must exist.
+  const waitLoop = "Wait Batch -> Get Pending Messages";
+  let waitLoopEdges = 0;
   for (const edge of edgesOf(w)) {
     const from = edge.split(" [")[0];
     const to = edge.split(" -> ")[1];
     assert.ok(names.has(from) && names.has(to), `both ends exist: ${edge}`);
+    if (`${from} -> ${to}` === waitLoop) {
+      waitLoopEdges += 1;
+      continue;
+    }
     adj.set(from, [...(adj.get(from) ?? []), to]);
   }
+  assert.equal(waitLoopEdges, 1, "the one-turn wait loop (Wait Batch -> Get Pending Messages) appears once");
   const state = new Map<string, number>();
   const visit = (node: string): void => {
     state.set(node, 1);

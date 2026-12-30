@@ -11,7 +11,46 @@ import { raiseHelpOnChat, type HelpChatRow, type HelpTenant } from "@/lib/help-r
 import { customerWroteAboutHelp } from "@/lib/help-state";
 import { HELP_CHAT_SELECT, HELP_TENANT_SELECT, realHelpDeps } from "@/lib/help-data";
 import { REACTION_MESSAGE_TYPE, unreadChange } from "@/lib/chat-unread";
+import { releaseTurn } from "@/lib/bot-turn-data";
+import { markConfirmed } from "@/lib/reminder-actions";
+import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
+import { patientKeyOf } from "@/lib/patient-key";
+import { visitsConfirmedByReaction } from "@/lib/reaction-confirm";
 import { NextRequest } from "next/server";
+
+/**
+ * A customer's reaction to our confirmation request confirms the waiting visits of that customer. The target is the
+ * message the reaction is stuck to (by its key or the real key of a bot reply); the rule is pure (`reaction-confirm.ts`).
+ */
+async function confirmByReaction(input: { tenantId: string; remoteJid: string; data: any }): Promise<void> {
+  const emoji = input.data.message?.reactionMessage?.text;
+  const targetKey = input.data.message?.reactionMessage?.key?.id;
+  if (typeof targetKey !== "string" || typeof emoji !== "string" || emoji.trim() === "") return;
+  const key = patientKeyOf(input.remoteJid.split("@")[0]);
+  if (!key) return;
+
+  const target = await prisma.whatsAppMessage.findFirst({
+    where: { tenantId: input.tenantId, OR: [{ keyId: targetKey }, { waKeyId: targetKey }] },
+    select: { fromMe: true, timestamp: true },
+  });
+  if (!target) return;
+
+  const visits = await prisma.appointment.findMany({
+    where: {
+      tenantId: input.tenantId,
+      patientKey: key,
+      deletedAt: null,
+      status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+      customerConfirmedAt: null,
+      autoReleasedAt: null,
+      appointmentDate: { gt: new Date() },
+    },
+    select: { id: true, appointmentDate: true, customerConfirmedAt: true, confirmationRequestedAt: true, autoReleasedAt: true },
+  });
+
+  const picked = visitsConfirmedByReaction({ emoji, target, visits });
+  for (const visit of picked) await markConfirmed(input.tenantId, visit.id, new Date());
+}
 
 export async function POST(req: NextRequest) {
   const apiKey = req.headers.get("x-internal-key");
@@ -216,6 +255,22 @@ export async function POST(req: NextRequest) {
             return null;
           });
       }
+    }
+
+    // The bot's own reply is stored: the chat's reply lock is released (one reply per turn, plan fix/bot-un-solo-turno).
+    // A reply to a file ("bot-media-") holds no lock. A failure here never breaks the sync.
+    if (fromMe && keyId.startsWith("bot-") && !keyId.startsWith("bot-media-")) {
+      await releaseTurn(tenantId, chat.id).catch((error: unknown) =>
+        console.error("[whatsapp/sync] turn release failed", error instanceof Error ? error.name : "error"),
+      );
+    }
+
+    // A customer's 👍 / ✅ / 👌 on OUR confirmation request confirms the waiting visit (plan fix/bot-un-solo-turno). No
+    // reply is sent and the bot does not run. A failure here never breaks the sync.
+    if (!fromMe && isReaction && !isEcho) {
+      await confirmByReaction({ tenantId, remoteJid, data }).catch((error: unknown) =>
+        console.error("[whatsapp/sync] reaction confirmation failed", error instanceof Error ? error.name : "error"),
+      );
     }
 
     if (ownerWroteToContact && chat.botEnabled) {

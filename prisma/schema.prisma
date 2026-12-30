@@ -305,6 +305,7 @@ model WhatsAppChat {
 
   messages    WhatsAppMessage[]
   media       WhatsAppMedia[]
+  replyTurn   BotReplyTurn?
 
   @@unique([tenantId, remoteJid])
   @@index([tenantId, helpPriority, updatedAt])
@@ -993,4 +994,18 @@ model PlatformFlag {
   updatedAt        DateTime @updatedAt
 
   @@map("platform_flags")
+}
+
+// One reply per turn (prisma/sql/47-bot-reply-turn): the lock of the reply being sent and the keyIds already answered.
+model BotReplyTurn {
+  id             String       @id @default(uuid())
+  tenantId       String
+  chatId         String       @unique
+  chat           WhatsAppChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  lockedUntil    DateTime?
+  answeredKeyIds Json         @default("[]")
+  updatedAt      DateTime     @updatedAt
+
+  @@index([tenantId])
+  @@map("bot_reply_turns")
 }

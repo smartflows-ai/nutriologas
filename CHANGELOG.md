@@ -4,7 +4,11 @@ All notable changes to NewAigent are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- **WhatsApp Bot: one reply per turn** (branch `fix/bot-un-solo-turno`, not deployed; runbook `docs/deploy/un-solo-turno.md`). A customer who writes in several messages gets one answer that covers all of them. A per-chat lock (`bot_reply_turns`, migration 47) stops two runs from replying at once. The bot's wait is set on the server (`QUIET_SECONDS` 8).
+
 ### Added
+- **WhatsApp: reaction confirms a visit**. A customer's 👍, ✅, 👌 or ❤️ on our confirmation request confirms the waiting visit, with no reply and no bot run (`src/lib/reaction-confirm.ts`).
 - **WhatsApp Bot: Message Format Improvement** (pending n8n paste)
   - New `FORMATO DE RESPUESTA` section in Bot Agent system message to enforce consistent, readable WhatsApp message formatting
   - Precedence rule: business text is for tone and content; platform format rules always win
