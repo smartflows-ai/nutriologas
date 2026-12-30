@@ -5,6 +5,7 @@ All notable changes to NewAigent are documented here.
 ## [Unreleased]
 
 ### Changed
+- **WhatsApp bot and social campaigns: model change to Gemini 3.8 Flash** (not deployed in n8n yet; delivery `n8n/docs/cambios-n8n-2026-12-30-gemini-3-8.md`). Gemini 3.7 Flash (bot) expires on 2027-01-28, and Gemini 2.5 Flash is no longer listed on OpenRouter (Stage bot and social campaigns).
 - **Newy AI screen (`/admin/asistente`), redesigned** (branch `feat/asistente-uix`, PR #265; deploy guide `docs/deploy/asistente.md`). Rows of what needs attention today and suggested questions that follow the business type and what it has turned on; flat centred chat; the conversation is kept in the browser tab and cleared on sign-out; full height on phones. The closed phone menu no longer takes focus, and a long business name no longer pushes its close button out.
 
 ### Fixed
