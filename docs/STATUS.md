@@ -7,7 +7,9 @@
 - Catalog on 2026-12-30: `google/gemini-3.7-flash` 0.75 / 3.75 USD per 1M tokens (its `:batch` variant is 0.375 / 1.875); `google/gemini-3.8-flash` 0.825 / 4.125, no expiry published. Not tested with the bot flow yet.
 - Checklist (owner decides the order):
   - [ ] Confirm the 3.8 provider meets `data_collection: deny` in the n8n OpenRouter node.
-  - [ ] Paste in n8n: Stage bot, production bot, social campaigns (owner). Check one run after each.
+  - [x] Done in n8n on 2026-12-30 (checked by reading the flows): production bot model 3.8; social campaign payload and token model 3.8.
+  - [ ] Stage bot: still `gemini-2.5-flash` in 4 places (not changed).
+  - [ ] Production bot, token report node: the default `modelId` is still `gemini-2.5-flash` (it only names the model when the provider does not report one).
   - [ ] Close issue #264 after the paste.
   - [ ] `src/lib/credits.ts`: add price entries for 3.7 and 3.8; today only `gemini-2.5-flash` exists, so the bot's model has no cost entry.
   - [ ] `.claude/rules/newaigent/whatsapp-bot.md` line 30: model and prices; the "limited discount" note wrongly gives the batch price as the normal one.
