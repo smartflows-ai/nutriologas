@@ -218,6 +218,12 @@ const NODES_ADDED_AFTER_PERSON_GUARD = [
   "Write Media Reply",
   // N3: booking claim guard
   "Guard: Booking Claim",
+  // Item handoff (Product.botHandling): the guard and the help raise for an item the team handles
+  "Guard: Item Handoff",
+  "Mark Help: Item Inquiry",
+  // Reactions (whatsapp/sync confirms the visit, the bot does not run): the guard and the stored reaction
+  "Guard: Is Reaction",
+  "Write Customer Reaction",
 ];
 const WORKFLOW_NODE_COUNT = 47 + NODES_ADDED_AFTER_PERSON_GUARD.length;
 

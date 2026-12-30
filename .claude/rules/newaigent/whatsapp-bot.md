@@ -81,6 +81,14 @@ Flow: `n8n/workflows/n8n-chat-workflow-v2.json` ("NewAigent - WhatsApp Bot (Chat
 
 ---
 
+### One reply per turn (plan fix/bot-un-solo-turno, 2026-12-29)
+- A customer who writes in several messages gets ONE reply. `/bot/pending` with `turns: true` decides it (`src/lib/bot-turn.ts`, pure; I/O in `bot-turn-data.ts`): the newest message waits `QUIET_SECONDS` (8) of quiet, only that run answers, with every pending text at once. A per-chat lock (`bot_reply_turns`, migration 47) keeps a second reply from starting while one is being sent. The run that answers takes the lock; `whatsapp/sync` frees it when the bot's own message (`bot-` key, not `bot-media-`) is stored; it expires after `LOCK_SECONDS` (150).
+- Customer input is text only. A reaction, a placeholder such as `[Imagen]` and a message the business wrote are not input. Pending covers the last 15 minutes and the messages after the last one a person wrote.
+- The answered ids (last 50) are recorded when the reply is decided, not when it is sent. If the send fails, those messages are not answered again by the bot: the send-failure alert takes over.
+- Without `turns: true` the route answers as before (`isLatest`). Steps to paste in n8n: `n8n/docs/cambios-n8n-2026-12-29-un-solo-turno.md`.
+- **Reaction that confirms a visit**: a customer's 👍, ✅, 👌 or ❤️ (👍 and 👌 with any skin tone; any other emoji does nothing) on OUR confirmation request confirms the waiting visit. The heart counts only as a reaction: as a written text it is not a confirmation (`isClearConfirmation` is unchanged). `whatsapp/sync` decides it (`src/lib/reaction-confirm.ts`, pure; tests `tests/reaction-confirm.test.ts`): the target must be a message we sent, within 2 minutes of the visit's `confirmationRequestedAt`. No reply is sent and the bot does not run. Removing the reaction does not undo it.
+- Pending: the caption of a photo or document (`Strip File Data`), and multi-message confirmation in `bot/confirm`.
+
 ### The chats screen in the panel (ticket #250, plan `whatsapp-vista-wa-ui`; `prisma/sql/46-message-quote-reaction`)
 `wa-ui` is a visual model for this screen, not a dependency: nothing from it is installed.
 - **Quotes** (`quotedKeyId`, `quotedPreview` up to 200 characters, `quotedFromMe`): `POST /api/internal/whatsapp/sync` fills them from the event. The quote shows above the text of the answering message; tapping it jumps to the original and marks it for 1.6 s (`HIGHLIGHT_MS`) when it is in the loaded page.
