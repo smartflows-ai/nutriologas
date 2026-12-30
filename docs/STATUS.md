@@ -2,6 +2,30 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: bot model Gemini 3.7 Flash to 3.8 Flash (2026-12-30, branch `docs/bot-gemini-3-8`, issue #264; deadline 2027-01-28)
+- Delivery for the owner to paste by hand (agents never write to n8n): `n8n/docs/cambios-n8n-2026-12-30-gemini-3-8.md`. Copy-paste steps outside the repo in `~/.n8n-backups/paste-2026-12-30-gemini-3-8/` (bot production, bot Stage, social campaigns). The local JSON copies in `n8n/workflows/` (git-ignored) already carry the change. Order: Stage bot, production bot, social campaigns. Rollback is 3.7 for the bot until 2027-01-28.
+- Catalog on 2026-12-30: `google/gemini-3.7-flash` 0.75 / 3.75 USD per 1M tokens (its `:batch` variant is 0.375 / 1.875); `google/gemini-3.8-flash` 0.825 / 4.125, no expiry published. Not tested with the bot flow yet.
+- Checklist (owner decides the order):
+  - [ ] Confirm the 3.8 provider meets `data_collection: deny` in the n8n OpenRouter node.
+  - [x] Done in n8n on 2026-12-30 (checked by reading the flows): production bot model 3.8; social campaign payload and token model 3.8.
+  - [x] Production bot, token report node: default `modelId` is `gemini-3.8-flash` (checked 2026-12-30; it only names the model when the provider does not report one).
+  - [x] Stage bot stays on `gemini-2.5-flash` for now (owner decision 2026-12-30, not part of production).
+  - [ ] Close issue #264 after the paste.
+  - [ ] `src/lib/credits.ts`: add price entries for 3.7 and 3.8; today only `gemini-2.5-flash` exists, so the bot's model has no cost entry.
+  - [ ] `.claude/rules/newaigent/whatsapp-bot.md` line 30: model and prices; the "limited discount" note wrongly gives the batch price as the normal one.
+  - [ ] `.claude/rules/newaigent/ai-credits-and-campaigns.md` line 43 and `spec.md` line 635: primary says `gemini-2.5-flash`, which is no longer listed.
+  - [ ] `docs/analisis-modelos-gratuitos.md` line 150: same.
+  - [ ] `docs/DECISIONS-LEDGER.md` line 885: pending instruction still names `gemini-2.5-flash`.
+  - [ ] Bot fallback `openai/gpt-4o-mini` (n8n): not in any document list; decide whether it stays.
+  - [x] Vercel production: `OPENROUTER_MODEL` is `anthropic/claude-haiku-5.5` (the owner confirmed, 2026-12-30). `OPENROUTER_MODELS` is Haiku 5.5 and GPT-6 Luna per the owner (not re-read).
+  - [ ] `src/lib/ai/openrouter.ts` line 61 and `src/app/api/webhooks/social-campaign/route.ts` line 41: default `anthropic/claude-sonnet-4.5`, which is withdrawn on 2027-03-30.
+  - [ ] `.env.example` line 91 (`OPENROUTER_MODEL`), `.claude/rules/newaigent/environment-and-local-dev.md` line 32, `spec.md` line 68 and `ai-credits-and-campaigns.md` line 40: still name Sonnet 4.5, though production already uses Haiku 5.5 in `OPENROUTER_MODEL`.
+  - [ ] The n8n social campaign flow: the docs name `google/gemini-2.0-flash-exp:free`; its JSON was not reviewed.
+- Note: the file `n8n/workflows/NewAigent - WhatsApp Bot (Chat).json` is git-ignored (`.gitignore` line 53), so it is not in the repository.
+  - n8n, active flows checked on 2026-12-30 (read only): the production bot uses `gemini-3.7-flash` (this change). The **Stage** bot uses `gemini-2.5-flash` with `gpt-4o-mini` fallback (not 3.7; its copy has not been updated). The **Social Campaign AI Agent** uses `gemini-2.5-flash` with `gpt-4o-mini` fallback inside its code node, which OpenRouter no longer lists: check its recent executions. Appointment Reminders and the two `SFs Assistant` calendar flows use no model. The inactive workflows were not checked.
+  - [ ] Social Campaign flow and Stage bot: change `gemini-2.5-flash` to 3.8 (owner paste, see the delivery doc). Read the campaign executions first.
+  - [ ] Hardcoded secrets: the Social Campaign flow and others contain API keys and internal secrets as plain text in node parameters. Move them to n8n credentials and rotate (already pending, see "Keys exposed in public history").
+
 ### Deployed: Newy AI screen redesign and answer fixes (2026-12-30, PR #265, `e9aa93e`); production checks pending
 
 - Checked: `tests/assistant-*.test.ts`, `tsc`, build of a throwaway copy; the full suite has the same 37 failing tests as `main`. Screen walked on a throwaway local app with a simulated model, on desktop and phone sizes.
