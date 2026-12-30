@@ -2,6 +2,12 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: Newy AI screen redesign and answer fixes (2026-12-30, branch `feat/asistente-uix`, PR open, not deployed)
+
+- Checked: `tests/assistant-*.test.ts`, `tsc`, build of a throwaway copy; the full suite has the same 37 failing tests as `main`. Screen walked on a throwaway local app with a simulated model, on desktop and phone sizes.
+- Not checked: a real iPhone keyboard, the store sign-out in a browser, the WhatsApp pause banner, travel vertical on screen (covered by tests).
+- Owner, before or with the deploy: set production `OPENROUTER_MODELS` to paid models (tried locally: `anthropic/claude-haiku-5.5,openai/gpt-6-luna`) and check `OPENROUTER_MODEL`. A question now has 55 s in all, which the free list often exceeds. `.env.example` still shows the old list.
+
 ### Pending PR: the bot answers once per turn, and a reaction confirms a visit (2026-12-29, branch `fix/bot-un-solo-turno`, PR to main, NOT deployed)
 - Code: `src/lib/bot-turn.ts`, `src/lib/bot-turn-data.ts`, `src/lib/reaction-confirm.ts`, `bot/pending` (`turns: true`), `whatsapp/sync` (releases the turn lock; confirms by 👍 ✅ 👌 ❤️ on our request), `confirmation-words.ts` (emoji rule). Migration `prisma/sql/47-bot-reply-turn` (new table `bot_reply_turns`) **applied to production on 2026-12-29** after a `pg_dump` backup kept outside the repo and the owner's approval; verified (RLS on, FK cascade, 0 rows). The code is NOT deployed yet: it goes after the database, with its own approval.
 - Runbook, in order (database first; merging to `main` deploys): `docs/deploy/un-solo-turno.md`. n8n paste by hand: `n8n/docs/cambios-n8n-2026-12-29-un-solo-turno.md` (Stage first, then production).

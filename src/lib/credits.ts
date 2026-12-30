@@ -49,6 +49,8 @@ const MODEL_PRICES_PER_M: { match: RegExp; input: number; output: number }[] = [
   { match: /gpt-4o/, input: 2.5, output: 10 },
   { match: /gemini-2.5-flash/, input: 0.3, output: 2.5 },
   { match: /deepseek/, input: 0.2, output: 0.8 },
+  { match: /claude-haiku-5[.-]5/, input: 0.1, output: 0.5 },
+  { match: /gpt-6-luna/, input: 0.1, output: 0.5 },
 ];
 export function computeProviderCost(
   promptTokens: number,
@@ -205,6 +207,19 @@ export async function enforceCredits(tenantId: string, planId?: string): Promise
 }
 
 // ── Token recording ─────────────────────────────────────────────────────────
+
+/**
+ * Tokens the provider charged for an answer the business never got (empty or failed). Only our cost and margin move:
+ * the business is not billed and its monthly limit is not touched. The period's ledger must already exist.
+ */
+export async function recordProviderCost(tenantId: string, promptTokens: number, completionTokens: number, modelId?: string): Promise<void> {
+  const cost = computeProviderCost(promptTokens, completionTokens, modelId);
+  if (cost <= 0) return;
+  await (prisma as any).aiTokenLedger.update({
+    where: { tenantId_periodStart: { tenantId, periodStart: currentPeriodStart() } },
+    data: { realProviderCostUsd: { increment: cost }, netMarginUsd: { decrement: cost } },
+  });
+}
 
 /**
  * Records token usage after an AI call (Platform AI Metering).

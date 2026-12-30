@@ -998,27 +998,55 @@ export interface Translations {
       disabledTitle: string;
       disabledDesc: string;
       reactivateBtn: string;
-      kpis: {
-        monthlySales: string;
-        paidOrders: string;
+      newChat: string;
+      welcome: string;
+      today: string;
+      allClear: string;
+      ask: string;
+      askAbout: string;
+      items: {
+        visitsToday: string;
+        unconfirmedTomorrow: string;
+        helpChats: string;
         pendingOrders: string;
-        activeCatalog: string;
-        activeCampaigns: string;
-        askKpi: string;
+        lowStock: string;
       };
-      shortcuts?: {
-        viewOrders: string;
-        viewCalendar: string;
-        viewProducts: string;
-        viewCampaigns: string;
+      questions: {
+        visitsToday: string;
+        confirmations: string;
+        freeSlots: string;
+        busiest: string;
+        sales: string;
+        topProducts: string;
+        pendingOrders: string;
+        lowStock: string;
+        whatsapp: string;
+        newCustomers: string;
+        catalog: string;
+        faqs: string;
+      };
+      people: {
+        patient: string;
+        pet: string;
+        traveler: string;
+        customer: string;
       };
       chat: {
-        welcomeTitle: string;
-        welcomeDesc: string;
-        suggestions: string[];
-        error: string;
-        loading: string;
         placeholder: string;
+        send: string;
+        thinkingSteps: {
+          reading: string;
+          querying: string;
+          connecting: string;
+          writing: string;
+          reviewing: string;
+          polishing: string;
+          slow: string;
+        };
+        error: string;
+        retry: string;
+        copy: string;
+        copied: string;
         footerText: string;
       };
     };
@@ -2281,41 +2309,10 @@ export interface Translations {
     capacity: string;
     capacityPlaceholder: string;
   };
-  assistantThinking: {
-    fallbackName: string;
-    intentBadge: string;
-    intentMessage: string;
-    intentMotivation: string;
-    clinicBadge: string;
-    clinicMessage: string;
-    clinicMotivation: string;
-    storeBadge: string;
-    storeMessage: string;
-    storeMotivation: string;
-    opsBadge: string;
-    opsMessage: string;
-    opsMotivation: string;
-    strategyBadge: string;
-    strategyMessage: string;
-    strategyMotivation: string;
-    synthBadge: string;
-    synthMessage: string;
-    synthMotivation: string;
-  };
   assistantUi: {
     creditsLimitMsg: string;
-    processError: string;
     creditsPlaceholder: string;
-    pendingLabel: string;
-    availableLabel: string;
-    automatedLabel: string;
-    pendingSuffix: string;
-    todayAppointmentsHealth: string;
-    scheduleAppointments: string;
-    activeServices: string;
-    promptCampaigns: string;
-    promptAppointmentsHealth: string;
-    promptAppointments: string;
+    unclearReply: string;
   };
   calendarUi: {
     noDescription: string;
@@ -2537,6 +2534,7 @@ export interface Translations {
   };
   // Error codes returned by the API in `{ error: code }`. Keys are the codes themselves.
   apiErrors: {
+    assistant_unavailable: string;
     unauthorized: string;
     forbidden: string;
     tenant_not_found: string;

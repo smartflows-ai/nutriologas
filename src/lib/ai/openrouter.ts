@@ -5,6 +5,10 @@
 import { CHAT_TOOLS, type OpenRouterTool } from "./tools";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+// Without a limit a saturated free model leaves the person waiting for minutes; past it the next model is asked.
+const MODEL_TIMEOUT_MS = 30_000;
+// Slower than this is written to the server log with the model, to know which one to move down the list.
+const SLOW_MODEL_MS = 10_000;
 
 export interface ORMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -71,7 +75,15 @@ export function getModelStack(): string[] {
 export async function callOpenRouterWithCascade(
   messages: ORMessage[],
   systemPrompt: string,
-  options: { maxTokens?: number; tools?: OpenRouterTool[] } = {},
+  options: {
+    maxTokens?: number;
+    tools?: OpenRouterTool[];
+    timeoutMs?: number;
+    /** Time limit of the whole question: once it is over, no other model is asked. */
+    signal?: AbortSignal;
+    /** Tokens spent on an answer that was thrown away: the provider charges them. */
+    onWasted?: (usage: { model: string; promptTokens: number; completionTokens: number }) => void;
+  } = {},
 ): Promise<CascadeResult> {
   const modelStack = getModelStack();
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -88,9 +100,13 @@ export async function callOpenRouterWithCascade(
     // Remaining models for OpenRouter's internal fallback router
     const fallbackList = modelStack.slice(i);
 
+    const started = Date.now();
     try {
       const res = await fetch(OPENROUTER_URL, {
         method: "POST",
+        signal: options.signal
+          ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs ?? MODEL_TIMEOUT_MS)])
+          : AbortSignal.timeout(options.timeoutMs ?? MODEL_TIMEOUT_MS),
         headers: {
           "Authorization": `Bearer ${apiKey}`,
           "Content-Type": "application/json",
@@ -134,6 +150,17 @@ export async function callOpenRouterWithCascade(
       const promptTokens = data.usage?.prompt_tokens ?? 0;
       const completionTokens = data.usage?.completion_tokens ?? 0;
 
+      const elapsed = Date.now() - started;
+      if (elapsed > SLOW_MODEL_MS) console.warn(`[OpenRouter] Model "${modelUsed}" took ${Math.round(elapsed / 1000)} s.`);
+
+      const message = data.choices?.[0]?.message;
+      if (message && !message.content?.trim() && !message.tool_calls?.length && i < modelStack.length - 1) {
+        console.warn(`[OpenRouter] Model "${modelUsed}" answered nothing — trying next model in cascade.`);
+        attempts.push({ model: modelUsed, status: "empty" });
+        options.onWasted?.({ model: modelUsed, promptTokens, completionTokens });
+        continue;
+      }
+
       attempts.push({ model: modelUsed, status: "ok" });
 
       return {
@@ -144,7 +171,8 @@ export async function callOpenRouterWithCascade(
         attempts,
       };
     } catch (err: any) {
-      if (i < modelStack.length - 1) {
+      if (i < modelStack.length - 1 && !options.signal?.aborted) {
+        console.warn(`[OpenRouter] Model "${currentModel}" gave no answer after ${Math.round((Date.now() - started) / 1000)} s: ${err.message}`);
         attempts.push({ model: currentModel, status: "error", error: err.message });
         continue;
       }

@@ -54,7 +54,7 @@ export const CHAT_TOOLS: OpenRouterTool[] = [
         type: "object",
         properties: {
           status: { type: "string", enum: ["PENDING", "PAID", "CANCELLED", "DELIVERED"] },
-          period: { type: "string", enum: ["day", "week", "month", "year"] },
+          period: { type: "string", enum: ["day", "week", "month", "year", "all"], description: "all = todos, sin importar la fecha (lo que está pendiente hoy)" },
         },
         required: ["status", "period"],
       },
@@ -165,7 +165,7 @@ export const CHAT_TOOLS: OpenRouterTool[] = [
     type: "function",
     function: {
       name: "get_whatsapp_summary",
-      description: "Resumen de las conversaciones de WhatsApp: chats, chats con mensajes sin leer, chats con el bot pausado y mensajes recibidos en las últimas 24 horas. Solo conteos, no el contenido de los mensajes.",
+      description: "Resumen de las conversaciones de WhatsApp: chats, chats con mensajes sin leer, chats con el bot pausado y mensajes recibidos en las últimas 24 horas. Incluye cuántos chats piden ayuda de una persona. Solo conteos, no el contenido de los mensajes.",
       parameters: { type: "object", properties: {}, required: [] },
     },
   },
@@ -238,11 +238,11 @@ export const CHAT_TOOLS: OpenRouterTool[] = [
     type: "function",
     function: {
       name: "get_appointments",
-      description: "Consulta las citas y consultas médicas o de servicios registradas en la agenda del negocio. Permite filtrar por periodo (today, tomorrow, week, month, all), estado (PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW, ALL) o fecha exacta (YYYY-MM-DD). Devuelve datos del paciente, servicio, horario, estado y notas clínicas.",
+      description: "Consulta las citas y consultas médicas o de servicios registradas en la agenda del negocio. Permite filtrar por periodo (today, tomorrow, week = próximos 7 días, month = próximos 30 días, past_week, past_month, all), estado (PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW, ALL) o fecha exacta (YYYY-MM-DD). Devuelve datos del paciente, servicio, horario, estado y notas clínicas.",
       parameters: {
         type: "object",
         properties: {
-          period: { type: "string", enum: ["today", "tomorrow", "week", "month", "all"], description: "Periodo a consultar (today, tomorrow, week, month, all)" },
+          period: { type: "string", enum: ["today", "tomorrow", "week", "month", "past_week", "past_month", "all"], description: "week y month miran hacia adelante; past_week y past_month, hacia atrás" },
           status: { type: "string", enum: ["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW", "ALL"], description: "Estado de la cita" },
           date: { type: "string", description: "Fecha específica en formato YYYY-MM-DD" },
           limit: { type: "number", description: "Cantidad máxima de citas a retornar (default 20)" },
@@ -255,7 +255,7 @@ export const CHAT_TOOLS: OpenRouterTool[] = [
     type: "function",
     function: {
       name: "get_appointments_summary",
-      description: "Resumen estadístico de citas y consultas: total agendadas, confirmadas, completadas, pendientes, canceladas y tasa de asistencia. Para preguntas como '¿cuántas citas tuve este mes?', '¿cuál es mi tasa de asistencia?'.",
+      description: "Resumen estadístico de citas y consultas que ya pasaron (hasta hoy; month = mes en curso): visitas atendidas, pacientes distintos atendidos, total agendadas, confirmadas, completadas, pendientes, canceladas y tasa de asistencia. Para preguntas como '¿cuántas citas tuve este mes?', '¿cuál es mi tasa de asistencia?'.",
       parameters: {
         type: "object",
         properties: {

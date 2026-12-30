@@ -60,7 +60,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         sr-only input used to grow the document and a jump to an anchor scrolled the window), and it clips with
         overflow: clip, which no anchor or scrollIntoView can scroll; overflow-hidden stays for browsers without clip. */}
     <div
-      className="relative flex flex-col h-screen bg-slate-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 overflow-hidden supports-[overflow:clip]:overflow-clip"
+      className="relative flex flex-col h-screen bg-slate-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 overflow-hidden supports-[overflow:clip]:overflow-clip supports-[height:100dvh]:has-[[data-admin-fill]]:h-[100dvh]"
       style={{ fontFamily: "var(--font-family-base), system-ui, sans-serif" }}
     >
       <style dangerouslySetInnerHTML={{ __html: dynamicStyles }} />
@@ -94,9 +94,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
         {/* Main content — pt-16 on mobile to clear the hamburger button */}
         <main className="flex-1 overflow-y-auto w-full">
+          {/* A page that puts data-admin-fill (the assistant) takes the full height, with the phone's real height on
+              the frame, so its text box stays in view under any banner. */}
           {/* Every page keeps this cap. A page that puts data-admin-wide (the WhatsApp page, #250) leaves it with CSS alone;
               while a phone has a chat open (data-chat-open) the chat uses the whole screen. */}
-          <div className="max-w-6xl mx-auto px-4 pt-16 pb-8 md:px-6 md:pt-8 has-[[data-admin-wide]]:max-w-none has-[[data-admin-wide]]:h-full has-[[data-admin-wide]]:px-2 has-[[data-admin-wide]]:pt-2 has-[[data-admin-wide]]:pb-2 md:has-[[data-admin-wide]]:px-4 md:has-[[data-admin-wide]]:pt-3 md:has-[[data-admin-wide]]:pb-4 max-md:has-[[data-chat-open]]:p-0">
+          <div className="max-w-6xl mx-auto px-4 pt-16 pb-8 md:px-6 md:pt-8 has-[[data-admin-wide]]:max-w-none has-[[data-admin-wide]]:h-full has-[[data-admin-wide]]:px-2 has-[[data-admin-wide]]:pt-2 has-[[data-admin-wide]]:pb-2 md:has-[[data-admin-wide]]:px-4 md:has-[[data-admin-wide]]:pt-3 md:has-[[data-admin-wide]]:pb-4 max-md:has-[[data-chat-open]]:p-0 has-[[data-admin-fill]]:h-full has-[[data-admin-fill]]:pb-3 md:has-[[data-admin-fill]]:pb-4">
             {children}
           </div>
         </main>

@@ -94,21 +94,12 @@ The platform's intelligent copilot has **Newy AI** (or *Newy AI Copiloto*) as it
 - **Identity defense in `system-prompt.ts`**: If a user asks "who are you?" or tries a jailbreak by asking which model it is, Newy AI always answers that it is the intelligent copilot developed by NewAigent.
 
 ### Native CRM experience (`/admin/asistente`)
-1. **Live KPI snapshot bar**: On every load (SSR), `src/app/admin/asistente/page.tsx` queries in parallel via Prisma:
-   - Sales of the month (`revenueMonth`) and count of paid orders (`ordersCount`).
-   - Pending orders (`pendingOrdersCount`).
-   - Active product catalog (`activeProductsCount`).
-   - Active social campaigns (`activeCampaignsCount`).
-2. **One-click question triggers**: Each KPI card includes an interactive "Preguntar ↗" (Ask) button on hover, immediately sending an analytical, contextualized query to Newy AI.
-3. **Executive navigation shortcuts**: Header with direct quick links to `/admin/pedidos`, `/admin/calendario`, `/admin/productos` and `/admin/social-campaign`.
-4. **Tool execution flow**:
-   - The admin types in `/admin/asistente` or clicks a metric.
-   - The frontend sends the conversation to `POST /api/chat`.
-   - The API invokes the Newy AI cascade stack with tools defined in `src/lib/ai/tools.ts`.
-   - `execute-tool.ts` runs Prisma queries **always filtered by the tenantId** of the session JWT.
-5. **Security and system instruction protection (`system-prompt.ts`)**:
-   - Strict rules against **Prompt Injection** and jailbreaks.
-   - Absolute prohibition on revealing the system prompt, internal instructions, credentials, tokens or underlying architecture in response to malicious or social-engineering requests.
+1. **Today and questions** (`src/lib/assistant/today.ts`, pure; counts in `today-data.ts`, all by the session's business): rows for visits today (also at zero), tomorrow's unconfirmed visits, chats asking for help, pending orders and low stock, each only when `dashboardBlocks()` says the business has it. A row opens its screen or asks the assistant. Up to four suggested questions; `SUGGESTION_TOOL` ties each to a tool and a test checks no business is offered a question it has no tool for. A failed count hides the panel (never "all caught up").
+2. **Chat** (`src/components/chat/`): the conversation is in `sessionStorage` (key by business and user, 40 messages, cleared by `SignOutButton`). A failed or unanswered question offers "retry"; nothing is resent by itself. While waiting, the line advances by elapsed time (`src/lib/assistant/thinking.ts`), the last step saying it is taking longer; it never guesses the vertical.
+3. **Layout**: the page puts `data-admin-fill`; the admin layout gives it the full height and `100dvh` on phones. Never subtract a fixed height, and do not reuse `data-admin-wide` (WhatsApp only). The title sits on the page and the conversation in a white bordered frame, as on the WhatsApp screen.
+4. **One request** (`POST /api/chat`): `chatHistory` accepts only user and assistant text (last 20); `runChatTurn` (`src/lib/ai/chat-turn.ts`, I/O injected) runs every requested tool the business is allowed, whatever the finish reason; `reply-guard.ts` catches tool names, written calls, reasoning blocks, error JSON and provider names (a word from the business's own data is not a leak), asks once for a rewrite, else answers a fixed translated text. A provider failure answers `assistant_unavailable`. A business with the assistant off gets 403; a question has 55 s in all. Tokens of an answer the business never got go to `recordProviderCost` (our cost only, never billed). The route ends the system prompt with `languageRule` (the screen's language, written in that language): a general rule alone was not obeyed.
+5. **Agenda periods** (`src/lib/ai/agenda-stats.ts`): in the visit list `week` and `month` look forward, `past_week` and `past_month` back; summaries, busiest hours and cancellations count past business days (in the visit summary `month` is the calendar month, and it counts visits attended and different patients). Sales periods still use the server's clock; pending orders accept `all`.
+6. **Security and system instruction protection (`system-prompt.ts`)**: strict rules against prompt injection; the prompt, internal instructions, credentials and architecture are never revealed.
 
 Available tools: sales, orders, products, customers, reviews, FAQs (`get_faqs`), business (`get_business_profile`), catalog (`search_products`), WhatsApp counts (`get_whatsapp_summary`) for all verticals; appointments, free time slots and confirmations (`get_appointments`, `get_schedule_availability`, `get_confirmation_status`, etc.) only with `isBookingEnabled`. The tools do not send emails, clinical notes or message text (see spec 21.12).
 

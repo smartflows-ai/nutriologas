@@ -40,10 +40,10 @@ test("the layout leaves the cap only for a page that puts the marker, with CSS a
   // the phone with an open chat uses the whole screen
   assert.match(LAYOUT, /max-md:has-\[\[data-chat-open\]\]:p-0/);
   assert.doesNotMatch(LAYOUT, /^"use client"/m, "the layout stays a server component");
-  // every has-variant of the frame reads one of the two markers and nothing else
+  // every has-variant of the frame reads one of the known markers (data-admin-fill is the assistant screen) and nothing else
   const variants = LAYOUT.match(/[\w:-]*has-\[[^\s"`]+/g) ?? [];
   assert.ok(variants.length >= 3);
-  for (const variant of variants) assert.match(variant, /has-\[\[data-(admin-wide|chat-open)\]\]/, variant);
+  for (const variant of variants) assert.match(variant, /has-\[\[data-(admin-wide|chat-open|admin-fill)\]\]/, variant);
 });
 
 test("only the WhatsApp page puts the marker; no other page or component of the admin does", () => {
