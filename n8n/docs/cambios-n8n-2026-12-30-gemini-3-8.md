@@ -18,9 +18,9 @@ El modelo de respaldo, `openai/gpt-4o-mini`, no cambia en ningún flujo.
 
 ## Estado en n8n (lectura, 2026-12-30)
 
-- Hecho: bot de producción, campo `model` = `google/gemini-3.8-flash`. Campañas sociales: payload de OpenRouter y modelo del registro de tokens = `google/gemini-3.8-flash`.
-- Pendiente: bot de Stage, sigue en `google/gemini-2.5-flash` (4 lugares).
-- Pendiente: bot de producción, nodo que reporta el consumo de tokens, valor por defecto `modelId` = `google/gemini-2.5-flash`.
+- Hecho (revisado 2026-12-30): bot de producción, campo `model` = `google/gemini-3.8-flash`, y el valor por defecto del reporte de tokens = `google/gemini-3.8-flash`. El respaldo sigue en `openai/gpt-4o-mini`.
+- Hecho: campañas sociales, payload de OpenRouter y modelo del registro de tokens = `google/gemini-3.8-flash`.
+- Decisión del dueño (2026-12-30): el bot de Stage se queda en `google/gemini-2.5-flash` por ahora. No afecta a producción.
 - No se revisaron las ejecuciones de campañas después del cambio.
 
 El orden previsto era Stage primero. El cambio de producción se hizo sin esa prueba.
