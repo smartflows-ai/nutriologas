@@ -6,13 +6,32 @@ import { toolsFor, isToolAllowed } from "@/lib/ai/tools";
 import { getVerticalProfile } from "@/lib/vertical-profile";
 import { executeTool } from "@/lib/ai/execute-tool";
 import { buildSystemPrompt } from "@/lib/ai/system-prompt";
-import { enforceCredits, recordTokenUsage, getOrCreateLedger } from "@/lib/credits";
+import { enforceCredits, recordTokenUsage, recordProviderCost, getOrCreateLedger } from "@/lib/credits";
 import { CreditExhaustedError } from "@/lib/credits-error";
 import { prisma } from "@/lib/db";
 import { apiError } from "@/lib/api-errors";
 
-import { callOpenRouterWithCascade, ORMessage } from "@/lib/ai/openrouter";
+import { callOpenRouterWithCascade } from "@/lib/ai/openrouter";
+import { chatHistory } from "@/lib/ai/chat-input";
+import { runChatTurn } from "@/lib/ai/chat-turn";
+import { getLocaleServer, getTranslationServer } from "@/i18n/server";
+import { languageRule } from "@/lib/ai/language-rule";
 
+// The whole question, however many models and tool rounds it takes; the platform allows the function a bit more.
+const QUESTION_TIMEOUT_MS = 55_000;
+export const maxDuration = 60;
+
+type Usage = { model: string; promptTokens: number; completionTokens: number };
+
+async function recordUnbilled(tenantId: string, spent: Usage[]) {
+  for (const usage of spent) {
+    try {
+      await recordProviderCost(tenantId, usage.promptTokens, usage.completionTokens, usage.model);
+    } catch (e) {
+      console.error("[chat] Failed to record provider cost:", e);
+    }
+  }
+}
 
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
@@ -21,6 +40,10 @@ export async function POST(req: Request) {
   const tenantId = (session.user as any).tenantId as string;
   const role = (session.user as any).role;
   if (role !== "ADMIN") return apiError("forbidden", 403);
+
+  // The screen is closed to a business with the assistant off; the request is too.
+  const assistant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { isAssistantEnabled: true } });
+  if (!assistant?.isAssistantEnabled) return apiError("forbidden", 403);
 
   // ── Resolve tenant plan for credit limit lookup ──────────────────────────
   const sub = await prisma.subscription.findUnique({
@@ -49,108 +72,61 @@ export async function POST(req: Request) {
     throw err;
   }
 
-  const { messages } = await req.json();
-  if (!messages || !Array.isArray(messages))
-    return apiError("validation_failed", 400);
+  const body = await req.json().catch(() => null);
+  const history = chatHistory(body?.messages);
+  if (!history) return apiError("validation_failed", 400);
 
-  const systemPrompt = await buildSystemPrompt(tenantId);
-  const tenantProfile = await prisma.tenant.findUnique({
+  const systemPrompt = `${await buildSystemPrompt(tenantId)}\n\n${languageRule(getLocaleServer())}`;
+  const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { vertical: true, isBookingEnabled: true },
+    select: {
+      name: true,
+      businessInfo: true,
+      vertical: true,
+      isBookingEnabled: true,
+      products: { where: { isActive: true, deletedAt: null }, select: { name: true } },
+    },
   });
-  const profile = getVerticalProfile(tenantProfile?.vertical, tenantProfile?.isBookingEnabled ?? false);
+  const profile = getVerticalProfile(tenant?.vertical, tenant?.isBookingEnabled ?? false);
   const tools = toolsFor(profile);
+  const t = getTranslationServer();
 
-  // Historial acumulado en formato OpenAI
-  let history: ORMessage[] = messages;
-
-  // Accumulate token usage across all loop iterations
-  let totalPromptTokens = 0;
-  let totalCompletionTokens = 0;
-  let lastModelUsed = "anthropic/claude-3.5-sonnet";
+  const signal = AbortSignal.timeout(QUESTION_TIMEOUT_MS);
+  const answered: Usage[] = [];
+  const wasted: Usage[] = [];
 
   try {
-    // Primera llamada a través del cascade stack
-    let cascadeRes = await callOpenRouterWithCascade(history, systemPrompt, { tools });
-    let data = cascadeRes.data;
-    lastModelUsed = cascadeRes.modelUsed;
-    let choice = data.choices?.[0];
-
-    totalPromptTokens += cascadeRes.promptTokens;
-    totalCompletionTokens += cascadeRes.completionTokens;
-
-    // Loop de tool use — el modelo puede encadenar varias tools
-    let loopCount = 0;
-    while (choice?.finish_reason === "tool_calls" && loopCount < 5) {
-      loopCount++;
-
-      const assistantMessage: ORMessage = {
-        role: "assistant",
-        content: choice.message.content ?? null,
-        tool_calls: choice.message.tool_calls,
-      };
-      history = [...history, assistantMessage];
-
-      // Ejecutar todas las tool calls en paralelo — tenant isolation garantizada
-      const toolResults: ORMessage[] = await Promise.all(
-        (choice.message.tool_calls ?? []).map(async (toolCall: any) => {
-          const args = JSON.parse(toolCall.function.arguments ?? "{}");
-          // Server-side guard: a tool outside this vertical's helper set is refused, whatever the model asks.
-          const result = isToolAllowed(toolCall.function.name, profile)
-            ? await executeTool(toolCall.function.name, args, tenantId)
-            : JSON.stringify({ error: "tool_not_available_for_business" });
-          return {
-            role: "tool" as const,
-            tool_call_id: toolCall.id,
-            name: toolCall.function.name,
-            content: result,
-          };
-        })
-      );
-
-      history = [...history, ...toolResults];
-
-      // Re-llamar a través del cascade
-      cascadeRes = await callOpenRouterWithCascade(history, systemPrompt, { tools });
-      data = cascadeRes.data;
-      lastModelUsed = cascadeRes.modelUsed;
-      choice = data.choices?.[0];
-
-      totalPromptTokens += cascadeRes.promptTokens;
-      totalCompletionTokens += cascadeRes.completionTokens;
-    }
+    const turn = await runChatTurn(history, {
+      complete: async (messages) => {
+        const result = await callOpenRouterWithCascade(messages, systemPrompt, { tools, signal, onWasted: (usage) => wasted.push(usage) });
+        answered.push({ model: result.modelUsed, promptTokens: result.promptTokens, completionTokens: result.completionTokens });
+        return result;
+      },
+      // Tenant isolation: the business always comes from the session.
+      runTool: (name, args) => executeTool(name, args, tenantId),
+      isAllowed: (name) => isToolAllowed(name, profile),
+      businessText: [tenant?.name, tenant?.businessInfo, ...(tenant?.products.map((p) => p.name) ?? [])].filter(Boolean).join("\n"),
+      fallback: t.assistantUi.unclearReply,
+    });
 
     // ── Record token usage atomically and capture updated creditStatus ─────
     let updatedCreditStatus = null;
-    if (totalPromptTokens > 0 || totalCompletionTokens > 0) {
+    if (turn.promptTokens > 0 || turn.completionTokens > 0) {
       try {
-        updatedCreditStatus = await recordTokenUsage(
-          tenantId,
-          totalPromptTokens,
-          totalCompletionTokens,
-          planId,
-          lastModelUsed,
-        );
+        updatedCreditStatus = await recordTokenUsage(tenantId, turn.promptTokens, turn.completionTokens, planId, turn.modelUsed);
       } catch (e) {
         console.error("[chat] Failed to record token usage:", e);
       }
     }
 
-    const reply =
-      choice?.message?.content ?? "No pude generar una respuesta.";
+    await recordUnbilled(tenantId, wasted);
 
-    return Response.json({
-      reply,
-      modelUsed: "Newy AI",
-      creditStatus: updatedCreditStatus,
-    });
-
-  } catch (err: any) {
+    return Response.json({ reply: turn.reply, modelUsed: "Newy AI", creditStatus: updatedCreditStatus });
+  } catch (err) {
+    // The provider's error text stays in the server log: it names the provider.
     console.error("[api/chat] Error during chat completion:", err);
-    return Response.json(
-      { error: err.message ?? "Error al comunicarse con el asistente de IA" },
-      { status: 500 },
-    );
+    // Calls that did answer before the failure were charged by the provider all the same.
+    await recordUnbilled(tenantId, [...answered, ...wasted]);
+    return apiError("assistant_unavailable", 502);
   }
 }
-

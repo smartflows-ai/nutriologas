@@ -3,7 +3,6 @@ import { appointmentSummary, confirmationState, shownStatusOf } from "@/lib/conf
 import { priceFieldsFor } from "@/lib/price-text";
 import { prisma } from "@/lib/db";
 import { newCustomersWhere } from "@/lib/calendar-import-rule";
-import { getPeriodDates } from "@/lib/utils";
 import { getAppToken, getConnectedProvider } from "@/lib/connected-apps";
 import { addClinicDays, clinicDateKeyOf, clinicDateTime, clinicTimeOf, isRealClinicTime } from "@/lib/clinic-time";
 import { getTenantTimeZone, usableTimeZone } from "@/lib/tenant-time-zone";
@@ -11,6 +10,9 @@ import { daySlots, formatBusinessHours, parseBusinessHours } from "@/lib/busines
 import { getBusyPeriods } from "@/lib/calendar-sync";
 import { slotChecker } from "@/lib/slot-check";
 import { DEFAULT_SERVICE_DURATION } from "@/lib/duration-units";
+import { agendaRange, attendedFigures, busiestSlots, cancellationsByWeekday, pastRange, summaryRange, type DateKeyRange } from "@/lib/ai/agenda-stats";
+import { productSales, revenueByDay, serviceTally, statusTally } from "@/lib/ai/figures";
+import { LOW_STOCK_THRESHOLD } from "@/lib/assistant/today";
 
 type Period = "day" | "week" | "month" | "year" | "all";
 
@@ -24,6 +26,27 @@ function clinicDayRange(dateKey: string, zone: string) {
   };
 }
 
+/** The instants that cover a range of business days: from the first one's start to the start after the last one. */
+function clinicRange({ fromKey, toKey }: DateKeyRange, zone: string) {
+  return { gte: clinicDayRange(fromKey, zone).gte, lt: clinicDayRange(toKey, zone).lt };
+}
+
+type SalesPeriod = "day" | "week" | "month" | "year";
+
+/** A sales period on the business's calendar ("month" is the current one), never on the server's clock. */
+async function periodDates(tenantId: string, period: SalesPeriod) {
+  const zone = await getTenantTimeZone(tenantId);
+  const days = summaryRange(period, clinicDateKeyOf(new Date(), zone));
+  return { zone, from: days.fromKey, to: days.toKey, startDate: clinicDayRange(days.fromKey, zone).gte, endDate: new Date() };
+}
+
+/** The business's own past days (today included) for an agenda summary. */
+async function pastAgendaDays(tenantId: string, period: string, rangeOf = pastRange) {
+  const zone = await getTenantTimeZone(tenantId);
+  const days = rangeOf(period, clinicDateKeyOf(new Date(), zone));
+  return { zone, days, between: clinicRange(days, zone) };
+}
+
 export async function executeTool(
   toolName: string,
   input: Record<string, any>,
@@ -34,7 +57,7 @@ export async function executeTool(
 
       // ── VENTAS ──────────────────────────────────────────
       case "get_sales_summary": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        const { startDate, endDate, from, to } = await periodDates(tenantId, input.period);
         const orders = await prisma.order.findMany({
           where: { tenantId, status: "PAID", createdAt: { gte: startDate, lte: endDate } },
         });
@@ -55,58 +78,47 @@ export async function executeTool(
           averageTicket: orders.length > 0 ? total / orders.length : 0,
           vsLastPeriod: { amount: prevTotal, changePercent: Math.round(change) },
           period: input.period,
+          from,
+          to,
         });
       }
 
       case "get_top_products": {
-        const { startDate, endDate } = input.period !== "all" ? getPeriodDates(input.period) : { startDate: new Date(0), endDate: new Date() };
-        const limit = input.limit ?? 5;
-        const items = await prisma.orderItem.groupBy({
-          by: ["productId"],
+        const { startDate, endDate } = input.period !== "all" ? await periodDates(tenantId, input.period) : { startDate: new Date(0), endDate: new Date() };
+        const items = await prisma.orderItem.findMany({
           where: { order: { tenantId, status: "PAID", createdAt: { gte: startDate, lte: endDate } } },
-          _sum: { quantity: true, unitPrice: true },
-          orderBy: { _sum: { quantity: "desc" } },
-          take: limit,
+          select: { productId: true, quantity: true, unitPrice: true, product: { select: { name: true } } },
         });
-        const enriched = await Promise.all(
-          items.map(async (item) => {
-            const p = await prisma.product.findUnique({ where: { id: item.productId }, select: { name: true, price: true } });
-            return { name: p?.name ?? "Desconocido", unitsSold: item._sum.quantity ?? 0, revenue: item._sum.unitPrice ?? 0 };
-          })
-        );
-        return JSON.stringify(enriched);
+        return JSON.stringify(productSales(items.map((item) => ({ ...item, name: item.product.name })), input.limit ?? 5));
       }
 
       case "get_orders_by_status": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        // "all" is every order in that state, whatever its date: what the screen of today counts.
+        const dates = input.period && input.period !== "all" ? await periodDates(tenantId, input.period) : null;
+        const where = { tenantId, status: input.status, ...(dates ? { createdAt: { gte: dates.startDate, lte: dates.endDate } } : {}) };
+        const total = await prisma.order.count({ where });
         const orders = await prisma.order.findMany({
-          where: { tenantId, status: input.status, createdAt: { gte: startDate, lte: endDate } },
+          where,
           include: { user: { select: { name: true, email: true } } },
           take: 20,
           orderBy: { createdAt: "desc" },
         });
-        return JSON.stringify({ count: orders.length, orders: orders.map(o => ({ id: o.id.slice(0, 8), total: o.total, customer: o.user.name ?? o.user.email, date: o.createdAt })) });
+        return JSON.stringify({ count: total, listed: orders.length, orders: orders.map(o => ({ id: o.id.slice(0, 8), total: o.total, customer: o.user.name ?? o.user.email, date: o.createdAt })) });
       }
 
       case "get_revenue_trend": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        const { startDate, endDate, zone } = await periodDates(tenantId, input.period);
         const orders = await prisma.order.findMany({
           where: { tenantId, status: "PAID", createdAt: { gte: startDate, lte: endDate } },
           select: { total: true, createdAt: true },
           orderBy: { createdAt: "asc" },
         });
-        // Agrupar por dia
-        const grouped: Record<string, number> = {};
-        for (const o of orders) {
-          const key = o.createdAt.toISOString().split("T")[0];
-          grouped[key] = (grouped[key] ?? 0) + o.total;
-        }
-        return JSON.stringify(Object.entries(grouped).map(([date, revenue]) => ({ date, revenue })));
+        return JSON.stringify(revenueByDay(orders, zone));
       }
 
       // ── CLIENTES ────────────────────────────────────────
       case "get_customer_stats": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        const { startDate, endDate } = await periodDates(tenantId, input.period);
         const totalCustomers = await prisma.user.count({ where: { tenantId, role: "CUSTOMER" } });
         // Imported patients (#189) were already the business's: they are not new customers.
         const newCustomers = await prisma.user.count({ where: newCustomersWhere(tenantId, { gte: startDate, lte: endDate }) });
@@ -119,7 +131,7 @@ export async function executeTool(
       }
 
       case "get_top_customers": {
-        const { startDate, endDate } = input.period === "all" ? { startDate: new Date(0), endDate: new Date() } : getPeriodDates(input.period as "day" | "week" | "month" | "year");
+        const { startDate, endDate } = input.period === "all" ? { startDate: new Date(0), endDate: new Date() } : await periodDates(tenantId, input.period as SalesPeriod);
         const limit = input.limit ?? 5;
         const grouped = await prisma.order.groupBy({
           by: ["userId"],
@@ -169,7 +181,7 @@ export async function executeTool(
       }
 
       case "get_products_performance": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        const { startDate, endDate } = await periodDates(tenantId, input.period);
         const products = await prisma.product.findMany({
           where: { tenantId, deletedAt: null },
           include: {
@@ -189,9 +201,10 @@ export async function executeTool(
       }
 
       case "get_low_stock_products": {
-        const threshold = input.threshold ?? 10;
+        const threshold = input.threshold ?? LOW_STOCK_THRESHOLD;
         const products = await prisma.product.findMany({
-          where: { tenantId, stock: { lte: threshold }, isActive: true, deletedAt: null },
+          // Services have no stock: only physical products can run out.
+          where: { tenantId, itemType: "PHYSICAL", stock: { lte: threshold }, isActive: true, deletedAt: null },
           orderBy: { stock: "asc" },
         });
         return JSON.stringify(products.map(p => ({ name: p.name, stock: p.stock, price: p.price })));
@@ -199,30 +212,21 @@ export async function executeTool(
 
       // ── CITAS Y CONSULTAS MÉDICAS / SERVICIOS ──────────
       case "get_appointments": {
-        const where: any = { tenantId };
-
-        if (input.status && input.status !== "ALL") {
-          where.status = input.status;
-        }
-
         // Days are the business's own days (Tenant.timeZone), never the server's clock.
         const zone = await getTenantTimeZone(tenantId);
         const todayKey = clinicDateKeyOf(new Date(), zone);
+        const days: DateKeyRange | null =
+          input.date && DATE_KEY.test(input.date) ? { fromKey: input.date, toKey: input.date } : agendaRange(input.period, todayKey);
+        // Without a status, cancelled visits are left out: they are not on the agenda.
+        const status =
+          input.status === "ALL" ? undefined : input.status ? input.status : { notIn: ["CANCELLED" as const] };
+        const where = {
+          tenantId,
+          ...(status ? { status } : {}),
+          ...(days ? { appointmentDate: clinicRange(days, zone) } : {}),
+        };
 
-        if (input.date && DATE_KEY.test(input.date)) {
-          where.appointmentDate = clinicDayRange(input.date, zone);
-        } else if (input.period === "today") {
-          where.appointmentDate = clinicDayRange(todayKey, zone);
-        } else if (input.period === "tomorrow") {
-          where.appointmentDate = clinicDayRange(addClinicDays(todayKey, 1), zone);
-        } else if (input.period === "week") {
-          const { startDate, endDate } = getPeriodDates("week");
-          where.appointmentDate = { gte: startDate, lte: endDate };
-        } else if (input.period === "month") {
-          const { startDate, endDate } = getPeriodDates("month");
-          where.appointmentDate = { gte: startDate, lte: endDate };
-        }
-
+        const total = await prisma.appointment.count({ where: { ...where, deletedAt: null } });
         const appointments = await prisma.appointment.findMany({
           // Newy AI never sees deleted visits (ticket #103, D13).
           where: { ...where, deletedAt: null },
@@ -230,17 +234,35 @@ export async function executeTool(
             product: { select: { name: true, durationMinutes: true, price: true, priceMode: true } },
             // Only the name is read. Emails, visit notes and clinical notes never reach the model.
             user: { select: { name: true } },
+            pet: { select: { name: true } },
           },
           orderBy: { appointmentDate: "asc" },
           take: Math.min(Number(input.limit) || 20, 50),
         });
 
+        // Every status of the period, whatever the list filters or cuts: what the model must count with.
+        const everyVisit = (
+          await prisma.appointment.findMany({
+            where: { tenantId, deletedAt: null, ...(days ? { appointmentDate: clinicRange(days, zone) } : {}) },
+            select: { status: true, product: { select: { name: true, price: true, priceMode: true } } },
+          })
+        ).map((v) => ({
+          status: v.status,
+          service: v.product?.name ?? "Consulta General",
+          price: v.product && (!v.product.priceMode || v.product.priceMode === "FIXED") ? v.product.price : null,
+        }));
+
         return JSON.stringify({
-          count: appointments.length,
+          count: total,
+          byStatus: statusTally(everyVisit),
+          byService: serviceTally(everyVisit),
+          listed: appointments.length,
           period: input.period ?? (input.date ? `date:${input.date}` : "all"),
+          ...(days ? { from: days.fromKey, to: days.toKey } : {}),
           appointments: appointments.map((a) => ({
             id: a.id.slice(0, 8),
             patientName: a.customerName || a.user?.name || "Sin nombre",
+            ...(a.pet ? { petName: a.pet.name } : {}),
             service: a.product?.name ?? "Consulta General",
             durationMinutes: a.durationMinutes ?? a.product?.durationMinutes ?? DEFAULT_SERVICE_DURATION,
             ...(a.product ? priceFieldsFor(a.product, "es") : { price: null }),
@@ -252,11 +274,13 @@ export async function executeTool(
       }
 
       case "get_appointments_summary": {
-        const { startDate, endDate } = getPeriodDates(input.period);
+        const { days, between } = await pastAgendaDays(tenantId, input.period, summaryRange);
+        const startDate = between.gte;
+        const endDate = between.lt;
 
         // Primero consultamos las citas nativas del CRM
         const nativeAppointments = await prisma.appointment.findMany({
-          where: { tenantId, deletedAt: null, appointmentDate: { gte: startDate, lte: endDate } },
+          where: { tenantId, deletedAt: null, appointmentDate: between },
           include: { product: { select: { name: true, price: true } } },
         });
 
@@ -264,7 +288,10 @@ export async function executeTool(
           return JSON.stringify({
             source: "crm_native",
             ...appointmentSummary(nativeAppointments),
+            ...attendedFigures(nativeAppointments, new Date()),
             period: input.period,
+            from: days.fromKey,
+            to: days.toKey,
           });
         }
 
@@ -320,12 +347,15 @@ export async function executeTool(
         return JSON.stringify({ total, attended, cancelled, pending: total - past, attendanceRate: rate, period: input.period, provider: calProvider });
       }
 
-      case "get_cancellation_patterns": {
-        return JSON.stringify({ note: "Funcionalidad próxima. Conecta tu calendario desde Apps para habilitarla." });
-      }
-
+      case "get_cancellation_patterns":
       case "get_busiest_slots": {
-        return JSON.stringify({ note: "Funcionalidad próxima. Conecta tu calendario desde Apps para habilitarla." });
+        const { zone, days, between } = await pastAgendaDays(tenantId, input.period);
+        const visits = await prisma.appointment.findMany({
+          where: { tenantId, deletedAt: null, appointmentDate: between },
+          select: { appointmentDate: true, status: true },
+        });
+        const figures = toolName === "get_busiest_slots" ? busiestSlots(visits, zone) : cancellationsByWeekday(visits, zone);
+        return JSON.stringify({ period: input.period, from: days.fromKey, to: days.toKey, ...figures });
       }
 
       // ── NEGOCIO, CATÁLOGO, AGENDA Y MENSAJES ────────────
@@ -437,21 +467,22 @@ export async function executeTool(
 
       case "get_whatsapp_summary": {
         const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-        const [chats, unreadChats, botPausedChats, messagesReceivedLast24h] = await Promise.all([
+        const [chats, unreadChats, botPausedChats, messagesReceivedLast24h, chatsNeedingHelp] = await Promise.all([
           prisma.whatsAppChat.count({ where: { tenantId } }),
           prisma.whatsAppChat.count({ where: { tenantId, unreadCount: { gt: 0 } } }),
           prisma.whatsAppChat.count({ where: { tenantId, botEnabled: false } }),
           prisma.whatsAppMessage.count({ where: { tenantId, fromMe: false, timestamp: { gte: since } } }),
+          prisma.whatsAppChat.count({ where: { tenantId, helpPriority: { gt: 0 }, helpTakenAt: null } }),
         ]);
         // Counts only. Message text is never read here.
-        return JSON.stringify({ chats, unreadChats, botPausedChats, messagesReceivedLast24h });
+        return JSON.stringify({ chats, unreadChats, botPausedChats, messagesReceivedLast24h, chatsNeedingHelp });
       }
 
       default:
-        return JSON.stringify({ error: `Tool desconocida: ${toolName}` });
+        return JSON.stringify({ error: "Consulta no disponible." });
     }
   } catch (error) {
     console.error(`Error en tool ${toolName}:`, error);
-    return JSON.stringify({ error: `Error ejecutando ${toolName}. Intenta de nuevo.` });
+    return JSON.stringify({ error: "No se pudo consultar ese dato. Intenta de nuevo." });
   }
 }

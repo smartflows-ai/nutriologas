@@ -5,6 +5,7 @@ import { ShoppingCart, User, Menu, X, LogOut, ClipboardList, LayoutDashboard, Ca
 import { useCartStore } from "@/store/cart";
 import { useEffect, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
+import { clearStoredChats } from "@/lib/assistant/chat-storage";
 import { useTranslation } from "@/i18n";
 import { isCrmRole, roleHomePath } from "@/lib/permissions";
 
@@ -134,7 +135,8 @@ export default function Navbar({ storeName, logoUrl, isEcommerce = true }: Navba
               </Link>
               )}
               <button
-                onClick={async () => { await signOut({ redirect: false }); window.location.href = "/"; }}
+                onClick={async () => { try { clearStoredChats(window.sessionStorage); } catch {}
+ await signOut({ redirect: false }); window.location.href = "/"; }}
                 className="p-2 rounded-xl text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-all"
                 title={t.shop.signOut}
                 aria-label={t.shop.signOut}
@@ -251,6 +253,7 @@ export default function Navbar({ storeName, logoUrl, isEcommerce = true }: Navba
                 <button
                   onClick={async () => {
                     setOpen(false);
+                    try { clearStoredChats(window.sessionStorage); } catch {}
                     await signOut({ redirect: false });
                     window.location.href = "/";
                   }}

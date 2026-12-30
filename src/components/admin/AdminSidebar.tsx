@@ -163,7 +163,7 @@ export default function AdminSidebar({
   const mobileSidebarContent = (
     <div className="flex flex-col h-full bg-white/70 dark:bg-gray-950/70 border-r border-gray-100 dark:border-transparent">
       <div className="px-6 py-6 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-        <div>
+        <div className="min-w-0">
           <h1 className="font-semibold text-xl text-[color:var(--primary-text)] tracking-tight truncate">{tenantName || t.storefrontUi.storeFallback}</h1>
           <p className="text-xs text-gray-400 font-medium truncate max-w-[160px] mt-0.5">{userName}</p>
           {staffTitleLabel && <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[160px]">{staffTitleLabel}</p>}
@@ -187,6 +187,7 @@ export default function AdminSidebar({
                 const active = pathname === href;
                 return (
                   <Link key={href} href={href}
+                    onClick={() => setOpen(false)}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group relative
                       ${active
                         ? "bg-gray-100 dark:bg-gray-800 text-[color:var(--primary-text)] font-semibold"
@@ -299,8 +300,8 @@ export default function AdminSidebar({
       <aside
         className={`
           md:hidden fixed top-0 left-0 z-50 h-full w-72 bg-white dark:bg-gray-950 shadow-lg
-          transform transition-transform duration-300 ease-in-out
-          ${open ? "translate-x-0" : "-translate-x-full"}
+          transform transition-[transform,visibility] duration-300 ease-in-out
+          ${open ? "translate-x-0" : "-translate-x-full invisible"}
         `}
       >
         {mobileSidebarContent}
