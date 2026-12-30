@@ -4,6 +4,8 @@ Para pegar a mano en el flujo, primero en **Stage**. Los agentes no escriben en 
 cuando la base tiene la tabla `bot_reply_turns` (`prisma/sql/47-bot-reply-turn`) y el código está desplegado.
 Sin estos cambios el flujo sigue igual: el servidor responde como antes si no llega `turns: true`.
 
+El flujo completo ya preparado (producción de 2026-12-24 más los pasos 1 y 2 de este documento) está en el equipo del dueño, en `n8n/workflows/` (fuera de git). Incluye el cambio de escalación de `Bot Agent` y los nodos `Turn Is Wait` y `Turn Is Skip`. Probarlo en Stage antes de producción.
+
 ## 1. Pedir el turno con `turns: true`
 
 Nodo `Get Pending Messages`: añadir al cuerpo JSON los campos `turns` y `waits`.
@@ -41,7 +43,7 @@ No cambia nada en n8n: `Check Confirmation` sigue igual. El servidor reconoce el
 
 - Pie de foto: el nodo `Strip File Data` debe conservar el texto del pie (`caption`) del archivo, nunca el archivo.
   Sin esto, la pregunta escrita en el pie de una foto o un documento no llega al panel.
-- Reacción del cliente que confirma una cita: se hará en `whatsapp/sync` (aún no implementado).
+- Reacción del cliente que confirma una cita: ya implementada en `whatsapp/sync` (`src/lib/reaction-confirm.ts`). No requiere cambio en n8n.
 
 ## Cómo probar en Stage
 

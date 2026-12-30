@@ -31,8 +31,8 @@
 
 Archivos: `prisma/sql/47-bot-reply-turn/up.sql` y `down.sql`. Crea la tabla `bot_reply_turns` (FK a `whatsapp_chats` con borrado en cascada, índices por `chatId` y `tenantId`, RLS activado).
 
-1. **Aprobación del dueño** para aplicar SQL a producción.
-2. **Respaldo verificado** con `pg_dump` en formato custom, de la misma versión mayor de PostgreSQL. Guardarlo **fuera del repo**, con permisos sólo del dueño (contiene datos personales).
+1. **Aprobación del dueño** para aplicar SQL a producción. *Estado: dada el 2026-12-29 y aplicado ese mismo día.*
+2. **Respaldo verificado** con `pg_dump` en formato custom, de la misma versión mayor de PostgreSQL. Guardarlo **fuera del repo**, con permisos sólo del dueño (contiene datos personales). *Estado: hecho el 2026-12-29 (`pg_dump` 18.6 sobre el servidor PostgreSQL 17.6), fuera del repo, en la carpeta de respaldos del dueño; su índice se leyó y tenía las tablas esperadas.*
 3. **Prueba en base desechable** de la misma versión mayor: `up.sql` y luego `down.sql`, y comparar con el esquema. *Estado: `up.sql` aplicado en la base local de QA (copia del repo); `down.sql` no verificado todavía.*
 4. Justo antes de aplicar, otro respaldo.
 5. Aplicar, en una transacción y parando al primer error:
@@ -42,8 +42,8 @@ Archivos: `prisma/sql/47-bot-reply-turn/up.sql` y `down.sql`. Crea la tabla `bot
    ```
 
    `$DATABASE_URL` es una variable del entorno de quien aplica; no escribirla en archivos ni en el chat.
-6. Verificar: la tabla existe, la FK apunta a `whatsapp_chats` con `ON DELETE CASCADE`, el índice único por `chatId` existe, RLS está activado, y las tablas existentes no cambiaron de filas.
-7. Verificar que el esquema coincide: `prisma migrate diff` contra la base de producción debe salir vacío (sólo lectura).
+6. Verificar: la tabla existe, la FK apunta a `whatsapp_chats` con `ON DELETE CASCADE`, el índice único por `chatId` existe, RLS está activado, y las tablas existentes no cambiaron de filas. *Estado 2026-12-29: aplicado sin errores; tabla presente, RLS activo (`relrowsecurity = true`), FK a `whatsapp_chats` con borrado en cascada, 0 filas en la tabla nueva, `whatsapp_chats` con 82 filas (no medido antes del cambio).*
+7. Verificar que el esquema coincide: `prisma migrate diff` contra la base de producción debe salir vacío (sólo lectura). *Pendiente: no se ha corrido todavía.*
 
 **No usar `npm run db:push` contra producción** (borraría `whatsapp_bot_memory`).
 
