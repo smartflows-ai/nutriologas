@@ -1,5 +1,6 @@
-# Despliegue: pantalla y respuestas de Newy AI (rama `feat/asistente-uix`, PR #265)
+# Despliegue: pantalla y respuestas de Newy AI (PR #265)
 
+> **Desplegado el 2026-12-30** (`e9aa93e` en `main`). Faltan las comprobaciones de la sección 5.
 > Guía para llevar este cambio a producción. No despliega nada por sí misma.
 > No pegar URLs, claves, teléfonos ni contenido de mensajes en este documento.
 
