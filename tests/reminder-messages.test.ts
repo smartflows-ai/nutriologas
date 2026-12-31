@@ -90,22 +90,23 @@ test("the deadline tag stays visible when the message has no deadline to give", 
   assert.equal(renderTemplate("antes de [Hora límite]", withoutDeadline), "antes de [Hora límite]");
 });
 
-test("a custom reminder and confirmation text reach the customer with tags filled in", async () => {
-  const text = await sentText(
-    visit({
-      reminderTemplate: "Hola, te esperamos en [Nombre del negocio] para [Servicio] el [Fecha] a las [Hora].",
-      confirmationTemplate: "Responde SI antes de las [Hora límite] o liberamos el horario.",
-    }),
-  );
-  assert.match(text, /^Hola, te esperamos en Clinica Ejemplo para Colposcopía el .+ a las .+\./);
-  assert.match(text, /Responde SI antes de las .+ o liberamos el horario\.$/);
-  assert.doesNotMatch(text, /[\[\]]/);
+test("a custom reminder and confirmation text reach the customer with tags filled in, each in its message", async () => {
+  const texts = {
+    reminderTemplate: "Hola, te esperamos en [Nombre del negocio] para [Servicio] el [Fecha] a las [Hora].",
+    confirmationTemplate: "Responde SI antes de las [Hora límite] o liberamos el horario.",
+  };
+  const request = await sentText(visit(texts));
+  assert.match(request, /Colposcopía[\s\S]*Responde SI antes de las .+ o liberamos el horario\.$/);
+  assert.doesNotMatch(request, /[\[\]]/);
+  const reminder = await sentText(visit({ ...texts, confirmationRequired: false }));
+  assert.match(reminder, /^Hola, te esperamos en Clinica Ejemplo para Colposcopía el .+ a las .+\./);
+  assert.doesNotMatch(reminder, /[\[\]]|Responde SI/);
 });
 
 test("an empty or missing text falls back to the default of the business language", async () => {
-  const es = await sentText(visit({ reminderTemplate: null, confirmationTemplate: null }));
+  const es = await sentText(visit({ reminderTemplate: null, confirmationTemplate: null, confirmationRequired: false }));
   assert.match(es, /Recordatorio de tu cita en/);
-  const en = await sentText(visit({ messageLanguage: "en" }));
+  const en = await sentText(visit({ messageLanguage: "en", confirmationRequired: false }));
   assert.match(en, /Reminder of your appointment at/);
   assert.doesNotMatch(en, /Recordatorio de tu cita/);
 });

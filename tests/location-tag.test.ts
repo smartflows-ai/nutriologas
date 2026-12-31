@@ -48,7 +48,7 @@ test("renderTemplate fills the tag, and closes the gap when there is nothing to 
 const NOW = new Date("2026-11-02T18:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
 
-function visit(templates: { reminderTemplate?: string | null; confirmationTemplate?: string | null }, extra: Partial<ReminderVisit> = {}): ReminderVisit {
+function visit(templates: { reminderTemplate?: string | null; confirmationTemplate?: string | null; confirmationRequired?: boolean }, extra: Partial<ReminderVisit> = {}): ReminderVisit {
   return {
     id: "a1",
     tenantId: "t1",
@@ -71,7 +71,7 @@ function visit(templates: { reminderTemplate?: string | null; confirmationTempla
       name: "Clinica",
       messageLanguage: "es",
       reminderLeadMinutes: 24 * 60,
-      confirmationRequired: true,
+      confirmationRequired: templates.confirmationRequired ?? true,
       timeZone: "America/Mexico_City",
       confirmationDeadlineMinutes: 120,
       reminderTemplate: templates.reminderTemplate ?? null,
@@ -104,7 +104,7 @@ function countOf(text: string, part: string): number {
 }
 
 test("a reminder text with the tag shows the address once, where the business put it", async () => {
-  const text = await sentText(visit({ reminderTemplate: "Te esperamos en [Ubicación]." }));
+  const text = await sentText(visit({ reminderTemplate: "Te esperamos en [Ubicación].", confirmationRequired: false }));
   assert.equal(countOf(text, "Av. Reforma 100"), 1);
   assert.ok(text.startsWith(`Te esperamos en ${PLACE}.`));
   assert.ok(!text.includes("Ubicación:"), "no automatic line when the text places it");
@@ -117,13 +117,13 @@ test("a confirmation text with the tag also stops the automatic line", async () 
 });
 
 test("an online visit puts the video call link where the tag is", async () => {
-  const text = await sentText(visit({ reminderTemplate: "Entra aquí: [Ubicación]" }, { modality: "ONLINE", meetUrl: MEET }));
+  const text = await sentText(visit({ reminderTemplate: "Entra aquí: [Ubicación]", confirmationRequired: false }, { modality: "ONLINE", meetUrl: MEET }));
   assert.equal(countOf(text, MEET), 1);
   assert.ok(!text.includes("Videollamada:"));
   assert.ok(!text.includes("Av. Reforma"));
 });
 
 test("without the tag the automatic line is still added", async () => {
-  const text = await sentText(visit({ reminderTemplate: "Recordatorio de tu cita." }));
+  const text = await sentText(visit({ reminderTemplate: "Recordatorio de tu cita.", confirmationRequired: false }));
   assert.ok(text.includes(`Ubicación: ${PLACE}`));
 });

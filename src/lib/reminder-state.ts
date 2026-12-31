@@ -42,15 +42,15 @@ export interface AskedFields {
 }
 
 /**
- * A successful send marks the reminder and clears any earlier failure. `asked` is passed only when the message asked
- * to confirm; a plain reminder never writes those fields, so it does not undo an earlier request.
+ * A successful send clears any earlier failure. `asked` is passed only for the request to confirm, which marks the
+ * request and its deadline; without it the message was the reminder. Each message has its own mark.
  */
 export function sentState(
   now: Date,
   asked?: { deadline: Date | null },
-): { reminderSentAt: Date } & FailureFields & Partial<AskedFields> {
-  const request = asked ? { confirmationRequestedAt: now, confirmationDeadlineAt: asked.deadline } : {};
-  return { reminderSentAt: now, ...request, ...NO_FAILURE };
+): FailureFields & Partial<AskedFields> & { reminderSentAt?: Date } {
+  const mark = asked ? { confirmationRequestedAt: now, confirmationDeadlineAt: asked.deadline } : { reminderSentAt: now };
+  return { ...mark, ...NO_FAILURE };
 }
 
 /** A failed send adds one attempt and keeps a short reason. It never marks the reminder as sent. */

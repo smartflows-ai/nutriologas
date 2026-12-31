@@ -4,7 +4,7 @@
 // receive it, as a bubble with sample data. Nothing to do to keep the defaults; a pencil edits one text at a time in a
 // side panel. Each save sends only that text to PATCH /api/tenants/reminders.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, Loader2, MessageSquare } from "lucide-react";
+import { AlertCircle, Loader2, PenLine } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { translateApiError } from "@/i18n/validation";
 import { es } from "@/i18n/es";
@@ -13,7 +13,7 @@ import MessageBubble from "./MessageBubble";
 import MessageEditor from "./MessageEditor";
 import ReminderTimingBlock, { type TimingSettings } from "./ReminderTimingBlock";
 import { fill } from "@/lib/utils";
-import {
+import { durationText,
   SECTION_ORDER, SWITCH_OF, bubbleOf, customizedCount, dimReason, visibleMessages,
   type MessageField, type MessageLanguage, type SectionId, type SwitchField, type Texts,
 } from "./messages-model";
@@ -30,9 +30,10 @@ interface Settings extends Texts, TimingSettings {
   locationReady?: boolean;
 }
 
-const SECTION_KEY: Record<SectionId, "sectionBefore" | "sectionConfirmed" | "sectionChange" | "sectionAfter" | "sectionFirst"> = {
+const SECTION_KEY: Record<SectionId, "sectionBefore" | "sectionConfirmed" | "sectionReminder" | "sectionChange" | "sectionAfter" | "sectionFirst"> = {
   before: "sectionBefore",
   confirmed: "sectionConfirmed",
+  reminder: "sectionReminder",
   change: "sectionChange",
   after: "sectionAfter",
   first: "sectionFirst",
@@ -105,6 +106,7 @@ export default function MessagesTab() {
     remindersEnabled: settings.remindersEnabled,
     releases: settings.confirmationRequired && settings.autoReleaseEnabled,
     asks: settings.confirmationRequired,
+    reminds: settings.visitReminderEnabled,
   };
   const shown = visibleMessages(flags);
   const { custom, total } = customizedCount(settings, flags);
@@ -151,7 +153,7 @@ export default function MessagesTab() {
     // in the order the customer receives them, each scrolling on its own. Phones: one column, settings first.
     <section className="space-y-4 sm:space-y-6 lg:h-full lg:flex lg:flex-col lg:space-y-0 lg:gap-6">
       <div className="flex items-start gap-2.5 shrink-0">
-        <MessageSquare size={20} className="text-primary shrink-0 mt-0.5" aria-hidden="true" />
+        <PenLine size={20} className="text-primary shrink-0 mt-0.5" aria-hidden="true" />
         <div className="min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white text-base">{cm.title}</h2>
           <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">{cm.subtitle}</p>
@@ -193,8 +195,8 @@ export default function MessagesTab() {
         const inSection = shown.filter((m) => m.section === section);
         if (inSection.length === 0) return null;
         return (
-          <div key={section} className="space-y-9">
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-white pt-5 border-t border-gray-100 dark:border-gray-800 first:pt-0 first:border-t-0">
+          <div key={section} className="space-y-9 pt-8 border-t border-gray-200 dark:border-gray-700 first:pt-0 first:border-t-0">
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
               {cm[SECTION_KEY[section]]}
             </h2>
             {inSection.map((def) => {
@@ -214,14 +216,16 @@ export default function MessagesTab() {
                   }}
                   footer={
                     <>
-                      {def.id === "reminder" && (
+                      {((def.id === "reminder" && flags.reminds) || (def.id === "request" && flags.asks)) && (
                         <p className="text-xs text-gray-600 dark:text-gray-400">
-                          {fill(cm.leadLine, { hours: settings.reminderLeadMinutes / 60 })}
+                          {fill(cm.leadLine, {
+                            time: durationText(def.id === "request" ? settings.confirmationLeadMinutes : settings.reminderLeadMinutes, cm),
+                          })}
                         </p>
                       )}
                       {reason !== null && (
                         <p className="text-xs text-gray-600 dark:text-gray-400">
-                          {reason === "reminders" ? cm.remindersOff : cm.releaseOff}
+                          {reason === "reminders" ? cm.remindersOff : reason === "confirmation" ? cm.confirmationOff : reason === "reminder" ? cm.reminderOff : cm.releaseOff}
                         </p>
                       )}
                       {switchField && (

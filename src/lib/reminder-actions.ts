@@ -1,20 +1,23 @@
 // src/lib/reminder-actions.ts
 // The two actions a visit can get after a reminder: confirmed, or released for lack of confirmation.
 // Used by the reminder job and by the owner's confirmations list, so both behave the same way.
+import { sentState } from "@/lib/reminder-state";
 import { patientKeyOf } from "@/lib/patient-key";
 import type { AppProvider } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { syncVisitColor } from "@/lib/appointments-service";
 import { cancelCalendarEvent } from "@/lib/calendar-cancel-sync";
-import { visitSendKey } from "@/lib/confirmation-state";
+import { askDeadline, visitSendKey } from "@/lib/confirmation-state";
+import { confirmationRequestText } from "@/lib/visit-messages";
+import { isImported } from "@/lib/calendar-import-rule";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { customerMeetUrl } from "@/lib/short-links";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
 import { safeAgeOfRow } from "@/lib/age-account";
-import { clinicLongDate, clinicTime, customerTexts, renderTemplate, placeText, softConfirmRequest, usableTemplate, withLocation, withMeetingLink, withMinorsLine } from "@/lib/reminder-messages";
-import { hasLocationTag, hasVisitDetailTags, type TemplateKind } from "@/lib/reminder-template-rules";
+import { clinicLongDate, clinicTime, customerTexts, renderTemplate, placeText, usableTemplate, withLocation, withMeetingLink, withMinorsLine } from "@/lib/reminder-messages";
+import { hasLocationTag, hasVisitDateTag, type TemplateKind } from "@/lib/reminder-template-rules";
 import { cancelNoticeText } from "@/lib/cancel-notice";
 import { thanksDecision } from "@/lib/thanks-message";
 import { tenantPublicUrl } from "@/lib/tenant-url";
@@ -71,6 +74,20 @@ export interface VisitForAction {
   /** The business's own texts; empty or missing = the language default of each (prisma/sql/42-customer-texts). */
   reminderTemplate?: string | null;
   confirmationTemplate?: string | null;
+  deadlineNoticeTemplate?: string | null;
+  /** Who booked the visit for this patient: the request says it, like the reminder. */
+  referredByKey?: string | null;
+  referredByName?: string | null;
+  /** What decides whether a request sent by hand states a deadline. Missing: it states none. */
+  release?: {
+    remindersEnabled: boolean;
+    confirmationRequired: boolean;
+    autoReleaseEnabled: boolean;
+    confirmationDeadlineMinutes: number;
+    timeZone: string;
+    quietHoursStartMin: number | null;
+    quietHoursEndMin: number | null;
+  };
   confirmedTemplate?: string | null;
   movedTemplate?: string | null;
   cancelledTemplate?: string | null;
@@ -143,6 +160,9 @@ export async function releaseVisit(
   // Without a phone there is nothing to deliver, so it does not count as an undelivered text.
   if (!visit.customerPhone) return { released: true, customerNotified: true };
 
+  const notice = cancelNoticeText("auto_release", visit.cancellationTemplate, visitValues(visit), visit.messageLanguage, (problem) =>
+    console.warn(`[reminders] stored cancellation text ignored (${problem}) for tenant ${visit.tenantId}; default used`),
+  ) as string;
   const sent = await sendWhatsAppMessage({
     tenantId: visit.tenantId,
     to: visit.customerPhone,
@@ -150,11 +170,25 @@ export async function releaseVisit(
     purpose: "TRANSACTIONAL",
     consent: "YES",
     idempotencyKey: visitSendKey("cancel", visit),
-    text: cancelNoticeText("auto_release", visit.cancellationTemplate, visitValues(visit), visit.messageLanguage, (problem) =>
-      console.warn(`[reminders] stored cancellation text ignored (${problem}) for tenant ${visit.tenantId}; default used`),
-    ) as string,
+    text: await namingTheVisit(visit, notice, now),
   });
   return { released: true, customerNotified: sent.success };
+}
+
+/**
+ * A release text of the business's own that names no date or time would not say which visit is gone to a customer
+ * who has others: the visit's line is added under it.
+ */
+async function namingTheVisit(visit: VisitForAction, notice: string, now: Date): Promise<string> {
+  const own = visit.cancellationTemplate?.trim();
+  if (!own || hasVisitDateTag(own)) return notice;
+  const patientKey = patientKeyOf(visit.customerPhone);
+  if (!patientKey) return notice;
+  const others = await prisma.appointment.count({
+    where: { tenantId: visit.tenantId, patientKey, id: { not: visit.id }, deletedAt: null, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] }, appointmentDate: { gt: now } },
+  });
+  if (others === 0) return notice;
+  return `${notice}\n\n${renderTemplate(customerTexts(visit.messageLanguage).releasedVisitLine, visitValues(visit))}`;
 }
 
 /**
@@ -229,65 +263,71 @@ export async function confirmVisit(visit: VisitForAction, now: Date = new Date()
 }
 
 /**
- * The text of "Pedir confirmación": the business's own reminder text when it has a valid one (the language default
- * otherwise), then the request to reply: the business's own request when it wrote one without a deadline, the short
- * default otherwise. It states no deadline, so it never releases the visit. A request that names the visit itself
- * (service, date or time) is the whole message, like in the reminder.
+ * The text of "Pedir confirmación": the same request the job sends (`visit-messages.ts`). With a deadline it also says
+ * the visit is released at that time.
  */
-export function requestConfirmationText(visit: VisitForAction): string {
-  const texts = customerTexts(visit.messageLanguage);
-  const request = softConfirmRequest(visit.confirmationTemplate, visit.messageLanguage, (problem) =>
-    console.warn(`[reminders] stored confirmation text ignored (${problem}) for tenant ${visit.tenantId}; default used`),
+export function requestConfirmationText(visit: VisitForAction, deadline: Date | null = null): string {
+  return confirmationRequestText(
+    visit,
+    {
+      name: visit.tenantName,
+      ownerName: visit.ownerName,
+      messageLanguage: visit.messageLanguage,
+      timeZone: visit.timeZone,
+      locationText: visit.locationText,
+      confirmationTemplate: visit.confirmationTemplate,
+      deadlineNoticeTemplate: visit.deadlineNoticeTemplate,
+      minorsPolicy: visit.minorsPolicy,
+    },
+    deadline,
   );
-  if (hasVisitDetailTags(request)) {
-    const whole = visitNotice(visit, request);
-    if (whole.trim()) return whole;
-  }
-  const own = hasVisitDetailTags(request) ? texts.importConfirmRequest : request;
-  const head = ownNotice(visit, visit.reminderTemplate, "reminder", texts.reminderTemplate);
-  return `${head}\n\n${renderTemplate(own, visitValues(visit))}`;
 }
 
-export type RequestResult = "sent" | "not_found" | "not_requestable" | "send_failed";
+export type RequestResult =
+  | { status: "sent"; deadline: Date | null }
+  | { status: "not_found" | "not_requestable" | "send_failed" };
 
 /**
- * The team asks one customer to confirm, by hand. It states no deadline, so it never releases the visit, and it does
- * not replace the automatic reminder. One request per time of the visit.
+ * The team asks one customer to confirm, by hand. With the release on and time to answer it states the deadline and
+ * the visit is released then, like the automatic request; otherwise it states none and releases nothing. It does not
+ * replace the reminder. One request per time of the visit.
  */
 export async function requestConfirmation(visitId: string, tenantId: string, now: Date = new Date()): Promise<RequestResult> {
   const visit = await loadNoticeVisit(visitId, tenantId);
-  if (!visit) return "not_found";
-  const open = await prisma.appointment.findFirst({
-    where: {
-      id: visitId,
-      tenantId,
-      deletedAt: null,
-      status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-      customerConfirmedAt: null,
-      confirmationRequestedAt: null,
-      autoReleasedAt: null,
-      appointmentDate: { gt: now },
-    },
-    select: { id: true },
-  });
-  if (!open || !visit.customerPhone) return "not_requestable";
+  if (!visit) return { status: "not_found" };
+  const unasked = {
+    id: visitId,
+    tenantId,
+    deletedAt: null,
+    status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+    customerConfirmedAt: null,
+    confirmationRequestedAt: null,
+    autoReleasedAt: null,
+  };
+  const open = await prisma.appointment.findFirst({ where: { ...unasked, deletedAt: null, appointmentDate: { gt: now } }, select: { id: true } });
+  if (!open || !visit.customerPhone) return { status: "not_requestable" };
 
+  // With the appointment messages off the job releases nothing, so nothing is announced.
+  const deadline = visit.release?.remindersEnabled
+    ? askDeadline({ settings: visit.release, appointmentDate: visit.appointmentDate, now, imported: isImported(visit) })
+    : null;
   const sent = await sendWhatsAppMessage({
     tenantId,
     to: visit.customerPhone,
-    text: requestConfirmationText(visit),
+    text: requestConfirmationText(visit, deadline),
     purpose: "TRANSACTIONAL",
     consent: visit.whatsappConsentAt ? "YES" : "NO",
     // A person pressed the button now: it is not held for the quiet hours.
     urgent: true,
     idempotencyKey: visitSendKey("ask", visit),
   });
-  if (!sent.success) return "send_failed";
+  if (!sent.success) return { status: "send_failed" };
   await prisma.appointment.updateMany({
-    where: { id: visitId, tenantId, deletedAt: null, appointmentDate: visit.appointmentDate, customerConfirmedAt: null },
-    data: { confirmationRequestedAt: now },
+    where: { ...unasked, deletedAt: null, appointmentDate: visit.appointmentDate },
+    // Also clears a failure the job may have noted for this same request.
+    data: sentState(now, { deadline }),
   });
-  return "sent";
+  return { status: "sent", deadline };
 }
 
 /** Loads what the patient's notice needs for a visit of this business. Null when the visit is gone. */
@@ -311,9 +351,12 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
       customerAge: true,
       customerBirthYear: true,
       customerAgeStatedOn: true,
+      bookingChannel: true,
+      referredByKey: true,
+      referredByName: true,
       product: { select: { name: true } },
       pet: { select: { name: true } },
-      tenant: { select: { ...TENANT_PLACE_SELECT, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, reminderTemplate: true, confirmationTemplate: true, confirmedTemplate: true, movedTemplate: true, cancelledTemplate: true, minorsPolicy: true, confirmedNoticeEnabled: true, movedNoticeEnabled: true, cancelledNoticeEnabled: true } },
+      tenant: { select: { ...TENANT_PLACE_SELECT, deadlineNoticeTemplate: true, remindersEnabled: true, confirmationRequired: true, autoReleaseEnabled: true, confirmationDeadlineMinutes: true, quietHoursStartMin: true, quietHoursEndMin: true, name: true, ownerName: true, timeZone: true, cancellationTemplate: true, reminderTemplate: true, confirmationTemplate: true, confirmedTemplate: true, movedTemplate: true, cancelledTemplate: true, minorsPolicy: true, confirmedNoticeEnabled: true, movedNoticeEnabled: true, cancelledNoticeEnabled: true } },
     },
   });
   if (!row) return null;
@@ -335,6 +378,19 @@ async function loadNoticeVisit(visitId: string, tenantId: string): Promise<Visit
     cancellationTemplate: row.tenant.cancellationTemplate,
     reminderTemplate: row.tenant.reminderTemplate,
     confirmationTemplate: row.tenant.confirmationTemplate,
+    deadlineNoticeTemplate: row.tenant.deadlineNoticeTemplate,
+    bookingChannel: row.bookingChannel,
+    referredByKey: row.referredByKey,
+    referredByName: row.referredByName,
+    release: {
+      remindersEnabled: row.tenant.remindersEnabled,
+      confirmationRequired: row.tenant.confirmationRequired,
+      autoReleaseEnabled: row.tenant.autoReleaseEnabled,
+      confirmationDeadlineMinutes: row.tenant.confirmationDeadlineMinutes,
+      timeZone: usableTimeZone(row.tenant.timeZone),
+      quietHoursStartMin: row.tenant.quietHoursStartMin,
+      quietHoursEndMin: row.tenant.quietHoursEndMin,
+    },
     confirmedTemplate: row.tenant.confirmedTemplate,
     movedTemplate: row.tenant.movedTemplate,
     cancelledTemplate: row.tenant.cancelledTemplate,

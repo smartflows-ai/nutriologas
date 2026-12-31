@@ -78,6 +78,12 @@ export interface Translations {
     plainFooter: string;
     /** #219: the soft request under the reminder of an imported visit. No deadline, no warning of cancellation. */
     importConfirmRequest: string;
+    confirmationDetails: string;
+    deadlineOnDay: string;
+    whichVisitIntro: string;
+    whichVisitFooter: string;
+    whichVisitAllWord: string;
+    releasedVisitLine: string;
     confirmationRequestTemplate: string;
     deadlineNoticeTemplate: string;
     completionTemplate: string;
@@ -717,6 +723,7 @@ export interface Translations {
       statusSome: string;
       sectionBefore: string;
       sectionConfirmed: string;
+      sectionReminder: string;
       sectionChange: string;
       sectionAfter: string;
       sectionFirst: string;
@@ -729,14 +736,20 @@ export interface Translations {
       pieceNote: string;
       legacyNote: string;
       remindersOff: string;
+      confirmationOff: string;
+      reminderOff: string;
       timingTitle: string;
       timingHelp: string;
       leadLine: string;
       summaryOff: string;
-      summaryOn: string;
-      summaryConfirm: string;
-      summaryNoConfirm: string;
+      summaryRequest: string;
       summaryRelease: string;
+      summaryReminder: string;
+      durationHours: string;
+      durationDay: string;
+      durationDays: string;
+      summaryNoConfirm: string;
+      summaryNoReminder: string;
       timingSaved: string;
       confirmRelease: string;
       confirmEnforce: string;
@@ -754,6 +767,7 @@ export interface Translations {
       movedNoticeHelp: string;
       cancelledNoticeHelp: string;
       releaseOff: string;
+      pieceNotSent: string;
       editorTitle: string;
       usedIn: string;
       previewTitle: string;
@@ -773,7 +787,7 @@ export interface Translations {
       cannotSaveFields: string;
       loadError: string;
       saveError: string;
-      items: Record<"reminder" | "confirmed" | "moved" | "cancelled" | "released" | "completion" | "greeting", { title: string; when: string; usedIn: string }>;
+      items: Record<"request" | "reminder" | "confirmed" | "moved" | "cancelled" | "released" | "completion" | "greeting", { title: string; when: string; usedIn: string }>;
       pieces: Record<"reminderTemplate" | "confirmationTemplate" | "deadlineNoticeTemplate" | "confirmedTemplate" | "movedTemplate" | "cancelledTemplate" | "cancellationTemplate" | "completionTemplate" | "greetingTemplate", string>;
     };
     business: {
@@ -837,6 +851,17 @@ export interface Translations {
       reminderWindowShort: string;
       reminderWindowInvalid: string;
       reminderQuietConflict: string;
+      reminderSectionLabel: string;
+      visitReminderLabel: string;
+      requestLeadLabel: string;
+      requestLeadUnit: string;
+      unitHours: string;
+      unitDays: string;
+      unitHour: string;
+      unitDay: string;
+      beforeVisit: string;
+      reminderOrderInvalid: string;
+      requestQuietConflict: string;
       quietHoursLabel: string;
       quietHoursHint: string;
       quietHoursFrom: string;
@@ -1962,6 +1987,7 @@ export interface Translations {
     statusScheduled: string;
     requestConfirmation: string;
     toastRequested: string;
+    toastRequestedRelease: string;
     statusCompleted: string;
     statusCancelled: string;
     statusNoShow: string;
@@ -2644,6 +2670,7 @@ export interface Translations {
     staff_whatsapp_required: string;
     staff_whatsapp_invalid: string;
     reminder_window_invalid: string;
+    reminder_order_invalid: string;
     business_hours_invalid: string;
     cart_empty: string;
     product_unavailable: string;

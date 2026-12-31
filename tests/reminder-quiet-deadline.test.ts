@@ -50,8 +50,8 @@ function scenario() {
       return { success: true };
     },
     recordFailure: async () => undefined,
-    markSent: async (_id, at) => {
-      (visit as { reminderSentAt: Date | null }).reminderSentAt = at;
+    markSent: async (_v, at, asked) => {
+      Object.assign(visit, asked ? { confirmationRequestedAt: at, confirmationDeadlineAt: asked.deadline } : { reminderSentAt: at });
     },
     charge: async () => undefined,
     release: async (_v, at) => {
@@ -78,6 +78,6 @@ test("a night reminder whose deadline is before the quiet window ends goes out a
 
 test("the reminder job marks its sends urgent so the messaging service does not hold them again", () => {
   const source = readFileSync("src/lib/reminder-data.ts", "utf8");
-  const send = source.slice(source.indexOf("send: (visit, text)"), source.indexOf("markSent:"));
+  const send = source.slice(source.indexOf("send: (visit, text, kind)"), source.indexOf("markSent:"));
   assert.match(send, /urgent: true/);
 });

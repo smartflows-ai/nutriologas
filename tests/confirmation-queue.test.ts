@@ -12,8 +12,8 @@ import { AWAITING_CONFIRMATION } from "../src/lib/reminders";
 
 const HOUR = 60 * 60 * 1000;
 const APPT = new Date("2026-12-11T17:00:00.000Z");
-const ASKS = { reminderLeadMinutes: 24 * 60, confirmationRequired: true };
-const PLAIN = { reminderLeadMinutes: 24 * 60, confirmationRequired: false };
+const ASKS = { reminderLeadMinutes: 24 * 60, confirmationLeadMinutes: 24 * 60, confirmationRequired: true };
+const PLAIN = { reminderLeadMinutes: 24 * 60, confirmationLeadMinutes: 24 * 60, confirmationRequired: false };
 
 const v = (o: { bookingChannel?: string | null; reminderSentAt?: Date | null; createdAt?: Date; asked?: Date | null; deadline?: Date | null }) => ({
   bookingChannel: o.bookingChannel ?? null,

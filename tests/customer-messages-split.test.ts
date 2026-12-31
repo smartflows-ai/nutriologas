@@ -136,9 +136,9 @@ test("a saved text that has the deadline is still sent whole, without a second n
 
 test("the pet name reaches the reminder through [Mascota], and a visit without a pet closes the gap", async () => {
   const own = "Recordatorio: [Servicio] de [Mascota] el [Fecha].";
-  const withPet = await sentText(visit({ petName: "Firulais", tenant: tenant({ reminderTemplate: own }) }));
+  const withPet = await sentText(visit({ petName: "Firulais", tenant: tenant({ reminderTemplate: own, confirmationRequired: false }) }));
   assert.match(withPet, /Consulta de Firulais el/);
-  const withoutPet = await sentText(visit({ petName: null, tenant: tenant({ reminderTemplate: own }) }));
+  const withoutPet = await sentText(visit({ petName: null, tenant: tenant({ reminderTemplate: own, confirmationRequired: false }) }));
   assert.match(withoutPet, /Consulta de el/);
   assert.doesNotMatch(withoutPet, /\[|\]/);
 });

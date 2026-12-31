@@ -2,13 +2,12 @@
 // Decides and performs, visit by visit, what the reminder job does. I/O comes in through `deps`, so the logic
 // is testable without a database or WhatsApp. One bad visit never stops the others, and every failure is reported.
 import type { AppProvider } from "@prisma/client";
-import { planReminder, releaseAt } from "@/lib/reminders";
+import { MIN_MESSAGE_GAP_MINUTES, effectiveTiming, planVisit, releaseAt } from "@/lib/reminders";
+import { confirmationRequestText, visitReminderText } from "@/lib/visit-messages";
 import { isImported, isImportedLate } from "@/lib/calendar-import-rule";
-import { answerDeadline } from "@/lib/confirmation-state";
+import { askDeadline } from "@/lib/confirmation-state";
 import { releasesAtDeadline } from "@/lib/notice-switches";
 import { expiredWhilePaused } from "@/lib/reminder-pause";
-import { hasLocationTag, hasVisitDetailTags } from "@/lib/reminder-template-rules";
-import { timeZoneLabel } from "@/lib/time-zones";
 import { clinicTimeOf } from "@/lib/clinic-time";
 import { mayStartMessage, type MessagingPolicyMode } from "@/lib/wa-consent";
 import {
@@ -19,7 +18,6 @@ import {
   shouldHoldForQuietHours,
   underSendCap,
 } from "@/lib/wa-pacing";
-import { clinicLongDate, clinicTime, confirmationSource, customerTexts, placeLine, placeText, renderTemplate, usableTemplate, withBookedBy, withMinorsLine, withPlaceAfterDetails, withLocation, withMeetingLink, softConfirmRequest } from "@/lib/reminder-messages";
 
 export interface ReminderTenant {
   name: string;
@@ -28,7 +26,11 @@ export interface ReminderTenant {
   /** The business time zone (IANA, ticket #111): dates and times in the messages are on its clock. */
   timeZone: string;
   reminderLeadMinutes: number;
+  /** When the request to confirm goes out (prisma/sql/48). Missing: never saved, see effectiveTiming. */
+  confirmationLeadMinutes?: number | null;
   confirmationRequired: boolean;
+  /** The reminder switch (Tenant.visitReminderEnabled, prisma/sql/48). Missing counts as on. */
+  visitReminderEnabled?: boolean;
   /** Release at the deadline (Tenant.autoReleaseEnabled). Missing counts as on. */
   autoReleaseEnabled?: boolean;
   confirmationDeadlineMinutes: number;
@@ -88,8 +90,8 @@ export interface ReminderVisit {
 }
 
 export interface ReminderDeps {
-  send: (visit: ReminderVisit, text: string) => Promise<{ success: boolean; reason?: string }>;
-  /** `asked` is set when the message asked to confirm, with the deadline it stated (null: it stated none). */
+  send: (visit: ReminderVisit, text: string, kind: "ask" | "reminder") => Promise<{ success: boolean; reason?: string }>;
+  /** `asked` is set for the request to confirm, with the deadline it stated (null: none); without it, the reminder. */
   markSent: (visit: ReminderVisit, now: Date, asked?: { deadline: Date | null }) => Promise<void>;
   /** Stores the failed attempt on the visit. A failure here is ignored: it must not hide the send failure. */
   recordFailure: (visit: ReminderVisit, reason: string, now: Date) => Promise<void>;
@@ -139,91 +141,64 @@ function failure(visit: ReminderVisit, kind: ReminderFailureKind, reason: string
   return { appointmentId: visit.id, tenantId: visit.tenantId, kind, reason };
 }
 
-/**
- * What the reminder asks at the end: the confirmation text with its deadline, the soft request of an imported visit
- * (#219, D6: no deadline, no warning, never the business's confirmation text), or nothing.
- */
-type ConfirmRequest = "deadline" | "soft" | "none";
+const MINUTE_MS = 60_000;
 
-function reminderText(visit: ReminderVisit, request: ConfirmRequest, releaseInstant: Date | null): string {
+/**
+ * The message due now for a visit, or null. The request to confirm goes first; the reminder follows at its own time.
+ * `deadline` is the hour the request states: only when the visit can really be released then.
+ */
+type Due = { kind: "ask"; deadline: Date | null } | { kind: "reminder" };
+
+function dueMessage(visit: ReminderVisit, now: Date): Due | null {
   const t = visit.tenant;
-  const texts = customerTexts(t.messageLanguage);
-  const values = {
-    servicio: visit.productName,
-    fecha: clinicLongDate(visit.appointmentDate, t.messageLanguage, t.timeZone),
-    hora: clinicTime(visit.appointmentDate, t.messageLanguage, t.timeZone),
-    zona: timeZoneLabel(t.timeZone, t.messageLanguage),
-    negocio: t.name,
-    responsable: t.ownerName,
-    nombre: visit.customerName,
-    mascota: visit.petName,
-    ubicacion: placeText(visit, t.locationText),
-  };
-  const warn = (kind: string) => (problem: string) =>
-    console.warn(`[reminders] stored ${kind} text ignored (${problem}) for tenant ${visit.tenantId}; default used`);
-  // What the reminder asks at the end. With a deadline: the request and the notice of the release (two texts the
-  // business can write; a saved text that has the deadline itself is a whole message). Without one (an imported
-  // visit): the business's own request or the short default; never a deadline.
-  const asked =
-    request === "deadline"
-      ? confirmationSource(t.confirmationTemplate, t.deadlineNoticeTemplate, t.messageLanguage, (kind, problem) => warn(kind)(problem))
-      : request === "soft"
-        ? (() => {
-            const source = softConfirmRequest(t.confirmationTemplate, t.messageLanguage, warn("confirmation"));
-            return { source, namesVisit: hasVisitDetailTags(source) };
-          })()
-        : null;
-  const confirmationText = asked?.source ?? null;
-  // The deadline time exists only when the reminder states one (the "soft" request never does).
-  const withDeadline = releaseInstant ? { ...values, hora_limite: clinicTime(releaseInstant, t.messageLanguage, t.timeZone) } : values;
-  // A confirmation text that already names the visit (service, date or time) is the whole message: sending the
-  // reminder text above it repeats the same greeting and details. The default confirmation text is only the
-  // short request, so it is still added under the reminder.
-  if (confirmationText !== null && asked?.namesVisit) {
-    const body = renderTemplate(confirmationText, withDeadline);
-    const line = hasLocationTag(confirmationText) ? null : placeLine(visit, t.locationText, t.messageLanguage);
-    const placed = line ? withPlaceAfterDetails(confirmationText, body, line) : body;
-    return withBookedBy(withMinorsLine(placed, visit, t.minorsPolicy, t.messageLanguage), visit, t.messageLanguage);
+  // A visit that got the reminder is done: also one that got the single message used before the two were split.
+  if (visit.reminderSentAt) return null;
+  const imported = isImported(visit);
+  const timing = effectiveTiming(t);
+  // "Booked late" looks at when the visit got this time, not at when it was first booked (a moved visit).
+  const createdAt = imported ? visit.createdAt : visit.timeSetAt ?? visit.createdAt;
+  const plan = planVisit({
+    apptStart: visit.appointmentDate,
+    createdAt,
+    askLeadMinutes: timing.confirmationLeadMinutes,
+    reminderLeadMinutes: timing.reminderLeadMinutes,
+    deadlineMinutes: t.confirmationDeadlineMinutes,
+    confirmationRequired: t.confirmationRequired,
+    reminderEnabled: t.visitReminderEnabled !== false,
+    autoRelease: !imported && releasesAtDeadline(t),
+  });
+  // Confirmed by the customer (SI), the Confirmations tab or the Confirmar button in Citas: all three set
+  // customerConfirmedAt. The status is not used: the bot creates its bookings CONFIRMED before anyone confirms.
+  const isConfirmed = visit.customerConfirmedAt !== null;
+  // Imported after its request moment: not asked. After its reminder moment: nothing at all (isImportedLate).
+  const importedAfterRequest =
+    imported && visit.createdAt.getTime() > visit.appointmentDate.getTime() - timing.confirmationLeadMinutes * MINUTE_MS;
+
+  if (!isConfirmed && !visit.confirmationRequestedAt && !visit.autoReleasedAt && !importedAfterRequest && plan.askAt && now >= plan.askAt) {
+    if (imported || !releasesAtDeadline(t)) return { kind: "ask", deadline: null };
+    // A deadline is stated only if the customer can still answer in time; otherwise the request goes without it and
+    // the visit is never released (a late send used to ask for a "yes" before an hour already gone). Once the
+    // reminder is due, the reminder goes instead.
+    const deadline = askDeadline({ settings: t, appointmentDate: visit.appointmentDate, now, imported });
+    if (deadline || !plan.remindAt || now < plan.remindAt) return { kind: "ask", deadline };
   }
-  const reminderSource = usableTemplate(t.reminderTemplate, "reminder", texts.reminderTemplate, warn("reminder"));
-  // The business's own reminder text is sent as written: the default footer is only added under the default text.
-  const reminderIsCustom = Boolean(t.reminderTemplate?.trim()) && reminderSource !== texts.reminderTemplate;
-  const tail =
-    confirmationText !== null
-      ? renderTemplate(confirmationText, withDeadline)
-      : reminderIsCustom
-        ? null
-        : texts.plainFooter;
-  const head = renderTemplate(reminderSource, values);
-  // A text that places the address or video link itself (location tag) is left alone; otherwise it is added right
-  // after the visit details, and the request to reply stays last.
-  const placedByBusiness = hasLocationTag(reminderSource) || (confirmationText !== null && hasLocationTag(confirmationText));
-  const headWithPlace = placedByBusiness
-    ? head
-    : withLocation(withMeetingLink(head, visit, t.messageLanguage), visit, t.locationText, t.messageLanguage);
-  const full = tail === null ? headWithPlace : `${headWithPlace}\n\n${tail}`;
-  return withBookedBy(withMinorsLine(full, visit, t.minorsPolicy, t.messageLanguage), visit, t.messageLanguage);
+
+  if (!plan.remindAt || now < plan.remindAt) return null;
+  // Confirmed after the reminder moment: the reply to that "yes" just gave the visit's details.
+  if (visit.customerConfirmedAt && visit.customerConfirmedAt > plan.remindAt) return null;
+  // Asked just before the reminder moment (or after it): never two messages in a row.
+  if (visit.confirmationRequestedAt && visit.confirmationRequestedAt.getTime() > plan.remindAt.getTime() - MIN_MESSAGE_GAP_MINUTES * MINUTE_MS) return null;
+  // Still inside the time the customer was given to answer: the reminder waits for the confirmation.
+  const answerOpen =
+    !isConfirmed && !imported && releasesAtDeadline(t) && Boolean(visit.confirmationDeadlineAt && now < visit.confirmationDeadlineAt);
+  return answerOpen ? null : { kind: "reminder" };
 }
 
 async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps, dryRun: boolean, canSend: boolean): Promise<Outcome> {
   const t = visit.tenant;
   // An imported visit was already in the business's calendar: the job never cancels it (#219, D1). The team decides.
   const imported = isImported(visit);
-  const plan = planReminder({
-    apptStart: visit.appointmentDate,
-    // "Booked late" looks at when the visit got this time, not at when it was first booked (a moved visit).
-    createdAt: imported ? visit.createdAt : visit.timeSetAt ?? visit.createdAt,
-    leadMinutes: t.reminderLeadMinutes,
-    deadlineMinutes: t.confirmationDeadlineMinutes,
-    confirmationRequired: t.confirmationRequired,
-    autoRelease: t.autoReleaseEnabled !== false,
-  });
-  const deadline = releaseAt(visit.appointmentDate, t.confirmationDeadlineMinutes);
-  // Confirmed by the customer (SI), the Confirmations tab or the Confirmar button in Citas: all three set
-  // customerConfirmedAt. The status is not used: the bot creates its bookings CONFIRMED before anyone confirms.
   const isConfirmed = visit.customerConfirmedAt !== null;
-  // A confirmed visit still gets its reminder, but never the request to reply.
-  const asksToConfirm = plan.requestConfirmation && !isConfirmed;
 
   // Release: only past the deadline this customer was told, and only while the business asks to confirm. Changing
   // the settings never moves a stated deadline, and a visit with none is never released.
@@ -240,15 +215,14 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
       : { type: "released", failure: failure(visit, "cancellation_not_sent", "La cita se libero pero el aviso de cancelacion no se entrego") };
   }
 
-  // Reminder: due, not sent yet, and the visit has a reachable phone.
-  const due = now >= plan.sendAt;
-  if (visit.reminderSentAt || !due || !(plan.requestConfirmation || plan.sendPlain)) return { type: "none" };
-  // Imported after its reminder moment (#219, D2): no message, and reminderSentAt stays empty (it means "sent").
-  if (isImportedLate(visit, t.reminderLeadMinutes)) return { type: "none" };
+  const due = dueMessage(visit, now);
+  if (!due) return { type: "none" };
+  // Imported after its reminder moment (#219, D2): no message, and no mark (the marks mean "sent").
+  if (isImportedLate(visit, effectiveTiming(t).reminderLeadMinutes)) return { type: "none" };
   if (!visit.customerPhone) return { type: "skipped" };
 
-  // Ban-prevention gate: strict consent and opt-out. A blocked visit sends nothing and (since reminderSentAt
-  // stays null) is never released — it counts as confirmed.
+  // Ban-prevention gate: strict consent and opt-out. A blocked visit sends nothing and (since no deadline is stored)
+  // is never released — it counts as confirmed.
   const mode: MessagingPolicyMode = t.messagingPolicyMode === "ENFORCE" ? "ENFORCE" : "SHADOW";
   const consent = mayStartMessage({
     optedOutAt: visit.optedOutAt ?? null,
@@ -259,15 +233,17 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   });
   if (!consent.allowed) return { type: "blocked", shadow: consent.shadow };
 
-  // Quiet hours (business local clock): hold a night-time reminder for the morning when the visit allows it.
+  // Quiet hours (business local clock): hold a night-time message for the morning when the visit allows it.
   const localMin = minutesOfDay(clinicTimeOf(now, t.timeZone));
-  const minutesUntilAppt = Math.round((visit.appointmentDate.getTime() - now.getTime()) / 60000);
+  const minutesUntilAppt = Math.round((visit.appointmentDate.getTime() - now.getTime()) / MINUTE_MS);
+  // A request of a visit that releases cannot wait for the morning past its deadline.
+  const releaseMoment =
+    due.kind === "ask" && !imported && releasesAtDeadline(t) ? releaseAt(visit.appointmentDate, t.confirmationDeadlineMinutes) : null;
   if (
     shouldHoldForQuietHours({
       localMin,
       minutesUntilAppt,
-      // The soft request of an imported visit has no deadline: only the visit's own time limits the hold.
-      minutesUntilDeadline: asksToConfirm && !imported && releasesAtDeadline(t) ? Math.round((deadline.getTime() - now.getTime()) / 60000) : null,
+      minutesUntilDeadline: releaseMoment ? Math.round((releaseMoment.getTime() - now.getTime()) / MINUTE_MS) : null,
       quietStartMin: t.quietHoursStartMin ?? DEFAULT_QUIET_START_MIN,
       quietEndMin: t.quietHoursEndMin ?? DEFAULT_QUIET_END_MIN,
     })
@@ -276,34 +252,21 @@ async function processVisit(visit: ReminderVisit, now: Date, deps: ReminderDeps,
   }
 
   if (dryRun) {
-    return { type: "planned", action: { action: "remind", appointmentId: visit.id, confirmation: asksToConfirm, sendAt: plan.sendAt.toISOString() } };
+    return { type: "planned", action: { action: due.kind === "ask" ? "ask" : "remind", appointmentId: visit.id, confirmation: due.kind === "ask" } };
   }
 
   // Per-instance cap: spread sends across runs so the number never sends a burst.
   if (!canSend) return { type: "deferred" };
 
-  // A deadline is stated only if the customer can still answer in time; otherwise the plain reminder goes out and the
-  // visit is never released (a late send used to ask for a "yes" before an hour already gone).
-  const stated =
-    asksToConfirm && !imported && releasesAtDeadline(t)
-      ? answerDeadline({
-          now,
-          releaseAt: deadline,
-          timeZone: t.timeZone,
-          quietStartMin: t.quietHoursStartMin ?? DEFAULT_QUIET_START_MIN,
-          quietEndMin: t.quietHoursEndMin ?? DEFAULT_QUIET_END_MIN,
-        })
-      : null;
-  // The soft request (no deadline) is for an imported visit and for a business that chose not to release.
-  const request: ConfirmRequest = !asksToConfirm ? "none" : imported || !releasesAtDeadline(t) ? "soft" : stated ? "deadline" : "none";
-  const sent = await deps.send(visit, reminderText(visit, request, stated));
+  const text = due.kind === "ask" ? confirmationRequestText(visit, t, due.deadline) : visitReminderText(visit, t);
+  const sent = await deps.send(visit, text, due.kind);
   if (!sent.success) {
     // Nothing is marked or charged, so the next run retries.
     const reason = sent.reason ?? "Envio rechazado";
     await deps.recordFailure(visit, reason, now).catch(() => undefined);
     return { type: "failed", failure: failure(visit, "send_failed", reason) };
   }
-  await deps.markSent(visit, now, request === "none" ? undefined : { deadline: stated });
+  await deps.markSent(visit, now, due.kind === "ask" ? { deadline: due.deadline } : undefined);
   await deps.charge(visit.tenantId);
   return { type: "sent", shadowWouldBlock: consent.shadow };
 }

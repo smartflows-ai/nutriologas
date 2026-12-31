@@ -15,8 +15,11 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   if (rateLimited(`ask-confirm:${access.tenantId}`, REQUESTS_PER_MINUTE, 60_000)) return apiError("too_many_attempts", 429);
 
   const result = await requestConfirmation(params.id, access.tenantId);
-  if (result === "not_found") return apiError("appointment_not_found", 404);
-  if (result === "not_requestable") return apiError("confirmation_not_requestable", 409);
-  if (result === "send_failed") return apiError("confirmation_send_failed", 502);
-  return NextResponse.json({ ok: true });
+  if (result.status !== "sent") {
+    if (result.status === "not_found") return apiError("appointment_not_found", 404);
+    if (result.status === "not_requestable") return apiError("confirmation_not_requestable", 409);
+    return apiError("confirmation_send_failed", 502);
+  }
+  // The deadline the customer was told, so the screen says whether the visit will be released.
+  return NextResponse.json({ ok: true, releaseAt: result.deadline?.toISOString() ?? null });
 }

@@ -1,8 +1,9 @@
 // src/app/api/internal/bot/confirm/route.ts
 // POST: The customer answered a request to confirm. Body: { instance, customerPhone, text? }.
-// With text (the chat flow, before the agent): a clear "sí" confirms every visit that is waiting, unless we wrote
-// something else since we asked. Without text (the agent's confirm tool, an explicit request): the waiting visits, or
-// else the next unconfirmed one, so a customer who booked on the website can confirm before the reminder.
+// With text (the chat flow, before the agent): a clear "sí" confirms the visit that is waiting, unless we wrote
+// something else since our last automatic message. Without text (the agent's confirm tool, an explicit request): the
+// waiting visit, or else the next unconfirmed one, so a customer can confirm before being asked. With two or more
+// candidates nothing is confirmed: the customer is asked which one and answers with its number or "todas".
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { isInternalKeyValid, resolveBotTenant, ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
@@ -11,6 +12,7 @@ import { clinicLongDate, clinicTime, customerTexts, placeText, renderTemplate, u
 import { hasLocationTag } from "@/lib/reminder-template-rules";
 import { TENANT_PLACE_SELECT, markConfirmed, placeTextOf } from "@/lib/reminder-actions";
 import { confirmationState, pickVisitsToConfirm } from "@/lib/confirmation-state";
+import { isQuestionAbout, parseChoice, whichVisitQuestion, type ChoiceLabel } from "@/lib/confirmation-choice";
 import { isClearConfirmation } from "@/lib/confirmation-words";
 import { customerMeetUrl } from "@/lib/short-links";
 import { timeZoneLabel } from "@/lib/time-zones";
@@ -71,14 +73,50 @@ export async function POST(req: NextRequest) {
 
   const explicit = typeof text !== "string";
   const waiting = visits.filter((v) => confirmationState(v) === "waiting");
-  // Nothing waiting for an answer: a chat message goes to the bot agent as usual.
-  if (!explicit && waiting.length === 0) return Response.json({ handled: false });
-  if (!explicit && !isClearConfirmation(text)) return Response.json({ handled: false, awaiting: true });
 
-  const answeredSomethingElse =
-    !explicit &&
-    (await wroteSince(bot.tenantId, key, new Date(Math.max(...waiting.map((v) => v.confirmationRequestedAt!.getTime())))));
-  const picked = pickVisitsToConfirm(visits, { explicit, answeredSomethingElse });
+  const owner = await prisma.tenant.findUnique({ where: { id: bot.tenantId }, select: { messageLanguage: true } });
+  const choiceTexts = customerTexts(owner?.messageLanguage ?? "es");
+  // Who each visit is for is written only when it tells them apart.
+  const names = new Set(visits.map((v) => v.pet?.name ?? v.customerName ?? ""));
+  const labelOf = (v: (typeof visits)[number]): ChoiceLabel => ({
+    date: clinicLongDate(v.appointmentDate, owner?.messageLanguage ?? "es", bot.timeZone),
+    time: clinicTime(v.appointmentDate, owner?.messageLanguage ?? "es", bot.timeZone),
+    service: v.product.name,
+    who: names.size > 1 ? v.pet?.name ?? v.customerName : null,
+  });
+  const lastSaid = await prisma.whatsAppMessage.findFirst({
+    where: { tenantId: bot.tenantId, fromMe: true, remoteJid: { contains: key.slice(-10) } },
+    orderBy: { timestamp: "desc" },
+    select: { content: true },
+  });
+  // Is our last message the question, and is this its answer? It asks either about the waiting visits or about all.
+  const asked = [waiting, visits].find((list) => isQuestionAbout(lastSaid?.content, list.map(labelOf), choiceTexts));
+  const chosen = !explicit && asked ? parseChoice(text, asked.length) : null;
+
+  let picked: typeof visits;
+  if (chosen && asked) {
+    picked = chosen.map((i) => asked[i]);
+  } else {
+    // Nothing waiting for an answer: a chat message goes to the bot agent as usual.
+    if (!explicit && waiting.length === 0) return Response.json({ handled: false });
+    if (!explicit && !isClearConfirmation(text)) return Response.json({ handled: false, awaiting: true });
+    if (!explicit) {
+      // Our own reminder of another visit is not "something else": the newest automatic message counts.
+      const sent = await prisma.appointment.aggregate({
+        where: { tenantId: bot.tenantId, patientKey: key, deletedAt: null },
+        _max: { reminderSentAt: true, confirmationRequestedAt: true },
+      });
+      const since = Math.max(sent._max.reminderSentAt?.getTime() ?? 0, sent._max.confirmationRequestedAt?.getTime() ?? 0);
+      if (await wroteSince(bot.tenantId, key, new Date(since))) return Response.json({ handled: false, awaiting: true });
+    }
+    const candidates = pickVisitsToConfirm(visits, { explicit, answeredSomethingElse: false });
+    const open = explicit && waiting.length === 0 ? visits : candidates;
+    if (open.length > 1) {
+      const question = whichVisitQuestion(open.map(labelOf), choiceTexts);
+      return Response.json({ handled: true, confirmed: false, needsChoice: true, reply: question });
+    }
+    picked = candidates;
+  }
 
   const confirmed: typeof picked = [];
   for (const visit of picked) {

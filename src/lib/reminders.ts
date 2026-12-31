@@ -1,7 +1,7 @@
 // src/lib/reminders.ts
-// Pure scheduling rules for appointment reminders and auto-release. No I/O.
-// The reminder goes out `leadMinutes` before the visit, and the visit is released `deadlineMinutes` before it
-// when the customer has not answered SI. The time between the two is the customer's window to confirm.
+// Pure scheduling rules for appointment confirmation, reminders and auto-release. No I/O.
+// Two messages: the request to confirm, at the business's request time, and later the reminder. The visit is released
+// `deadlineMinutes` before it when the customer was told so and has not answered.
 
 import type { AppointmentStatus } from "@prisma/client";
 
@@ -20,54 +20,79 @@ export function reminderSendAt(apptStart: Date, leadMinutes: number): Date {
   return new Date(apptStart.getTime() - leadMinutes * MINUTE_MS);
 }
 
-export interface ReminderPlan {
-  /** Send the reminder with the confirmation request. */
-  requestConfirmation: boolean;
-  /** Send a plain reminder (no confirmation request, no release). */
-  sendPlain: boolean;
-  /** Time when the reminder is due. */
-  sendAt: Date;
-  /** Deadline after which the visit is released; null when no confirmation is requested. */
-  releaseAt: Date | null;
+/** A request and a reminder closer than this would reach the customer as two messages in a row. */
+export const MIN_MESSAGE_GAP_MINUTES = 30;
+
+const DEFAULT_REMINDER_AFTER_SPLIT = 120;
+const MAX_CONFIRMATION_LEAD = 10080;
+
+export interface TimingFacts {
+  confirmationRequired: boolean;
+  /** When the request to confirm goes out. Null or missing: the business never saved it (prisma/sql/48). */
+  confirmationLeadMinutes?: number | null;
+  reminderLeadMinutes: number;
 }
 
 /**
- * Decides what a visit gets.
- * - Confirmation on and the window (send to release) is at least MIN_ANSWER_MINUTES: request confirmation,
- *   release at the deadline if the customer does not answer SI.
- * - A visit booked after its reminder moment is due at once (its send time is the booking time).
- * - A visit booked late with no usable window counts as confirmed: nothing is sent, nothing is released.
- * - Otherwise, not booked late and at least MIN_ANSWER_MINUTES before the visit: plain reminder, no release.
+ * The two times of a business. One that asked to confirm before the messages were split has no request time saved: its
+ * request keeps the time of its single message and the reminder moves 2 hours before the visit, or to half of that time
+ * (in steps of 30 minutes) when the request goes out less than 4 hours before.
  */
-export function planReminder(input: {
+export function effectiveTiming(t: TimingFacts): { confirmationLeadMinutes: number; reminderLeadMinutes: number } {
+  if (t.confirmationLeadMinutes != null) {
+    return { confirmationLeadMinutes: t.confirmationLeadMinutes, reminderLeadMinutes: t.reminderLeadMinutes };
+  }
+  if (!t.confirmationRequired) {
+    return {
+      confirmationLeadMinutes: Math.min(t.reminderLeadMinutes + 1440, MAX_CONFIRMATION_LEAD),
+      reminderLeadMinutes: t.reminderLeadMinutes,
+    };
+  }
+  const half = Math.max(30, Math.floor(t.reminderLeadMinutes / 60) * 30);
+  return {
+    confirmationLeadMinutes: t.reminderLeadMinutes,
+    reminderLeadMinutes: t.reminderLeadMinutes >= 2 * DEFAULT_REMINDER_AFTER_SPLIT ? DEFAULT_REMINDER_AFTER_SPLIT : half,
+  };
+}
+
+export interface VisitPlan {
+  /** When the request to confirm is due; null when this visit is not asked. */
+  askAt: Date | null;
+  /** The deadline after which an unanswered request releases the visit; null when it releases nothing. */
+  releaseAt: Date | null;
+  /** When the reminder is due; null when this visit is not reminded. */
+  remindAt: Date | null;
+}
+
+/**
+ * What a visit gets and when.
+ * - Request: `askLeadMinutes` before the visit, or at once when the visit was booked (or moved) after that moment. It
+ *   needs MIN_ANSWER_MINUTES to answer: before the deadline with the release on, before the visit with it off.
+ * - Reminder: `reminderLeadMinutes` before the visit. A visit booked after that moment is not reminded.
+ */
+export function planVisit(input: {
   apptStart: Date;
   createdAt: Date;
-  leadMinutes: number;
+  askLeadMinutes: number;
+  reminderLeadMinutes: number;
   deadlineMinutes: number;
   confirmationRequired: boolean;
-  /** Release at the deadline (default true). Off: the request has no deadline, so no answer window is needed. */
+  /** The business sends the reminder (default true). */
+  reminderEnabled?: boolean;
+  /** Release at the deadline (default true). */
   autoRelease?: boolean;
-}): ReminderPlan {
-  const scheduled = reminderSendAt(input.apptStart, input.leadMinutes);
-  const bookedLate = input.createdAt.getTime() > scheduled.getTime();
-  const sendAt = bookedLate ? input.createdAt : scheduled;
-  const deadline = releaseAt(input.apptStart, input.deadlineMinutes);
-  const windowMs = deadline.getTime() - sendAt.getTime();
-
-  const timeLeftMs = input.apptStart.getTime() - sendAt.getTime();
-  // With the release off the request states no deadline: it only needs time before the visit, not an answer window.
-  if (input.confirmationRequired && input.autoRelease === false && timeLeftMs >= MIN_ANSWER_MINUTES * MINUTE_MS) {
-    return { requestConfirmation: true, sendPlain: false, sendAt, releaseAt: null };
-  }
-  if (input.confirmationRequired && input.autoRelease !== false && windowMs >= MIN_ANSWER_MINUTES * MINUTE_MS) {
-    return { requestConfirmation: true, sendPlain: false, sendAt, releaseAt: deadline };
-  }
-
-  // No usable window (or confirmation off). A visit just booked late is never reminded.
-  if (bookedLate) return { requestConfirmation: false, sendPlain: false, sendAt, releaseAt: null };
-
-  const sendPlain = timeLeftMs >= MIN_ANSWER_MINUTES * MINUTE_MS;
-  return { requestConfirmation: false, sendPlain, sendAt, releaseAt: null };
+}): VisitPlan {
+  const releases = input.confirmationRequired && input.autoRelease !== false;
+  const askMoment = reminderSendAt(input.apptStart, input.askLeadMinutes);
+  const askAt = input.createdAt > askMoment ? input.createdAt : askMoment;
+  const answerBy = releases ? releaseAt(input.apptStart, input.deadlineMinutes) : input.apptStart;
+  const asks = input.confirmationRequired && answerBy.getTime() - askAt.getTime() >= MIN_ANSWER_MINUTES * MINUTE_MS;
+  const remindMoment = reminderSendAt(input.apptStart, input.reminderLeadMinutes);
+  return {
+    askAt: asks ? askAt : null,
+    releaseAt: asks && releases ? answerBy : null,
+    remindAt: input.reminderEnabled === false || input.createdAt > remindMoment ? null : remindMoment,
+  };
 }
 
 /**

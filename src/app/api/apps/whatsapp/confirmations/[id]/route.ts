@@ -66,7 +66,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
           confirmedTemplate: true,
           confirmedNoticeEnabled: true,
           minorsPolicy: true,
-          reminderLeadMinutes: true,
+          reminderLeadMinutes: true, confirmationLeadMinutes: true,
           confirmationRequired: true,
           autoReleaseEnabled: true,
           remindersResumedAt: true,

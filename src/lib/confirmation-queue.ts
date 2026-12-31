@@ -1,15 +1,15 @@
 // src/lib/confirmation-queue.ts
 // Ticket #219: the visits of the Confirmations tab and what each row may do. Pure rules: no database, no network.
-// - A visit that is not imported is listed as before (AWAITING_CONFIRMATION): reminder sent, nobody confirmed, not
+// - A visit that is not imported is listed while it waits (AWAITING_CONFIRMATION): request sent, nobody confirmed, not
 //   released. It shows its deadline and may be released now.
-// - An imported visit is never cancelled by the app (D1). It is listed once its reminder went out, or when it was
+// - An imported visit is never cancelled by the app (D1). It is listed once a message went out, or when it was
 //   imported after its reminder moment and so got no message (D2). "Liberar ahora" sends the text "cancelled for lack
 //   of confirmation", so it is offered only when the patient got a message AND the business asks to confirm (arch,
 //   8-dic; `confirmationRequired` of today, an accepted approximation if the setting changed after the send).
 import { releasesAtDeadline } from "@/lib/notice-switches";
 import { expiredWhilePaused } from "@/lib/reminder-pause";
 import type { AppointmentStatus, Prisma } from "@prisma/client";
-import { AWAITING_CONFIRMATION } from "@/lib/reminders";
+import { AWAITING_CONFIRMATION, effectiveTiming } from "@/lib/reminders";
 import { IMPORT_CHANNEL, isImported, isImportedLate } from "@/lib/calendar-import-rule";
 
 /** Imported, active, not confirmed, not released, and no message went out. `queueEntry` keeps the late ones only. */
@@ -54,6 +54,8 @@ export interface QueueVisit {
 
 export interface QueueTenant {
   readonly reminderLeadMinutes: number;
+  /** prisma/sql/48; missing: never saved (effectiveTiming). */
+  readonly confirmationLeadMinutes?: number | null;
   readonly confirmationRequired: boolean;
   /** Release at the deadline (Tenant.autoReleaseEnabled). Missing counts as on. */
   readonly autoReleaseEnabled?: boolean;
@@ -86,5 +88,5 @@ export function queueEntry(visit: QueueVisit, tenant: QueueTenant): QueueEntry |
   if (asked) return { imported: true, note: "imported_asked", canRelease: tenant.confirmationRequired };
   if (visit.reminderSentAt !== null) return { imported: true, note: "imported_plain", canRelease: false };
   // Not sent yet: listed only when no message will come (imported after its reminder moment).
-  return isImportedLate(visit, tenant.reminderLeadMinutes) ? { imported: true, note: "imported_no_message", canRelease: false } : null;
+  return isImportedLate(visit, effectiveTiming(tenant).reminderLeadMinutes) ? { imported: true, note: "imported_no_message", canRelease: false } : null;
 }

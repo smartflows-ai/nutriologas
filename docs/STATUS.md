@@ -2,6 +2,15 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: request to confirm and reminder as two messages (2026-12-31, branch `feat/confirmacion-separada`, not committed)
+- Order: verified backup, `prisma/sql/48-confirmation-lead/up.sql`, then merge (deploys). Rollback: `before-revert.sql`, revert the code, `down.sql`.
+- SQL 48 also adds `tenants.visitReminderEnabled` (switch of the reminder, default true); same `up.sql`, no extra step.
+- n8n (optional, pasted by hand; nothing is required): add to the `confirm_appointment` tool description "If it brings needsChoice true, nothing was confirmed: send its reply to the customer exactly as written, without changing or adding words." Already in the local workflow file.
+- Seen while testing, not from this change: in Citas, list view, "Todas las fechas" shows the selected month only; very light tenant colors make icons and checkbox marks hard to see.
+- [ ] Tell the owners that confirm: they start sending two messages per visit without changing anything.
+- [ ] A real test visit with the team's own number before relying on it.
+- Known: a derived reminder 2 h before an early visit can fall in the quiet hours; it goes when they end, or not at all if the visit already started. The screen reports it on the next save of the times.
+
 ### Pending: release handled chats, hand-off closing and person-handled items (2026-12-30, branch `feat/whatsapp-desasignar-chat`)
 - App: no schema and no new environment variable. Rollback: revert the PR (chats already released stay unassigned).
 - [ ] Deploy (merge of the PR; the owner decides).

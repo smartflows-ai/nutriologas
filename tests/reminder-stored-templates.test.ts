@@ -166,14 +166,14 @@ test("the English label of the name tag is accepted too", () => {
 });
 
 test("a reminder with [Nombre] and no customer name goes out with no bracket", async () => {
-  const v = visit({ reminderTemplate: "Hola [Nombre], recordatorio de [Servicio] el [Fecha] a las [Hora]." });
+  const v = visit({ reminderTemplate: "Hola [Nombre], recordatorio de [Servicio] el [Fecha] a las [Hora].", confirmationRequired: false });
   const text = await sentText({ ...v, customerName: null });
   assert.equal(text.includes("["), false, text);
   assert.match(text, /^Hola, recordatorio/);
 });
 
 test("a reminder with [Nombre] uses the customer's first name when there is one", async () => {
-  const v = visit({ reminderTemplate: "Hola [Nombre], recordatorio de [Servicio]." });
+  const v = visit({ reminderTemplate: "Hola [Nombre], recordatorio de [Servicio].", confirmationRequired: false });
   const text = await sentText({ ...v, customerName: "Juan Perez" });
   assert.match(text, /^Hola Juan, recordatorio/);
 });

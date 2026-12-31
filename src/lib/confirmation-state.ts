@@ -3,7 +3,9 @@
 // Three stored facts decide it, never `status` (the bot books CONFIRMED before anyone answers) and never
 // `reminderSentAt` (a plain reminder also sets it).
 import { clinicTimeOf } from "@/lib/clinic-time";
-import { isWithinQuietHours, minutesOfDay } from "@/lib/wa-pacing";
+import { DEFAULT_QUIET_END_MIN, DEFAULT_QUIET_START_MIN, isWithinQuietHours, minutesOfDay } from "@/lib/wa-pacing";
+import { releaseAt } from "@/lib/reminders";
+import { releasesAtDeadline } from "@/lib/notice-switches";
 
 export type ConfirmationState = "confirmed" | "waiting" | "not_asked" | "released";
 
@@ -52,6 +54,34 @@ export function answerDeadline(input: {
     if (awake >= MIN_REAL_ANSWER_MINUTES) return input.releaseAt;
   }
   return null;
+}
+
+/**
+ * The deadline a request to confirm states, for the job and the button alike: only when the visit really can be
+ * released. Never for an imported visit, with the release off, or when the customer could not answer in time.
+ */
+export function askDeadline(input: {
+  settings: {
+    confirmationRequired: boolean;
+    autoReleaseEnabled?: boolean | null;
+    confirmationDeadlineMinutes: number;
+    timeZone: string;
+    quietHoursStartMin?: number | null;
+    quietHoursEndMin?: number | null;
+  };
+  appointmentDate: Date;
+  now: Date;
+  imported: boolean;
+}): Date | null {
+  const t = input.settings;
+  if (input.imported || !releasesAtDeadline(t)) return null;
+  return answerDeadline({
+    now: input.now,
+    releaseAt: releaseAt(input.appointmentDate, t.confirmationDeadlineMinutes),
+    timeZone: t.timeZone,
+    quietStartMin: t.quietHoursStartMin ?? DEFAULT_QUIET_START_MIN,
+    quietEndMin: t.quietHoursEndMin ?? DEFAULT_QUIET_END_MIN,
+  });
 }
 
 /**

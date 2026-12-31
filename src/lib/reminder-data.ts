@@ -16,14 +16,14 @@ import { customerMeetUrl } from "@/lib/short-links";
 import { usableTimeZone } from "@/lib/tenant-time-zone";
 import { safeAgeOfRow } from "@/lib/age-account";
 
-export const LOOKAHEAD_HOURS = 96; // covers reminders up to 72 h before a visit, plus a day of margin
+export const LOOKAHEAD_HOURS = 192; // covers requests up to 7 days before a visit, plus a day of margin
 
 export const realReminderDeps: ReminderDeps = {
   // The strict-consent and quiet-hours gate ran in reminder-run before this call, so consent is passed as given and
   // the send is marked urgent: reminder-run already decided it cannot wait for the morning (the visit or its
   // confirmation deadline comes first). Without it the service held it again and it went out after the deadline
   // or after the visit (QA 2026-11-20).
-  send: (visit, text) =>
+  send: (visit, text, kind) =>
     sendWhatsAppMessage({
       tenantId: visit.tenantId,
       to: visit.customerPhone as string,
@@ -31,19 +31,22 @@ export const realReminderDeps: ReminderDeps = {
       purpose: "TRANSACTIONAL",
       consent: "YES",
       urgent: true,
-      idempotencyKey: visitSendKey("reminder", visit),
+      // The request shares its key with the "Pedir confirmación" button, so the customer never gets it twice.
+      idempotencyKey: visitSendKey(kind, visit),
     }),
   // Only the time the message named: a visit moved while it was being sent keeps its reset marks.
   markSent: async (visit, now, asked) => {
     await prisma.appointment.updateMany({
-      where: { id: visit.id, appointmentDate: visit.appointmentDate, deletedAt: null },
+      // A request already marked by the button keeps its own deadline.
+      where: { id: visit.id, appointmentDate: visit.appointmentDate, deletedAt: null, ...(asked ? { confirmationRequestedAt: null } : {}) },
       data: sentState(now, asked),
     });
   },
   recordFailure: async (visit, reason, now) => {
     try {
-      await prisma.appointment.update({
-        where: { id: visit.id },
+      // Not on a visit marked meanwhile: "Pedir confirmación" pressed at the same moment already delivered it.
+      await prisma.appointment.updateMany({
+        where: { id: visit.id, tenantId: visit.tenantId, deletedAt: null, confirmationRequestedAt: visit.confirmationRequestedAt },
         data: failedSendState(visit.reminderAttempts, reason, now),
       });
     } catch (error: unknown) {
@@ -127,7 +130,9 @@ export async function loadReminderVisits(now: Date, appointmentId?: string): Pro
           messageLanguage: true,
           timeZone: true,
           reminderLeadMinutes: true,
+          confirmationLeadMinutes: true,
           confirmationRequired: true,
+          visitReminderEnabled: true,
           autoReleaseEnabled: true,
           remindersResumedAt: true,
           confirmationDeadlineMinutes: true,
