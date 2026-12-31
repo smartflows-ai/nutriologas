@@ -53,7 +53,8 @@ Convenciones:
 | Agenda | Lista de espera y reportes de asistencia (P) | Todos |
 | Agenda | Grupos y cupos: varias personas por salida o clase (P) | Todos |
 | WhatsApp | Pedir reseña de Google después de la visita (P) | Todos |
-| Ventas | Ofertas y cupones (P) | Todos |
+| Ventas | Ofertas en productos y servicios: precio especial con fechas (P). Extra movible, ver sección 3.1 | Todos |
+| Ventas | Cupones (P) | Todos |
 | Dashboard | Gráficas por periodo (en rama `feat/dashboard-por-vertical`) | Todos |
 | Equipo y Newy AI | 2 usuarios, USD 25 de crédito al mes | Todos |
 
@@ -80,7 +81,7 @@ Los extras se venden en **packs**, más la multimedia suelta. Un cliente de Star
 | **Comunicación** | Recordatorios, confirmación de asistencia, mensajes personalizados | Reseñas por WhatsApp | WhatsApp | Todos |
 | **Calendario** | Integración con Google u Outlook (Outlook apagado en la tienda), colores de citas, espacios compartidos | Lista de espera y reportes, grupos y cupos, agenda por profesional | Reservas | Todos |
 | **Pacientes y clientes** | Historial; perfiles de pacientes | Hospedaje (veterinaria y mascotas) | Reservas | Todos (perfiles: salud) |
-| **Marketing y reportes** | Campañas sociales; gráficas del dashboard (en rama) | Anuncios y promociones, seguimientos, ofertas y cupones | Meta o WhatsApp según la función | Todos |
+| **Marketing y reportes** | Campañas sociales; gráficas del dashboard (en rama) | Anuncios y promociones, seguimientos, ofertas (también suelta), cupones | Meta o WhatsApp según la función | Todos |
 | **Cobros** (todo pendiente, no se vende aún) | Ninguna | Anticipos, facturación CFDI | Pasarela de pago | Todos |
 | **Multimedia de WhatsApp** (suelta) | Ver y ocultar archivos | | WhatsApp | Todos |
 | Usuario extra | Límite por plan construido | | | Todos |
@@ -100,6 +101,30 @@ Un pack pendiente completo no se ofrece. Las funciones siguen en el paquete de l
 | Precio cobrado por visita | Por definir | Todos | Ver "Registrar lo cobrado por cita". |
 | Importar contactos | Por definir | Todos | |
 | Importar citas de Outlook | Por definir | Todos | Hoy solo Google. |
+
+### 3.1 Ofertas en productos y servicios (P)
+
+El dueño pone un precio especial a un producto o servicio, con fecha de inicio y de fin. No es un cupón (un código que el cliente escribe) ni un anuncio (un mensaje que se envía a clientes): esos van aparte.
+
+**Plan:** Plus. **Extra:** sí, dentro del pack "Marketing y reportes" y también suelta, desde Start. **Giros:** todos.
+
+**Moverla entre planes:** es una función propia en el registro (`src/lib/capabilities.ts`, id `offers`), con su plan mínimo y su pack como datos. Cambiarla de plan o de pack es cambiar ese dato, sin tocar pantallas ni rutas, siempre que todas pregunten al registro y ninguna compare el nombre del plan. Necesita la fase 1 (`enforcedPlan`, `pack` y permisos en `tenant_grants`).
+
+- Al bajarla de plan, más negocios la ven; no hay que migrar nada.
+- Al subirla de plan, quien ya la usaba la conserva con un permiso `LEGACY`.
+- Sin plan ni extra: las ofertas dejan de mostrarse y de cobrarse, se venden a precio normal y no se borran.
+
+**Reglas**
+
+- Solo para artículos con precio fijo o "desde". "A valorar" no lleva oferta.
+- Un artículo que se pasa a una persona sin dar detalles no muestra oferta; en "Informar y pasar" sí.
+- El precio de oferta es menor que el normal. Fuera de las fechas vuelve solo el precio normal.
+- Las fechas son las del negocio (`Tenant.timeZone`).
+- El servidor calcula el precio vigente en un solo lugar, y lo usan el sitio, el carrito, el cobro, el bot y Newy AI.
+- El bot solo dice las ofertas que vienen en el catálogo, con su vigencia. No inventa descuentos ni negocia.
+- Una cita o un pedido ya hecho conserva el precio con el que se hizo. Para las citas depende de "Registrar lo cobrado por cita" (sección 3).
+
+**Qué pide construir:** cambio de base de datos (precio de oferta, inicio y fin), con SQL manual antes que el código; formulario de producto y servicio; etiqueta "Oferta" y precio anterior en el sitio; cobro; catálogo del bot y una línea en su prompt.
 
 ## 4. Revisión por giro
 
@@ -162,7 +187,8 @@ Fuera de este documento: cobro automático de extras con Stripe, subida de preci
 
 - La página de precios dice "Sin historial de conversaciones" en Start, pero todos ven el panel de chats. Decisión tomada: Start conserva el panel y se quita esa línea.
 - El formulario de servicio pide "capacidad" y la guarda, pero la agenda no la usa.
-- Precios de cada pack y de cada extra.
+- Precios de cada pack y de cada extra, incluida la oferta suelta.
+- Ofertas: ¿se aplican por artículo o también a una categoría completa?
 - Fecha de subida de precios de los paquetes.
 
 ## Verificación (cuando se implemente)
