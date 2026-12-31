@@ -1184,3 +1184,10 @@ Consequences: no SQL. `syncCalendarConfirmed` no longer leaves on an imported Go
 - Trigger (developer, seen in production after #256): the card sat at the end of `/admin/negocio`, under the page's "Guardar Cambios", and saved on every choice. Two ways to save on one screen confused, looked wrong and read worse.
 - Decision: D7 reversed by the developer on 2026-12-23: it goes back to Apps → Google, because two ways to save on one screen confuse. The window of the Google card holds everything #256 added (preview, 11 colors, both switches, "Pintar mis citas por venir"); `?cancelSettings=1` opens it and the agenda's icon links there; the business page has nothing of it. The window is titled "Colores de citas", like its button (developer, same day).
 - Consequences: `src/lib/business-colors-link.ts` deleted; the "connect Google" and read-only views had no way in (the button is on the Google card only and Apps is ADMIN only) and were removed with their texts (`colorsSection`, `colorsSectionDesc`, `noGoogleText`, `noGoogleLink`, `readOnlyText`); any answer of the settings route but the settings shows the load error. No SQL and no server route changed. The admin frame fix of #257 stays.
+
+## 2026-12-30 — Claude — Handled chats are released; the hand-off message ends there; "inform, then pass" informs (PR #268)
+
+- Trigger (owner): no screen could unassign a chat once handled; the bot asked "anything else?" while paused; the catalog list left out items a person handles.
+- Decisions (owner): "Marcar atendido" leaves the chat unassigned, and the owner can change or release an assignee from a chat with no open request. A hand-off that pauses the bot ends the message. Items a person handles are listed, and a named one in "inform, then pass" gets price and description.
+- Consequences: the next request of a released contact goes to the queue, not to the same person, and a release has no undo. Only that button releases. No schema change; two prompt lines in n8n.
+- Open: the model's replies were not tested. Whether "Marcar atendido" should also drop the messages written during the pause was proposed and not decided.

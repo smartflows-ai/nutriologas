@@ -2,6 +2,8 @@
 
 Flujo: **NewAigent - WhatsApp Bot (Chat)**, nodo **Bot Agent**, mensaje de sistema, sección "TRASPASO A UNA PERSONA (OBLIGATORIO)". Lo pega el dueño a mano. Stage no cambia.
 
+**Estado:** pegado en producción el 2026-12-30. Falta la prueba por WhatsApp.
+
 Agregar estas dos líneas después de "Si request_human_help responde raised: false, no digas que una persona dara seguimiento: sigue atendiendo tu.":
 
 ```

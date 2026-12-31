@@ -5,8 +5,8 @@
 ### Pending: release handled chats, hand-off closing and person-handled items (2026-12-30, branch `feat/whatsapp-desasignar-chat`)
 - App: no schema and no new environment variable. Rollback: revert the PR (chats already released stay unassigned).
 - [ ] Deploy (merge of the PR; the owner decides).
-- [ ] n8n by hand: `n8n/docs/cambios-n8n-2026-12-30-cierre-traspaso-y-catalogo.md` (two prompt lines; the production flow did not have them when the PR was opened).
-- [ ] WhatsApp test after both: the three messages of that document. The model's replies were not tested before the PR.
+- [x] n8n: pasted by the owner on 2026-12-30. Checked read only: the 61 nodes of the new version match the local copy with both lines. Delivery: `n8n/docs/cambios-n8n-2026-12-30-cierre-traspaso-y-catalogo.md`.
+- [ ] WhatsApp test: the three messages of that document (the third one needs the deploy). The model's replies were not tested before the PR.
 - QA before the PR, local environment only: chat state 456 checks and browser 240 checks over the 8 verticals, on the release change; the later reply changes have unit tests only.
 
 ### Pending: bot model Gemini 3.7 Flash to 3.8 Flash (2026-12-30, branch `docs/bot-gemini-3-8`, issue #264; deadline 2027-01-28)
