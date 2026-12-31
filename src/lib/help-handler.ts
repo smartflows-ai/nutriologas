@@ -11,7 +11,7 @@ import { raiseHelpOnChat, type HelpChatRow, type HelpTenant } from "@/lib/help-r
 import { HELP_CHAT_SELECT, HELP_TENANT_SELECT, realHelpDeps } from "@/lib/help-data";
 import { personRequestAllowed } from "@/lib/help-person-check";
 import { askedItemId, needsStaff } from "@/lib/item-handoff";
-import { alreadyOpenBody, alreadyRaisedBody, requestAlreadyOpen, serverReasonOpen } from "@/lib/help-already-raised";
+import { alreadyOpenBody, alreadyRaisedBody, raisedBody, requestAlreadyOpen, serverReasonOpen } from "@/lib/help-already-raised";
 
 // Reasons only the server raises. "opted_out" comes from the inbound detection in whatsapp/sync, which also records
 // the opt-out; raised by the bot it would show "Pidió no recibir mensajes" without any opt-out behind it (QA 2026-11-20).
@@ -54,8 +54,8 @@ export async function handleHelpRequest(req: NextRequest, defaultReason: HelpRea
   if (result.status === "not_requested") return Response.json({ raised: false, reason: "not_requested" });
   if (result.status === "tenant_missing") return Response.json({ error: "Tenant not found" }, { status: 404 });
   // Ticket #143: the request was already open (the n8n guard raised it first): say so, instead of a bare raised: false.
-  if (result.alreadyOpen) return Response.json(alreadyOpenBody(result.paused));
-  return Response.json({ raised: result.raised, paused: result.paused, notified: result.notified });
+  if (result.alreadyOpen) return Response.json(alreadyOpenBody(result.paused, reason));
+  return Response.json(raisedBody(reason, result));
 }
 
 /** Who the help request is about: the contact's phone and the JIDs the webhook sent. */

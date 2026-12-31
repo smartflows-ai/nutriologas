@@ -87,7 +87,7 @@ test("a reason that hits the whole business is quiet while another chat was told
 
 test("marking handled turns the bot back on when a hand-off paused it, and a person writing keeps it paused", () => {
   const action = read("src/app/api/apps/whatsapp/chats/[id]/help/route.ts");
-  assert.ok(action.includes("resumeBotPatch(chat.botPausedReason)"));
+  assert.ok(action.includes("handledPatch(chat.botPausedReason)"));
   assert.ok(/botEnabled: true,\s*botPausedReason: true/.test(action), "the screen needs the bot state back to update at once");
   assert.ok(read("src/app/api/apps/whatsapp/chats/[id]/send/route.ts").includes("ownerTookOverPatch(chat.botPausedReason, chat.helpPriority > 0)"));
   assert.ok(read("src/app/api/internal/whatsapp/sync/route.ts").includes("ownerTookOverPatch(chat.botPausedReason, chat.helpPriority > 0 && !unanswered)"));

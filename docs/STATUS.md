@@ -2,6 +2,13 @@
 
 > Movido desde `CLAUDE.md` el 2026-11-20 para que no se cargue en cada mensaje. No lo lee Claude por sí solo: ábrelo cuando la tarea toque pendientes, producción o QA.
 
+### Pending: release handled chats, hand-off closing and person-handled items (2026-12-30, branch `feat/whatsapp-desasignar-chat`)
+- App: no schema and no new environment variable. Rollback: revert the PR (chats already released stay unassigned).
+- [ ] Deploy (merge of the PR; the owner decides).
+- [ ] n8n by hand: `n8n/docs/cambios-n8n-2026-12-30-cierre-traspaso-y-catalogo.md` (two prompt lines; the production flow did not have them when the PR was opened).
+- [ ] WhatsApp test after both: the three messages of that document. The model's replies were not tested before the PR.
+- QA before the PR, local environment only: chat state 456 checks and browser 240 checks over the 8 verticals, on the release change; the later reply changes have unit tests only.
+
 ### Pending: bot model Gemini 3.7 Flash to 3.8 Flash (2026-12-30, branch `docs/bot-gemini-3-8`, issue #264; deadline 2027-01-28)
 - Delivery for the owner to paste by hand (agents never write to n8n): `n8n/docs/cambios-n8n-2026-12-30-gemini-3-8.md`. Copy-paste steps outside the repo in `~/.n8n-backups/paste-2026-12-30-gemini-3-8/` (bot production, bot Stage, social campaigns). The local JSON copies in `n8n/workflows/` (git-ignored) already carry the change. Order: Stage bot, production bot, social campaigns. Rollback is 3.7 for the bot until 2027-01-28.
 - Catalog on 2026-12-30: `google/gemini-3.7-flash` 0.75 / 3.75 USD per 1M tokens (its `:batch` variant is 0.375 / 1.875); `google/gemini-3.8-flash` 0.825 / 4.125, no expiry published. Not tested with the bot flow yet.

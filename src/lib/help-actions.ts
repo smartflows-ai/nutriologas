@@ -19,8 +19,8 @@ export function takePatch(userId: string, now: Date, botEnabled: boolean) {
 }
 
 /**
- * Clears the help state and remembers when. Who is in charge of the chat stays, so the next request goes to the same
- * person. Without the time, a chat marked handled with no reply (the customer's message still the last one) was
+ * Clears the help state and remembers when. It does not touch who is in charge: only the "Marcar atendido" button
+ * releases the chat (handledPatch). Without the time, a chat marked handled with no reply (the customer's message still the last one) was
  * flagged "unanswered" again by the next 15-minute run, and the alert came back every time.
  */
 export function resolvePatch(now: Date = new Date()) {
@@ -64,6 +64,14 @@ function isHandoffPause(botPausedReason: string | null | undefined): boolean {
 /** Marking a chat handled turns the bot back on only when the hand-off paused it; the owner's own pause stays. */
 export function resumeBotPatch(botPausedReason: string | null | undefined): { botEnabled: true; botPausedReason: null } | Record<string, never> {
   return isHandoffPause(botPausedReason) ? { botEnabled: true, botPausedReason: null } : {};
+}
+
+/**
+ * The "Marcar atendido" button: the request is closed, nobody stays in charge (the next request goes to the queue)
+ * and the bot comes back if the hand-off paused it.
+ */
+export function handledPatch(botPausedReason: string | null | undefined, now: Date = new Date()) {
+  return { ...resolvePatch(now), ...assignPatch(null, now), ...resumeBotPatch(botPausedReason) };
 }
 
 /**

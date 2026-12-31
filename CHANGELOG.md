@@ -5,6 +5,11 @@ All notable changes to NewAigent are documented here.
 ## [Unreleased]
 
 ### Changed
+- **WhatsApp chats: marking a chat handled releases it**. "Marcar atendido" now leaves the chat unassigned, so the next request of that contact goes to the queue instead of the same person. A chat with someone in charge and no open request shows the owner an "Asignar a" row to change or release that person. The assignment notice only speaks of chats that still need help. No schema or n8n change.
+- **WhatsApp bot: the hand-off message ends there**. When a request pauses the bot, the answer of `request_human_help` tells the agent not to ask "is there anything else?" or offer help meanwhile, since it will not answer. The chat workflow prompt needs the matching line, pasted in n8n by hand (pending, `n8n/docs/cambios-n8n-2026-12-30-cierre-traspaso-y-catalogo.md`).
+- **Items a person handles: "inform, then pass" now informs**. A customer who names one gets its price and description before the line that says a person takes over; "pass without details" is unchanged. The chat prompt also needs a line so the catalog list includes these items, pasted in n8n by hand (pending, `n8n/docs/cambios-n8n-2026-12-30-cierre-traspaso-y-catalogo.md`).
+
+### Changed
 - **WhatsApp bot and social campaigns: model change to Gemini 3.8 Flash** (production bot and social campaigns changed in n8n on 2026-12-30; Stage still pending; delivery `n8n/docs/cambios-n8n-2026-12-30-gemini-3-8.md`). Gemini 3.7 Flash (bot) expires on 2027-01-28, and Gemini 2.5 Flash is no longer listed on OpenRouter (Stage bot and social campaigns).
 - **Newy AI screen (`/admin/asistente`), redesigned** (PR #265, deployed 2026-12-30; deploy guide `docs/deploy/asistente.md`). Rows of what needs attention today and suggested questions that follow the business type and what it has turned on; flat centred chat; the conversation is kept in the browser tab and cleared on sign-out; full height on phones. The closed phone menu no longer takes focus, and a long business name no longer pushes its close button out.
 

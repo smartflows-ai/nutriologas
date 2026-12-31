@@ -7,7 +7,7 @@
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/permission-guard";
 import { apiError } from "@/lib/api-errors";
-import { assignPatch, canAssignHelp, reactivateMessagingPatch, resolvePatch, resumeBotPatch, takePatch } from "@/lib/help-actions";
+import { assignPatch, canAssignHelp, handledPatch, reactivateMessagingPatch, takePatch } from "@/lib/help-actions";
 
 const CHAT_SELECT = {
   id: true,
@@ -48,8 +48,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   } else if (action === "take") {
     data = takePatch(userId, new Date(), chat.botEnabled);
   } else if (action === "resolve") {
-    // Handled: if the hand-off is what paused the bot, the bot answers this contact again.
-    data = { ...resolvePatch(), ...resumeBotPatch(chat.botPausedReason) };
+    // Handled: the chat is released, and if the hand-off is what paused the bot, the bot answers this contact again.
+    data = handledPatch(chat.botPausedReason);
   } else {
     if (!canAssignHelp(access.role)) return apiError("forbidden", 403);
     const assigneeId = body?.assigneeId;

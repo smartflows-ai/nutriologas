@@ -2,7 +2,7 @@
 // Each action returns the fields to write; the route only hands them to Prisma.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answeredPatch, assignPatch, canAssignHelp, ownerTookOverPatch, resolvePatch, resumeBotPatch, takePatch } from "../src/lib/help-actions";
+import { answeredPatch, assignPatch, canAssignHelp, handledPatch, ownerTookOverPatch, resolvePatch, resumeBotPatch, takePatch } from "../src/lib/help-actions";
 
 const NOW = new Date("2026-11-18T16:00:00.000Z");
 
@@ -96,4 +96,22 @@ test("once the request is closed, a person writing turns the hand-off pause into
 test("a pause that came from taking the chat is lifted when it is marked handled, and becomes 'a person is writing' when a person writes", () => {
   assert.deepEqual(resumeBotPatch("taken"), { botEnabled: true, botPausedReason: null });
   assert.deepEqual(ownerTookOverPatch("taken"), { botPausedReason: "owner_reply" });
+});
+
+test("the Mark handled button closes the request and releases the chat", () => {
+  assert.deepEqual(handledPatch("person_requested", NOW), {
+    ...resolvePatch(NOW),
+    assignedToId: null,
+    helpAssignedAt: null,
+    botEnabled: true,
+    botPausedReason: null,
+  });
+});
+
+test("releasing a handled chat keeps the owner's own pause and an opt-out", () => {
+  for (const reason of ["manual", "owner_reply", "opted_out", null]) {
+    const patch = handledPatch(reason, NOW);
+    assert.equal(patch.assignedToId, null, String(reason));
+    assert.equal("botEnabled" in patch, false, String(reason));
+  }
 });

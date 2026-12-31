@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { askedItemId, handlingOf, hidesDetails, matchStaffItem, needsStaff, redactForBot } from "../src/lib/item-handoff";
+import { readFileSync } from "node:fs";
 import { staffReplyText } from "../src/lib/item-handoff-text";
 
 const item = (id: string, name: string, botHandling: string = "AUTO") => ({ id, name, botHandling });
@@ -100,4 +101,20 @@ test("item_inquiry without a product id is not a question about an item", () => 
   assert.equal(askedItemId(""), null);
   assert.equal(askedItemId(42), null);
   assert.equal(askedItemId("prod_1"), "prod_1");
+});
+
+test("inform-then-pass gives the price and the description before saying a person takes over", () => {
+  assert.equal(
+    staffReplyText("es", "Brackets", "staff", { priceText: "$900", description: " Metálicos o estéticos.\nIncluye ajustes. " }),
+    "*Brackets*: $900\nMetálicos o estéticos.\nIncluye ajustes.\n\nSobre *Brackets*, una persona del equipo te atenderá por este chat.",
+  );
+  assert.equal(
+    staffReplyText("en", "Braces", "staff", { priceText: "$900", description: null }),
+    "*Braces*: $900\n\nAbout *Braces*, someone from the team will help you in this chat.",
+  );
+});
+
+test("bot/context adds the details only to an item that does not hide them", () => {
+  const route = readFileSync("src/app/api/internal/bot/context/route.ts", "utf8");
+  assert.match(route, /hidesDetails\(asked\)\s*\?\s*undefined/);
 });
