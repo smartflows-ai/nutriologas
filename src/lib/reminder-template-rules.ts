@@ -111,6 +111,14 @@ function locationTags(template: string): string[] {
 const VISIT_DETAIL_KEYS = new Set(["servicio", "fecha", "hora"]);
 
 /** True when the text names the visit itself (service, date or time), so it can be sent on its own. */
+/** Whether a text says when the visit is: it has the date or the time tag. */
+export function hasVisitDateTag(text: string): boolean {
+  return Array.from(text.matchAll(/\[([^\[\]]+)\]/g)).some(([, label]) => {
+    const key = LABEL_TO_KEY.get(label.trim().toLowerCase());
+    return key === "fecha" || key === "hora";
+  });
+}
+
 export function hasVisitDetailTags(template: string): boolean {
   return allTags(template).some((tag) => {
     const key = LABEL_TO_KEY.get(tag.label);

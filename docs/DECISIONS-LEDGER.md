@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-31 — Claude — Request to confirm and reminder are two messages; several visits are asked about
+
+- Trigger (owner): businesses ask to confirm first, with their own time, and remind later; a "yes" or the panel could confirm the wrong visit of a patient with many.
+- Decision (owner): two messages for every business, split by themselves; hours or days; with the release off the unconfirmed visit is reminded too; the button's request carries the customizable release notice only when the release is on, and then it releases; with two or more visits the assistant asks which one.
+- Lessons: `reminderSentAt` had to stop meaning "the message went out" for the request, so going back needs `before-revert.sql`; "we wrote something else since asking" had to count our own reminder; a question about two visits on the same day needs each time next to its date, or the numbers can point at the wrong visit.
+
+---
+
 ## 2026-12-21 — Claude — Age is optional; a birth year may replace it; the age advances by itself (#247)
 
 - Trigger (owner): asking the exact age on a first booking put people off; the age stored on a visit also stayed old forever.

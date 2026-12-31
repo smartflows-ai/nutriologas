@@ -16,6 +16,8 @@ const NOW = new Date("2026-11-11T12:06:00.000Z");
 // Fragments that only the default texts contain.
 const DEFAULT_REMINDER_ES = "Recordatorio de tu cita";
 const DEFAULT_REQUEST_ES = "¿Confirmas tu cita?";
+// The visit's lines the request adds when its text names none of them.
+const DETAILS_ES = "tienes una cita en";
 const DEFAULT_FOOTER_ES = "Si necesitas cambiarla o cancelarla";
 
 const CUSTOM_REMINDER = "Hola *[Customer name]*, te esperamos en *[Business name]*.\n\n📋 *Servicio:* [Service]\n🕒 *Hora:* [Time]\n\nCuidamos tu salud.";
@@ -45,6 +47,8 @@ function visit(tenant: Partial<ReminderVisit["tenant"]> = {}, overrides: Partial
     tenant: {
       name: "Doctor G Center",
       messageLanguage: "es",
+      // Request and reminder due at the same moment: a visit to be asked gets the request, any other the reminder.
+      confirmationLeadMinutes: 180,
       reminderLeadMinutes: 180,
       confirmationRequired: true,
       timeZone: "America/Mexico_City",
@@ -89,23 +93,26 @@ async function withCapturedWarnings<T>(run: () => Promise<T>): Promise<{ result:
   }
 }
 
-test("no custom text at all: the default reminder and the default request are sent", async () => {
+test("no custom text at all: the default request says which visit it is about", async () => {
   const text = await sent(visit());
-  assert.ok(text.includes(DEFAULT_REMINDER_ES));
+  assert.ok(text.includes(DETAILS_ES) && text.includes("Colposcopía"));
   assert.ok(text.includes(DEFAULT_REQUEST_ES));
+  assert.ok(!text.includes(DEFAULT_REMINDER_ES), "the reminder is its own message");
 });
 
 test("no custom text, English business: the English defaults are sent", async () => {
   const text = await sent(visit({ messageLanguage: "en" }));
-  assert.ok(text.includes(customerTexts("en").reminderTemplate.slice(0, 18)));
+  assert.ok(text.includes("you have an appointment at"));
   assert.ok(text.includes("Do you confirm your appointment?"));
 });
 
-test("custom reminder only: its text is sent and the default reminder is not", async () => {
-  const text = await sent(visit({ reminderTemplate: CUSTOM_REMINDER }));
-  assert.ok(text.includes("te esperamos en *Doctor G Center*"));
-  assert.ok(!text.includes(DEFAULT_REMINDER_ES));
-  assert.ok(text.includes(DEFAULT_REQUEST_ES), "no custom confirmation: the default request is what asks to reply");
+test("custom reminder only: it goes in the reminder, not in the request", async () => {
+  const request = await sent(visit({ reminderTemplate: CUSTOM_REMINDER }));
+  assert.ok(!request.includes("te esperamos en"));
+  assert.ok(request.includes(DEFAULT_REQUEST_ES));
+  const reminder = await sent(visit({ reminderTemplate: CUSTOM_REMINDER, confirmationRequired: false }));
+  assert.ok(reminder.includes("te esperamos en *Doctor G Center*"));
+  assert.ok(!reminder.includes(DEFAULT_REMINDER_ES) && !reminder.includes(DEFAULT_REQUEST_ES));
 });
 
 test("custom confirmation that names the visit, no custom reminder: only the custom confirmation is sent", async () => {
@@ -115,9 +122,9 @@ test("custom confirmation that names the visit, no custom reminder: only the cus
   assert.ok(!text.includes(DEFAULT_REQUEST_ES));
 });
 
-test("custom confirmation that is only the request, no custom reminder: default reminder + the custom request", async () => {
+test("custom confirmation that is only the request: the visit's details and then the custom request", async () => {
   const text = await sent(visit({ confirmationTemplate: CUSTOM_CONFIRMATION_SHORT }));
-  assert.ok(text.includes(DEFAULT_REMINDER_ES), "the visit details still have to reach the customer");
+  assert.ok(text.includes(DETAILS_ES), "the visit details still have to reach the customer");
   assert.ok(text.includes("se libera el horario"));
   assert.ok(!text.includes(DEFAULT_REQUEST_ES), "the default request is not added next to a custom one");
 });
@@ -131,11 +138,11 @@ test("both custom: the custom confirmation is the whole message, nothing of the 
   assert.equal(text.match(/Servicio/g)?.length, 1);
 });
 
-test("both custom, short confirmation: the custom reminder and the custom request, no defaults", async () => {
-  const text = await sent(visit({ reminderTemplate: CUSTOM_REMINDER, confirmationTemplate: CUSTOM_CONFIRMATION_SHORT }));
-  assert.ok(text.includes("te esperamos en *Doctor G Center*"));
-  assert.ok(text.includes("se libera el horario"));
-  for (const fragment of [DEFAULT_REMINDER_ES, DEFAULT_REQUEST_ES, DEFAULT_FOOTER_ES]) assert.ok(!text.includes(fragment));
+test("both custom, short confirmation: each text goes in its own message", async () => {
+  const request = await sent(visit({ reminderTemplate: CUSTOM_REMINDER, confirmationTemplate: CUSTOM_CONFIRMATION_SHORT }));
+  assert.ok(request.includes("se libera el horario") && !request.includes("te esperamos en"));
+  const reminder = await sent(visit({ reminderTemplate: CUSTOM_REMINDER, confirmationTemplate: CUSTOM_CONFIRMATION_SHORT }, { customerConfirmedAt: new Date(NOW.getTime() - HOUR) }));
+  assert.ok(reminder.includes("te esperamos en *Doctor G Center*") && !reminder.includes("se libera el horario"));
 });
 
 test("custom reminder, visit already confirmed: it is sent as written, without the default footer", async () => {
@@ -158,19 +165,19 @@ test("default reminder, confirmation turned off: the default footer is still add
 });
 
 test("a text with only spaces counts as no custom text", async () => {
-  const text = await sent(visit({ reminderTemplate: "   \n ", confirmationTemplate: "  " }));
-  assert.ok(text.includes(DEFAULT_REMINDER_ES));
-  assert.ok(text.includes(DEFAULT_REQUEST_ES));
+  const blank = { reminderTemplate: "   \n ", confirmationTemplate: "  " };
+  assert.ok((await sent(visit(blank))).includes(DEFAULT_REQUEST_ES));
+  assert.ok((await sent(visit({ ...blank, confirmationRequired: false }))).includes(DEFAULT_REMINDER_ES));
 });
 
 test("a custom text is sent as written in the language of the business, not translated or replaced", async () => {
-  const text = await sent(visit({ messageLanguage: "en", reminderTemplate: "Hola [Customer name], nos vemos hoy." }));
+  const text = await sent(visit({ messageLanguage: "en", reminderTemplate: "Hola [Customer name], nos vemos hoy.", confirmationRequired: false }));
   assert.ok(text.includes("Hola Scarllet, nos vemos hoy."));
 });
 
 test("a saved text that cannot be filled in falls back to the default and the reason is logged, never sent raw", async () => {
   const { result: text, warnings } = await withCapturedWarnings(() =>
-    sent(visit({ reminderTemplate: "Hola [Nombre], tu [Cosa inventada] está lista." })),
+    sent(visit({ reminderTemplate: "Hola [Nombre], tu [Cosa inventada] está lista.", confirmationRequired: false })),
   );
   assert.ok(text.includes(DEFAULT_REMINDER_ES));
   assert.ok(!text.includes("[Cosa inventada]"));

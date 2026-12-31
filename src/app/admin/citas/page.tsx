@@ -373,7 +373,13 @@ function CitasContent() {
       const res = await fetch(`/api/appointments/${id}/request-confirmation`, { method: "POST" });
       if (res.ok) {
         setRefreshKey((k) => k + 1);
-        toast.success(t.agenda.toastRequested);
+        // The team is told what the patient was told: with a deadline the visit is released, without one it is not.
+        const { releaseAt } = await res.json().catch(() => ({}));
+        toast.success(
+          releaseAt
+            ? fill(t.agenda.toastRequestedRelease, { time: startText(releaseAt, zone, locale) })
+            : t.agenda.toastRequested,
+        );
       } else {
         const d = await res.json().catch(() => ({}));
         toast.error(translateApiError(t, d.error) || t.agenda.toastUpdateError);

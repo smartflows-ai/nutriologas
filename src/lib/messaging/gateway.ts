@@ -18,7 +18,7 @@ export const prismaOutboxStore: OutboxStore = {
   async find(tenantId, idempotencyKey) {
     const row = await prisma.whatsAppOutbox.findUnique({
       where: { tenantId_idempotencyKey: { tenantId, idempotencyKey } },
-      select: { id: true, status: true, attempts: true, maxAttempts: true },
+      select: { id: true, status: true, attempts: true, maxAttempts: true, lastError: true, updatedAt: true },
     });
     return row ? { ...row, status: row.status as never } : null;
   },
@@ -35,6 +35,7 @@ export const prismaOutboxStore: OutboxStore = {
         scheduledAt: input.scheduledAt,
         body: input.body,
         maxAttempts: input.maxAttempts,
+        attempts: input.attempts ?? 0,
       },
       select: { id: true, status: true, attempts: true, maxAttempts: true },
     });

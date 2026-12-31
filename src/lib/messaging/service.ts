@@ -33,6 +33,9 @@ export type OutboxRow = {
   status: OutboxStatus;
   attempts: number;
   maxAttempts: number;
+  /** Both tell a send that is still on its way from one that failed. */
+  lastError?: string | null;
+  updatedAt?: Date;
 };
 
 /** A message waiting for its send window (held for quiet hours). */
@@ -70,6 +73,7 @@ export interface OutboxStore {
     scheduledAt: Date | null;
     body: string | null;
     maxAttempts: number;
+    attempts?: number;
   }): Promise<OutboxRow>;
   update(id: string, patch: OutboxPatch): Promise<void>;
   /** Held messages whose time has come, oldest first. */
@@ -112,7 +116,32 @@ function recipientKeyOf(to: string): string {
  * Where a delivered message is written into the chat history. Optional: without it the send is exactly as before.
  * A failure here never changes the outcome of a message that already left.
  */
-export type SendDeps = { store: OutboxStore; gateway: Gateway; now: () => Date; chatLog?: ChatLog };
+export type SendDeps = { store: OutboxStore; gateway: Gateway; now: () => Date; chatLog?: ChatLog; sleep?: (ms: number) => Promise<void> };
+
+// A row with an attempt and no error yet is a send on its way. Older than this, the process died mid-send.
+const IN_FLIGHT_MS = 60_000;
+const WAIT_STEP_MS = 500;
+const WAIT_STEPS = 30;
+
+function isInFlight(row: OutboxRow, now: Date): boolean {
+  if (row.status !== "QUEUED" || row.attempts === 0 || row.lastError || !row.updatedAt) return false;
+  return now.getTime() - row.updatedAt.getTime() < IN_FLIGHT_MS;
+}
+
+/** The row of this key once nobody else is sending it, waiting a while if somebody is. */
+async function settledRow(req: OutboundRequest, deps: SendDeps): Promise<{ row: OutboxRow | null; busy: boolean }> {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  let row = await deps.store.find(req.tenantId, req.idempotencyKey);
+  for (let step = 0; row && isInFlight(row, deps.now()) && step < WAIT_STEPS; step++) {
+    await sleep(WAIT_STEP_MS);
+    row = await deps.store.find(req.tenantId, req.idempotencyKey);
+  }
+  return { row, busy: row !== null && isInFlight(row, deps.now()) };
+}
+
+function isDuplicateKey(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
 
 async function writeToChat(req: OutboundRequest, row: OutboxRow, providerMessageId: string | null, deps: SendDeps): Promise<void> {
   if (!deps.chatLog || !shouldLogInChat(req)) return;
@@ -137,7 +166,8 @@ export async function sendOutbound(
 
   // 1. Idempotency: a message that already left, whose outcome is unknown, or that failed for good is never sent again.
   // A BLOCKED or held message is not final: when the block lifts, the same key can still go out.
-  const existing = await deps.store.find(req.tenantId, req.idempotencyKey);
+  const { row: existing, busy } = await settledRow(req, deps);
+  if (busy) return { status: "FAILED", reason: "in_progress", duplicate: true };
   if (existing && existing.status === "SENT") return { status: "SENT", providerMessageId: null, duplicate: true };
   if (existing && existing.status === "UNKNOWN") return { status: "UNKNOWN", duplicate: true };
   if (existing && existing.status === "FAILED" && !canAttempt(existing)) {
@@ -206,24 +236,41 @@ export async function sendOutbound(
     return { status: "QUEUED", decision: verdict.decision, duplicate: existing !== null };
   }
 
-  // 3. The attempt. The row is written before the call, so a crash in the middle leaves a trace.
-  const row =
-    existing ??
-    (await deps.store.create({
-      tenantId: req.tenantId,
-      recipientKey: recipientKeyOf(req.to),
-      recipient: req.to,
-      purpose: req.purpose,
-      idempotencyKey: req.idempotencyKey,
-      status: "QUEUED",
-      policyDecision: verdict.decision,
-      scheduledAt: null,
+  // 3. The attempt. The row is written before the call, already counting it: a second caller sees it on its way,
+  // and a crash in the middle leaves a trace.
+  let row: OutboxRow;
+  if (existing) {
+    row = existing;
+    await deps.store.update(existing.id, {
       body: req.text,
-      maxAttempts,
-    }));
-  if (existing) await deps.store.update(existing.id, { body: req.text, recipient: req.to, policyDecision: verdict.decision });
-  const attemptsUsed = row.attempts + 1;
-  await deps.store.update(row.id, { attempts: attemptsUsed, policyDecision: verdict.decision });
+      recipient: req.to,
+      policyDecision: verdict.decision,
+      attempts: existing.attempts + 1,
+      lastError: null,
+    });
+  } else {
+    try {
+      row = await deps.store.create({
+        tenantId: req.tenantId,
+        recipientKey: recipientKeyOf(req.to),
+        recipient: req.to,
+        purpose: req.purpose,
+        idempotencyKey: req.idempotencyKey,
+        status: "QUEUED",
+        policyDecision: verdict.decision,
+        scheduledAt: null,
+        body: req.text,
+        maxAttempts,
+        attempts: 1,
+      });
+    } catch (error: unknown) {
+      // Another caller created the same key a moment ago: start over and wait for it.
+      if (isDuplicateKey(error)) return sendOutbound(req, deps);
+      throw error;
+    }
+  }
+  const attemptsBefore = existing ? existing.attempts : 0;
+  const attemptsUsed = attemptsBefore + 1;
 
   const result = await deps.gateway.sendText(req.tenantId, req.to, req.text, { typing: req.typing === true });
   if (result.ok) {
@@ -244,7 +291,7 @@ export async function sendOutbound(
   // A missing setup is not an attempt: the attempt is given back, so the message goes out once the setup is fixed.
   // A failure that cannot be retried (client error, auth) closes the row and drops its text and recipient.
   const retryable = isRetryable(result.error);
-  const attemptsLeft = result.error.kind === "unavailable" ? row.attempts : retryable || status === "UNKNOWN" ? attemptsUsed : maxAttempts;
+  const attemptsLeft = result.error.kind === "unavailable" ? attemptsBefore : retryable || status === "UNKNOWN" ? attemptsUsed : maxAttempts;
   const closed = status === "UNKNOWN" || (!retryable && result.error.kind !== "unavailable") || attemptsLeft >= maxAttempts;
   await deps.store.update(row.id, {
     status,

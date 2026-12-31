@@ -89,6 +89,7 @@ Flow: `n8n/workflows/n8n-chat-workflow-v2.json` ("NewAigent - WhatsApp Bot (Chat
 - The answered ids (last 50) are recorded when the reply is decided, not when it is sent. If the send fails, those messages are not answered again by the bot: the send-failure alert takes over.
 - Without `turns: true` the route answers as before (`isLatest`). Steps to paste in n8n: `n8n/docs/cambios-n8n-2026-12-29-un-solo-turno.md`.
 - **Reaction that confirms a visit**: a customer's 👍, ✅, 👌 or ❤️ (👍 and 👌 with any skin tone; any other emoji does nothing) on OUR confirmation request confirms the waiting visit. The heart counts only as a reaction: as a written text it is not a confirmation (`isClearConfirmation` is unchanged). `whatsapp/sync` decides it (`src/lib/reaction-confirm.ts`, pure; tests `tests/reaction-confirm.test.ts`): the target must be a message we sent, within 2 minutes of the visit's `confirmationRequestedAt`. No reply is sent and the bot does not run. Removing the reaction does not undo it.
+- **Confirming with several visits**: `bot/confirm` asks "which one?" (numbered list, "TODAS") when two or more wait, and confirms only the answer to that question; the reaction confirms only the visit its message names (`reminders.md`).
 - Pending: the caption of a photo or document (`Strip File Data`), and multi-message confirmation in `bot/confirm`.
 
 ### The chats screen in the panel (ticket #250, plan `whatsapp-vista-wa-ui`; `prisma/sql/46-message-quote-reaction`)

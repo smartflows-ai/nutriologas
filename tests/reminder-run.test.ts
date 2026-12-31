@@ -276,16 +276,19 @@ async function sentText(v: ReminderVisit): Promise<string> {
   return texts[0];
 }
 
+/** Request and reminder due at the same moment: a confirmed visit gets the reminder at once. */
+const bothDue = { ...visit().tenant, confirmationLeadMinutes: 1440, reminderLeadMinutes: 1440 };
+
 test("a visit confirmed before its reminder gets the plain reminder, without asking to reply", async () => {
-  const plain = await sentText(visit({ tenant: { ...visit().tenant, confirmationRequired: false } }));
-  const asking = await sentText(visit());
+  const plain = await sentText(visit({ tenant: { ...bothDue, confirmationRequired: false } }));
+  const asking = await sentText(visit({ tenant: bothDue }));
   assert.notEqual(asking, plain, "sanity: the confirmation request changes the text");
-  assert.equal(await sentText(visit({ customerConfirmedAt: new Date(NOW.getTime() - HOUR) })), plain);
+  assert.equal(await sentText(visit({ tenant: bothDue, customerConfirmedAt: new Date(NOW.getTime() - 2 * HOUR) })), plain);
 });
 
 test("dry run lists a confirmed visit's reminder without the confirmation request", async () => {
   const { deps } = fakeDeps();
-  const result = await runReminderBatch([visit({ customerConfirmedAt: new Date(NOW.getTime() - HOUR) })], NOW, deps, { dryRun: true });
+  const result = await runReminderBatch([visit({ tenant: bothDue, customerConfirmedAt: new Date(NOW.getTime() - 2 * HOUR) })], NOW, deps, { dryRun: true });
   assert.equal(result.actions.length, 1);
   const action = result.actions[0] as { action: string; confirmation?: boolean };
   assert.equal(action.action, "remind");

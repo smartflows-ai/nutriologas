@@ -16,6 +16,8 @@ import { markConfirmed } from "@/lib/reminder-actions";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/bot";
 import { patientKeyOf } from "@/lib/patient-key";
 import { visitsConfirmedByReaction } from "@/lib/reaction-confirm";
+import { clinicLongDate, clinicTime } from "@/lib/reminder-messages";
+import { usableTimeZone } from "@/lib/tenant-time-zone";
 import { NextRequest } from "next/server";
 
 /**
@@ -31,7 +33,7 @@ async function confirmByReaction(input: { tenantId: string; remoteJid: string; d
 
   const target = await prisma.whatsAppMessage.findFirst({
     where: { tenantId: input.tenantId, OR: [{ keyId: targetKey }, { waKeyId: targetKey }] },
-    select: { fromMe: true, timestamp: true },
+    select: { fromMe: true, timestamp: true, content: true },
   });
   if (!target) return;
 
@@ -48,7 +50,11 @@ async function confirmByReaction(input: { tenantId: string; remoteJid: string; d
     select: { id: true, appointmentDate: true, customerConfirmedAt: true, confirmationRequestedAt: true, autoReleasedAt: true },
   });
 
-  const picked = visitsConfirmedByReaction({ emoji, target, visits });
+  const tenant = await prisma.tenant.findUnique({ where: { id: input.tenantId }, select: { messageLanguage: true, timeZone: true } });
+  const language = tenant?.messageLanguage ?? "es";
+  const zone = usableTimeZone(tenant?.timeZone);
+  const labelsOf = (v: { appointmentDate: Date }) => ({ date: clinicLongDate(v.appointmentDate, language, zone), time: clinicTime(v.appointmentDate, language, zone) });
+  const picked = visitsConfirmedByReaction({ emoji, target, visits, labelsOf });
   for (const visit of picked) await markConfirmed(input.tenantId, visit.id, new Date());
 }
 

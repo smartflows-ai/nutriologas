@@ -27,16 +27,26 @@ export function reactionIsYes(emoji: string | null | undefined): boolean {
  */
 export function visitsConfirmedByReaction<T extends ConfirmationFacts & { id: string; appointmentDate: Date }>(input: {
   emoji: string | null | undefined;
-  target: { fromMe: boolean; timestamp: Date } | null;
+  target: { fromMe: boolean; timestamp: Date; content?: string | null } | null;
   visits: readonly T[];
+  /** The visit's date and time as written to the customer, to tell apart visits asked at the same moment. */
+  labelsOf?: (visit: T) => { date: string; time: string };
 }): T[] {
   if (!reactionIsYes(input.emoji)) return [];
   if (!input.target || !input.target.fromMe) return [];
   const targetTime = input.target.timestamp.getTime();
-  return input.visits.filter((visit) => {
+  const asked = input.visits.filter((visit) => {
     if (confirmationState(visit) !== "waiting") return false;
     const asked = visit.confirmationRequestedAt;
     if (!asked) return false;
     return Math.abs(new Date(asked).getTime() - targetTime) <= REQUEST_MATCH_MS;
   });
+  // The job asks several visits of one customer in the same run: the reacted message says which one it is about.
+  const content = input.target.content ?? "";
+  if (!input.labelsOf || !/\d{1,2}:\d{2}/.test(content)) return asked.length === 1 ? asked : [];
+  const named = asked.filter((visit) => {
+    const { date, time } = input.labelsOf!(visit);
+    return content.includes(date) && content.includes(time);
+  });
+  return named.length === 1 ? named : [];
 }

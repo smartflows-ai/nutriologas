@@ -98,24 +98,35 @@ test("the sample fills every tag, leaves no bracket and says nothing real", () =
   assert.equal(fillSample("Cita [Algo raro]", "es", true), "Cita [Algo raro]");
 });
 
-test("the reminder is one bubble of three pieces; a saved request with the deadline is a whole message", () => {
-  const reminder = MESSAGES.find((m) => m.id === "reminder")!;
-  const plain = bubbleOf(reminder, NONE, "es", false);
-  assert.deepEqual(plain.segments.map((s) => s.field), ["reminderTemplate", "confirmationTemplate", "deadlineNoticeTemplate"]);
+test("the request and the reminder are two messages; a saved request with the deadline is a whole message", () => {
+  const request = MESSAGES.find((m) => m.id === "request")!;
+  const plain = bubbleOf(request, NONE, "es", false);
+  assert.deepEqual(plain.segments.map((s) => s.field), ["confirmationTemplate", "deadlineNoticeTemplate"]);
   assert.equal(plain.legacyWhole, false);
-  const joined = plain.segments.map((s) => s.text).join(" ");
-  assert.match(joined, /Recordatorio de tu cita/);
-  assert.match(joined, /8:30 a\.m\./);
-  const legacy = bubbleOf(reminder, { ...NONE, confirmationTemplate: "Responde SI antes de las [Hora límite] o se cancela." }, "es", false);
+  assert.match(plain.segments[0].intro ?? "", /tienes una cita en/);
+  assert.match(plain.segments[1].text, /8:30 a\.m\./);
+  const reminder = bubbleOf(MESSAGES.find((m) => m.id === "reminder")!, NONE, "es", false);
+  assert.deepEqual(reminder.segments.map((s) => s.field), ["reminderTemplate"]);
+  assert.match(reminder.segments[0].text, /Recordatorio de tu cita/);
+  assert.ok(reminder.segments[0].text.endsWith(es.customerMessages.plainFooter));
+  const legacy = bubbleOf(request, { ...NONE, confirmationTemplate: "Responde SI antes de las [Hora límite] o se cancela." }, "es", false);
   assert.equal(legacy.legacyWhole, true);
-  assert.deepEqual(legacy.segments.map((s) => s.field), ["reminderTemplate", "confirmationTemplate"]);
+  assert.deepEqual(legacy.segments.map((s) => s.field), ["confirmationTemplate"]);
+});
+
+test("without release the request states no deadline; a request that names the visit gets no intro", () => {
+  const request = MESSAGES.find((m) => m.id === "request")!;
+  const noRelease = bubbleOf(request, NONE, "es", false, { releases: false });
+  assert.deepEqual(noRelease.segments.filter((s) => !s.off).map((s) => s.text), [es.customerMessages.importConfirmRequest]);
+  const own = bubbleOf(request, { ...NONE, confirmationTemplate: "Cita el [Fecha]. Responde SI." }, "es", false);
+  assert.equal(own.segments[0].intro, undefined);
 });
 
 test("a business that does not take bookings sees only the greeting; reminders off dim the reminder messages", () => {
   assert.deepEqual(visibleMessages({ bookingEnabled: false, remindersEnabled: true }).map((m) => m.id), ["greeting"]);
   assert.equal(visibleMessages(FLAGS).length, MESSAGES.length);
   const off = { bookingEnabled: true, remindersEnabled: false };
-  assert.deepEqual(MESSAGES.filter((m) => isDimmed(m, off)).map((m) => m.id), ["reminder", "released"]);
+  assert.deepEqual(MESSAGES.filter((m) => isDimmed(m, off)).map((m) => m.id), ["request", "reminder", "released"]);
   assert.equal(MESSAGES.filter((m) => isDimmed(m, FLAGS)).length, 0);
 });
 
@@ -127,6 +138,23 @@ test("the count of own texts ignores the default, the empty and the ones that ca
 });
 
 test("a field finds its message", () => {
-  assert.equal(messageOfField("deadlineNoticeTemplate").id, "reminder");
+  assert.equal(messageOfField("deadlineNoticeTemplate").id, "request");
   assert.equal(messageOfField("cancellationTemplate").id, "released");
+});
+
+test("turning the confirmation off dims the request and moves no message", () => {
+  const off = { ...FLAGS, asks: false, releases: false };
+  assert.deepEqual(visibleMessages(off).map((m) => [m.section, m.id]), visibleMessages(FLAGS).map((m) => [m.section, m.id]));
+  assert.equal(isDimmed(MESSAGES.find((m) => m.id === "request")!, off), true);
+});
+
+test("the request keeps its two parts with the release or the confirmation off; the notice is marked as not sent", () => {
+  const request = MESSAGES.find((m) => m.id === "request")!;
+  for (const view of [{ releases: false }, { asks: false }]) {
+    for (const language of ["es", "en"] as const) {
+      const on = bubbleOf(request, NONE, language, false);
+      const off = bubbleOf(request, NONE, language, false, view);
+      assert.deepEqual(off.segments.map((s) => [s.field, s.off === true]), [["confirmationTemplate", false], ["deadlineNoticeTemplate", true]]);
+    }
+  }
 });

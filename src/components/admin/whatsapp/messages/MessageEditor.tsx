@@ -13,6 +13,9 @@ import { TOKEN_FIELDS, saveIssues, suggestFix, unfilledFields } from "@/lib/remi
 import {
   defaultTextOf, fillSample, messageOfField, pieceOf, tokensFor, type MessageField, type MessageLanguage,
 } from "./messages-model";
+import { es } from "@/i18n/es";
+import { en } from "@/i18n/en";
+import { hasVisitDetailTags } from "@/lib/reminder-template-rules";
 
 const inputClass =
   "w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-primary scrollbar-slim";
@@ -75,7 +78,10 @@ export default function MessageEditor({ field, value, language, usesPets, ownerN
   // A text with problems is never sent: the default goes out, and the preview says so instead of passing for the draft.
   const fallsBack = trimmed !== "" && issues.length > 0;
   const previewSource = trimmed && !fallsBack ? trimmed : defaultText;
-  const preview = fillSample(previewSource, language, usesPets);
+  // A request that names no service, date or time gets those lines above it when it is sent (visit-messages.ts).
+  const withDetails = field === "confirmationTemplate" && !hasVisitDetailTags(previewSource);
+  const details = (language === "en" ? en : es).customerMessages.confirmationDetails;
+  const preview = fillSample(withDetails ? `${details}\n\n${previewSource}` : previewSource, language, usesPets);
   const changed = trimmed !== (value ?? "").trim();
 
   const locate = (fragment: string) => {

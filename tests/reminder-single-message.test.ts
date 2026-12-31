@@ -1,5 +1,5 @@
-// The reminder run sends ONE message per visit. A confirmation text that already names the visit is that whole
-// message: the reminder text is not sent above it (same greeting and details twice).
+// The request to confirm and the reminder are two messages: the request never carries the reminder text above it
+// (same greeting and details twice). A confirmation text that already names the visit is the whole request.
 // Run: npx tsx --test tests/reminder-single-message.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -34,6 +34,7 @@ function visit(overrides: Partial<ReminderVisit> = {}, tenant: Partial<ReminderV
     tenant: {
       name: "Doctor G Center",
       messageLanguage: "es",
+      confirmationLeadMinutes: 180,
       reminderLeadMinutes: 180,
       confirmationRequired: true,
       timeZone: "America/Mexico_City",
@@ -102,9 +103,10 @@ test("a confirmation text with its own location tag is not given the place a sec
   assert.equal(text.match(/Edificio Vantash 702/g)?.length, 1);
 });
 
-test("the default confirmation text is only the request, so it still goes under the reminder", async () => {
+test("the default request is only the question, so the visit's details go above it", async () => {
   const text = await sentText(visit({}, { reminderTemplate: null, confirmationTemplate: null }));
-  assert.ok(text.includes("Recordatorio de tu cita"));
+  assert.ok(text.includes("tienes una cita en") && text.includes("Colposcopía"));
+  assert.ok(!text.includes("Recordatorio de tu cita"), "the reminder is its own message");
   assert.ok(text.includes("Responde *SI*"));
 });
 

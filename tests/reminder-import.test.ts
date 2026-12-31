@@ -94,13 +94,13 @@ test("rule 2, row 1: the business's own confirmation text is never used for an i
   assert.ok(calls.texts[0].endsWith(es.customerMessages.importConfirmRequest));
 });
 
-test("rule 2, row 1: under the business's own reminder text, only the soft request is added", async () => {
+test("rule 2, row 1: the soft request never carries the reminder text", async () => {
   const own = "Hola [Nombre], te recordamos tu cita de [Servicio] el [Fecha] a las [Hora].";
   const { calls } = await run([visit({ tenant: tenant({ reminderTemplate: own }) })]);
   const text = calls.texts[0];
-  assert.match(text, /^Hola Ana, te recordamos tu cita de Consulta/);
+  assert.match(text, /^Hola Ana, tienes una cita en/);
   assert.ok(text.endsWith(`\n\n${es.customerMessages.importConfirmRequest}`), text);
-  assert.ok(!text.includes(es.customerMessages.plainFooter));
+  assert.ok(!text.includes("te recordamos"));
 });
 
 test("rule 2, row 1: English business gets the English soft request", async () => {
@@ -133,7 +133,7 @@ test("rule 2, row 4: imported after its reminder moment, confirmation off → no
 });
 
 test("a confirmed imported visit gets the plain reminder, without any request", async () => {
-  const { calls } = await run([visit({ customerConfirmedAt: new Date(NOW.getTime() - HOUR) })]);
+  const { calls } = await run([visit({ customerConfirmedAt: new Date(NOW.getTime() - HOUR), appointmentDate: new Date(NOW.getTime() + 2 * HOUR) })]);
   assert.ok(calls.texts[0].endsWith(es.customerMessages.plainFooter));
 });
 

@@ -1,7 +1,7 @@
 "use client";
 // src/components/admin/whatsapp/messages/MessageBubble.tsx
 // One message of "Mensajes personalizados" as the customer reads it: a bubble with sample data, its title, when it is
-// sent, and a pencil to edit each text. The reminder is one bubble of three pieces, each with its own pencil.
+// sent, and a pencil to edit each text. The request to confirm is one bubble of two pieces, each with its own pencil.
 import WhatsAppText from "./WhatsAppText";
 import { Pencil, AlertCircle } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -40,9 +40,13 @@ export default function MessageBubble({ bubble, dimmed, editable = true, footer,
           const name = cm.pieces[segment.field];
           return (
             <div key={segment.field} className="px-4 py-3 flex items-start gap-3">
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className={`min-w-0 flex-1 space-y-1 ${segment.off && !dimmed ? "opacity-60" : ""}`}>
                 {several && <p className="text-xs text-gray-500 dark:text-gray-400">{cm.pieceNote} {name}</p>}
+                {segment.intro && (
+                  <p className="text-sm whitespace-pre-wrap break-words text-gray-500 dark:text-gray-400"><WhatsAppText text={segment.intro} /></p>
+                )}
                 <p className={`text-sm whitespace-pre-wrap break-words ${segment.state === "default" ? "text-gray-500 dark:text-gray-400" : "text-gray-900 dark:text-gray-100"}`}><WhatsAppText text={segment.text} /></p>
+                {segment.off && <p className="text-xs font-medium text-gray-700 dark:text-gray-300">{cm.pieceNotSent}</p>}
                 <p className="text-xs">
                   {segment.state === "custom" && <span className="font-medium text-gray-900 dark:text-white">{cm.badgeCustom}</span>}
                   {segment.state === "default" && <span className="text-gray-500 dark:text-gray-400">{cm.badgeDefault}</span>}

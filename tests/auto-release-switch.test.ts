@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { deadlineShown, queueEntry } from "../src/lib/confirmation-queue";
-import { planReminder } from "../src/lib/reminders";
+import { planVisit } from "../src/lib/reminders";
 import { noticeEnabled, releasesAtDeadline } from "../src/lib/notice-switches";
 import { runReminderBatch, type ReminderDeps, type ReminderVisit } from "../src/lib/reminder-run";
 import { MESSAGES, SWITCH_OF, bubbleOf, customizedCount, dimReason, isDimmed, type Texts } from "../src/components/admin/whatsapp/messages/messages-model";
@@ -59,13 +59,13 @@ test("noticeEnabled: off only when the business turned that one off", () => {
   assert.equal(noticeEnabled({ confirmedNoticeEnabled: null }, "confirmed"), true);
 });
 
-test("planReminder: with the release off the request needs time before the visit, not an answer window", () => {
+test("planVisit: with the release off the request needs time before the visit, not an answer window", () => {
   const apptStart = new Date(NOW.getTime() + 2 * HOUR);
-  const base = { apptStart, createdAt: new Date(NOW.getTime() - 5 * 60000), leadMinutes: 24 * 60, deadlineMinutes: 100, confirmationRequired: true };
+  const base = { apptStart, createdAt: new Date(NOW.getTime() - 5 * 60000), askLeadMinutes: 24 * 60, reminderLeadMinutes: 60, deadlineMinutes: 100, confirmationRequired: true };
   // Booked 5 min ago for a visit in 2 h, deadline 100 min before it: a 25 min window, too small to release.
-  assert.equal(planReminder({ ...base }).requestConfirmation, false);
-  const off = planReminder({ ...base, autoRelease: false });
-  assert.equal(off.requestConfirmation, true);
+  assert.equal(planVisit({ ...base }).askAt, null);
+  const off = planVisit({ ...base, autoRelease: false });
+  assert.notEqual(off.askAt, null);
   assert.equal(off.releaseAt, null);
 });
 
@@ -106,12 +106,13 @@ test("the screen: the release text is dimmed with the release off, the deadline 
   assert.equal(isDimmed(released, { bookingEnabled: true, remindersEnabled: true, releases: true }), false);
   assert.equal(dimReason(released, { bookingEnabled: true, remindersEnabled: false, releases: false }), "reminders");
   const texts = Object.fromEntries(MESSAGES.flatMap((m) => m.pieces.map((p) => [p.field, null]))) as Texts;
-  const reminder = MESSAGES.find((m) => m.id === "reminder")!;
-  assert.equal(bubbleOf(reminder, texts, "es", false, { releases: true }).segments.length, 3);
-  assert.equal(bubbleOf(reminder, texts, "es", false, { releases: false }).segments.length, 2);
+  const request = MESSAGES.find((m) => m.id === "request")!;
+  assert.equal(bubbleOf(request, texts, "es", false, { releases: true }).segments.length, 2);
+  // The notice stays on screen so nothing seems deleted; it is marked as not sent.
+  assert.deepEqual(bubbleOf(request, texts, "es", false, { releases: false }).segments.map((x) => x.off === true), [false, true]);
   // Not asking to confirm: no deadline sentence, but the request stays editable (the "Pedir confirmación" button uses it).
-  const plain = bubbleOf(reminder, texts, "es", false, { asks: false, releases: false });
-  assert.deepEqual(plain.segments.map((x) => x.field), ["reminderTemplate", "confirmationTemplate"]);
+  const plain = bubbleOf(request, texts, "es", false, { asks: false, releases: false });
+  assert.deepEqual(plain.segments.filter((x) => !x.off).map((x) => x.field), ["confirmationTemplate"]);
   // The count of customized texts leaves out the sentence that cannot go out.
   const flags = { bookingEnabled: true, remindersEnabled: true };
   assert.equal(customizedCount(texts, flags).total, customizedCount(texts, { ...flags, releases: false }).total + 1);

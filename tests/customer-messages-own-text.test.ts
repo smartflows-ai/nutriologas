@@ -109,7 +109,7 @@ test("every path that builds a notice reads the business's own text", () => {
   assert.match(actions, /ownNotice\(visit, visit\.confirmedTemplate, "confirmed"/);
   assert.match(actions, /ownNotice\(visit, visit\.movedTemplate, "moved"/);
   assert.match(actions, /visit\.cancelledTemplate\) as string/);
-  assert.match(actions, /softConfirmRequest\(visit\.confirmationTemplate/);
+  assert.match(actions, /confirmationTemplate: visit\.confirmationTemplate/);
   for (const rel of ["src/app/api/appointments/[id]/route.ts", "src/app/api/apps/whatsapp/confirmations/[id]/route.ts"]) {
     assert.match(read(rel), /confirmedTemplate/, rel);
   }

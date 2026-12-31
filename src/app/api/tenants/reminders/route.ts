@@ -12,11 +12,15 @@ import { getVerticalProfile } from "@/lib/vertical-profile";
 import { reminderQuietConflict } from "@/lib/reminder-quiet-hours";
 import { DEFAULT_QUIET_END_MIN, DEFAULT_QUIET_START_MIN } from "@/lib/wa-pacing";
 import { templateProblem } from "@/lib/reminder-messages";
+import { effectiveTiming } from "@/lib/reminders";
+import { CONFIRMATION_LEAD_LIMITS, REMINDER_LEAD_LIMITS, resolveTimingSave, timingProblem } from "@/lib/reminder-timing-rules";
 
 const SELECT = {
   remindersEnabled: true,
   reminderLeadMinutes: true,
+  confirmationLeadMinutes: true,
   confirmationRequired: true,
+  visitReminderEnabled: true,
   confirmationDeadlineMinutes: true,
   reminderTemplate: true,
   confirmationTemplate: true,
@@ -58,9 +62,13 @@ const templateField = z.string().max(600).nullable().optional();
 
 const reminderSettingsSchema = z.object({
   remindersEnabled: z.boolean().optional(),
-  // Minutes in steps of 30: the reminder goes out 1 to 72 hours before the visit.
-  reminderLeadMinutes: z.number().int().min(60).max(4320).refine((m) => m % 30 === 0).optional(),
+  // Minutes in steps of 30: the reminder goes out 30 minutes to 72 hours before the visit.
+  reminderLeadMinutes: z.number().int().min(REMINDER_LEAD_LIMITS.min).max(REMINDER_LEAD_LIMITS.max).refine((m) => m % 30 === 0).optional(),
+  // The request to confirm goes out 1 hour to 7 days before the visit.
+  confirmationLeadMinutes: z.number().int().min(CONFIRMATION_LEAD_LIMITS.min).max(CONFIRMATION_LEAD_LIMITS.max).refine((m) => m % 30 === 0).optional(),
   confirmationRequired: z.boolean().optional(),
+  // The reminder before the visit; off, only the request to confirm goes out.
+  visitReminderEnabled: z.boolean().optional(),
   // Release 30 minutes to 48 hours before the visit, in steps of 30.
   confirmationDeadlineMinutes: z.number().int().min(30).max(2880).refine((m) => m % 30 === 0).optional(),
   messageLanguage: z.enum(["es", "en"]).optional(),
@@ -118,6 +126,8 @@ export async function GET() {
   const { ownerName, hasPhysicalLocation, address, businessHours, vertical, isBookingEnabled, ...rest } = tenant;
   return NextResponse.json({
     ...rest,
+    // The two times as the job uses them, also for a business that never saved the request time.
+    ...effectiveTiming(tenant),
     bookingEnabled: Boolean(isBookingEnabled),
     usesPets: getVerticalProfile(vertical, Boolean(isBookingEnabled)).usesPets,
     businessHours: parseBusinessHours(businessHours),
@@ -166,44 +176,47 @@ export async function PATCH(req: Request) {
     }
   }
 
-  // The answer window (lead minus deadline) must be wide enough to answer: check it against the stored values too.
-  // With the release off no deadline is ever stated, so the stored deadline is not checked.
-  if (data.reminderLeadMinutes !== undefined || data.confirmationDeadlineMinutes !== undefined || data.autoReleaseEnabled === true) {
-    const current = await prisma.tenant.findUnique({
-      where: { id: access.tenantId },
-      select: { reminderLeadMinutes: true, confirmationDeadlineMinutes: true, autoReleaseEnabled: true },
-    });
-    if (!current) return apiError("tenant_not_found", 404);
-    const lead = data.reminderLeadMinutes ?? current.reminderLeadMinutes;
-    const deadline = data.confirmationDeadlineMinutes ?? current.confirmationDeadlineMinutes;
-    const releases = data.autoReleaseEnabled ?? current.autoReleaseEnabled;
-    if (releases && deadline >= lead) return apiError("reminder_window_invalid", 400);
-  }
-
-  // No reminder may go out inside the quiet hours (QA 2026-11-20): with the weekly hours, the lead and the quiet
-  // window that will be stored after this save, every visit time maps to one reminder time. The card runs the same
-  // rule (src/lib/reminder-quiet-hours.ts) and disables Save; this is the server's copy of that check. It runs only
-  // when this save touches the timing, so the "Mensajes al cliente" card (same route, texts only) is never blocked.
-  const touchesTiming =
-    data.remindersEnabled !== undefined ||
+  // The two send times, checked together with what is stored (src/lib/reminder-timing-rules.ts) and against the quiet
+  // hours (QA 2026-11-20, src/lib/reminder-quiet-hours.ts). The card runs the same rules and does not save; this is the
+  // server's copy. It runs only when this save touches the timing, so a save of texts is never blocked.
+  const touchesTimes =
     data.reminderLeadMinutes !== undefined ||
-    data.quietHoursStartMin !== undefined ||
-    data.quietHoursEndMin !== undefined;
+    data.confirmationLeadMinutes !== undefined ||
+    data.confirmationRequired !== undefined ||
+    data.visitReminderEnabled !== undefined;
+  const checksWindow = touchesTimes || data.confirmationDeadlineMinutes !== undefined || data.autoReleaseEnabled === true;
+  const touchesTiming =
+    touchesTimes || data.remindersEnabled !== undefined || data.quietHoursStartMin !== undefined || data.quietHoursEndMin !== undefined;
   // Turning the reminders back on stores the moment (prisma/sql/43): deadlines that passed while they were off are not released.
   let resumedAt: Date | undefined;
-  if (touchesTiming) {
+  let timesToStore: ReturnType<typeof resolveTimingSave>["write"] = {};
+  if (checksWindow || touchesTiming) {
     const current = await prisma.tenant.findUnique({
       where: { id: access.tenantId },
-      select: { remindersEnabled: true, reminderLeadMinutes: true, quietHoursStartMin: true, quietHoursEndMin: true, businessHours: true },
+      select: {
+        remindersEnabled: true, reminderLeadMinutes: true, confirmationLeadMinutes: true, confirmationRequired: true,
+        confirmationDeadlineMinutes: true, autoReleaseEnabled: true, visitReminderEnabled: true, quietHoursStartMin: true, quietHoursEndMin: true,
+        businessHours: true,
+      },
     });
     if (!current) return apiError("tenant_not_found", 404);
+    const { next, write } = resolveTimingSave(current, data);
+    timesToStore = write;
+    const problem = checksWindow ? timingProblem(next) : null;
+    if (problem === "order") return apiError("reminder_order_invalid", 400);
+    if (problem === "window") return apiError("reminder_window_invalid", 400);
     if (data.remindersEnabled === true && !current.remindersEnabled) resumedAt = new Date();
-    const enabled = data.remindersEnabled ?? current.remindersEnabled;
-    const lead = data.reminderLeadMinutes ?? current.reminderLeadMinutes;
     const quietStart = (data.quietHoursStartMin !== undefined ? data.quietHoursStartMin : current.quietHoursStartMin) ?? DEFAULT_QUIET_START_MIN;
     const quietEnd = (data.quietHoursEndMin !== undefined ? data.quietHoursEndMin : current.quietHoursEndMin) ?? DEFAULT_QUIET_END_MIN;
-    if (enabled && reminderQuietConflict(parseBusinessHours(current.businessHours), lead, quietStart, quietEnd)) {
-      return apiError("reminder_in_quiet_hours", 400);
+    const leads = [
+      ...(next.visitReminderEnabled === false ? [] : [next.reminderLeadMinutes]),
+      ...(next.confirmationRequired ? [next.confirmationLeadMinutes] : []),
+    ];
+    if (touchesTiming) {
+      const enabled = data.remindersEnabled ?? current.remindersEnabled;
+      if (enabled && leads.some((lead) => reminderQuietConflict(parseBusinessHours(current.businessHours), lead, quietStart, quietEnd))) {
+        return apiError("reminder_in_quiet_hours", 400);
+      }
     }
   }
 
@@ -216,9 +229,9 @@ export async function PATCH(req: Request) {
 
   const updated = await prisma.tenant.update({
     where: { id: access.tenantId },
-    data: { ...data, ...(enforcedAt ? { messagingEnforcedAt: enforcedAt } : {}), ...(resumedAt ? { remindersResumedAt: resumedAt } : {}) },
+    data: { ...data, ...timesToStore, ...(enforcedAt ? { messagingEnforcedAt: enforcedAt } : {}), ...(resumedAt ? { remindersResumedAt: resumedAt } : {}) },
     select: SELECT,
   });
   const { businessHours: savedHours, vertical: _vertical, isBookingEnabled: _booking, ...saved } = updated;
-  return NextResponse.json({ ...saved, businessHours: parseBusinessHours(savedHours) });
+  return NextResponse.json({ ...saved, ...effectiveTiming(saved), businessHours: parseBusinessHours(savedHours) });
 }

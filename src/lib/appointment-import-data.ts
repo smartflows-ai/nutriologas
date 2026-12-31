@@ -1,6 +1,7 @@
 // src/lib/appointment-import-data.ts
 // Ticket #201: the database and calendar side of "import from your calendar". Every query is limited by the
 // tenantId the route took from the session; the calendar is only ever read (GET), and only the main calendar.
+import { effectiveTiming } from "@/lib/reminders";
 import { prisma } from "@/lib/db";
 import { TEAM_BOOKABLE_WHERE } from "@/lib/bookable";
 import { createAppointment } from "@/lib/appointments-service";
@@ -34,7 +35,7 @@ export async function loadImportTenant(tenantId: string): Promise<ImportTenant |
   const [tenant, google] = await Promise.all([
     prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { id: true, isBookingEnabled: true, timeZone: true, reminderLeadMinutes: true, whatsappNumber: true, minorsPolicy: true },
+      select: { id: true, isBookingEnabled: true, timeZone: true, reminderLeadMinutes: true, confirmationRequired: true, confirmationLeadMinutes: true, whatsappNumber: true, minorsPolicy: true },
     }),
     getConnectedProvider(tenantId, ["GOOGLE"]),
   ]);
@@ -47,7 +48,8 @@ export async function loadImportTenant(tenantId: string): Promise<ImportTenant |
   return {
     id: tenant.id,
     timeZone: usableTimeZone(tenant.timeZone),
-    reminderLeadMinutes: tenant.reminderLeadMinutes,
+    // The time of the reminder as the job uses it.
+    reminderLeadMinutes: effectiveTiming(tenant).reminderLeadMinutes,
     whatsappNumber: tenant.whatsappNumber,
     minorsPolicy: minorsPolicyOf(tenant.minorsPolicy),
   };
