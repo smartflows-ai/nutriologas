@@ -22,7 +22,7 @@ export async function GET() {
     prisma.whatsAppChat.count({ where: mine }),
     prisma.whatsAppChat.count({ where: { ...mine, helpPriority: { gte: 2 } } }),
     prisma.whatsAppChat.findMany({
-      where: { tenantId, assignedToId: userId, helpAssignedAt: { gte: since }, helpTakenAt: null },
+      where: { tenantId, assignedToId: userId, helpPriority: { gt: 0 }, helpAssignedAt: { gte: since }, helpTakenAt: null },
       select: { id: true, pushName: true, remoteJid: true, helpReason: true, helpPriority: true, helpAssignedAt: true },
       orderBy: { helpAssignedAt: "desc" },
       take: 10,

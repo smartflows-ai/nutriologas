@@ -23,6 +23,7 @@ import { useCan, useCanOpen, useTenantMeta } from "@/components/admin/TenantMeta
 import { toast } from "@/hooks/useToast";
 import { toast as agendaToast } from "sonner";
 import HelpBanner, { type HelpAssistant } from "@/components/admin/whatsapp/HelpBanner";
+import AssignedBar from "@/components/admin/whatsapp/AssignedBar";
 import { customerWroteAgain, needsHelp } from "@/lib/help-view";
 import WhatsAppHeader, { type WhatsAppTab } from "@/components/admin/whatsapp/WhatsAppHeader";
 import ChatList, { type HelpFilter } from "@/components/admin/whatsapp/ChatList";
@@ -532,7 +533,7 @@ function WhatsAppPageContent() {
           />
 
           {/* Messages Area */}
-          <div className={`flex-1 flex flex-col bg-white dark:bg-gray-900 ${!selectedChat ? 'hidden md:flex items-center justify-center' : 'flex'}`}>
+          <div className={`flex-1 min-w-0 flex flex-col bg-white dark:bg-gray-900 ${!selectedChat ? 'hidden md:flex items-center justify-center' : 'flex'}`}>
             {selectedChat ? (
               <>
                 <ChatHeader
@@ -561,6 +562,17 @@ function WhatsAppPageContent() {
                     now={now}
                     onTake={() => void helpAction("take")}
                     onResolve={() => void helpAction("resolve")}
+                    onAssign={(assigneeId) => void helpAction("assign", assigneeId)}
+                  />
+                )}
+
+                {/* With no open request the band is gone: the owner can still change or release who is in charge. */}
+                {!needsHelp(selectedChat) && canAssignHelpChats && selectedChat.assignedToId && (
+                  <AssignedBar
+                    assignedToId={selectedChat.assignedToId}
+                    assignedToName={selectedChat.assignedTo?.name || selectedChat.assignedTo?.email || null}
+                    assistants={assistants}
+                    busy={helpBusy}
                     onAssign={(assigneeId) => void helpAction("assign", assigneeId)}
                   />
                 )}

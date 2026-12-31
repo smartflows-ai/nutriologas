@@ -1,7 +1,7 @@
 // src/app/api/internal/bot/context/route.ts
 // POST: Tenant context for the WhatsApp agent, resolved from the Evolution instance name.
 import { priceCopyFor, priceFieldsFor } from "@/lib/price-text";
-import { matchStaffItem, redactForBot } from "@/lib/item-handoff";
+import { matchStaffItem, redactForBot, hidesDetails } from "@/lib/item-handoff";
 import { staffReplyText } from "@/lib/item-handoff-text";
 import { loadAssessmentTargets } from "@/lib/assessment-target";
 import { NextRequest } from "next/server";
@@ -89,6 +89,12 @@ export async function POST(req: NextRequest) {
   // The customer named an item a person handles: the workflow passes the chat over and sends this reply, with no model.
   const asked = matchStaffItem(text, products);
   const staffOnlyText = priceCopyFor(bot.messageLanguage).staffOnly;
+  const askedDetails =
+    !asked
+      ? undefined
+      : hidesDetails(asked)
+        ? undefined
+        : { priceText: priceFieldsFor(asked, bot.messageLanguage).priceText, description: asked.description };
 
   return Response.json({
     tenantId: bot.tenantId,
@@ -133,7 +139,7 @@ export async function POST(req: NextRequest) {
     // bookInstead: the service to offer and book to learn the price (an on-request service is not booked itself).
     // handling and kind ATENCION_PERSONAL: a person handles it (item-handoff.ts); STAFF_ONLY carries no price.
     itemHandoff: asked
-      ? { productId: asked.id, name: asked.name, reply: staffReplyText(bot.messageLanguage, asked.name, bot.staffTitle) }
+      ? { productId: asked.id, name: asked.name, reply: staffReplyText(bot.messageLanguage, asked.name, bot.staffTitle, askedDetails) }
       : null,
     products: products.map((p) => redactForBot({
       id: p.id,

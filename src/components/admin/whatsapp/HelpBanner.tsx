@@ -6,15 +6,11 @@
 // their name for screen readers, and the owner's "assign" menu takes a second row. Only the owner sees "assign".
 import { AlertCircle, AlertTriangle, Check, UserCheck } from "lucide-react";
 import { helpTone } from "@/lib/help-view";
+import AssignSelect, { type HelpAssistant } from "./AssignSelect";
 import { HELP_TEXT_CLASS } from "./helpTone";
 import { useHelpTexts } from "./HelpRowBadge";
 
-export interface HelpAssistant {
-  id: string;
-  name: string | null;
-  email: string;
-  whatsappNumber: string | null;
-}
+export type { HelpAssistant };
 
 interface Props {
   helpReason: string | null;
@@ -81,22 +77,13 @@ export default function HelpBanner(props: Props) {
         </button>
       </div>
       {props.canAssign && (
-        <label className="inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 shrink-0 max-sm:w-full">
-          <span className="whitespace-nowrap">{help.assign}</span>
-          <select
-            className="input py-1.5 text-sm min-w-0 max-sm:flex-1 sm:max-w-[11rem]"
-            disabled={props.busy}
-            value={props.assignedToId ?? ""}
-            onChange={(event) => props.onAssign(event.target.value === "" ? null : event.target.value)}
-          >
-            <option value="">{help.assignNone}</option>
-            {props.assistants.map((assistant) => (
-              <option key={assistant.id} value={assistant.id}>
-                {(assistant.name || assistant.email) + (assistant.whatsappNumber ? "" : help.assignNoWhatsapp)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <AssignSelect
+          assignedToId={props.assignedToId}
+          assignedToName={props.assignedToName}
+          assistants={props.assistants}
+          busy={props.busy}
+          onAssign={props.onAssign}
+        />
       )}
     </div>
   );

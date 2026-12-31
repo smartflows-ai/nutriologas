@@ -5,7 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { alreadyOpenBody, alreadyRaisedBody, requestAlreadyOpen, serverReasonOpen } from "../src/lib/help-already-raised";
+import { alreadyOpenBody, alreadyRaisedBody, raisedBody, requestAlreadyOpen, serverReasonOpen } from "../src/lib/help-already-raised";
+import { HELP_REASONS, pausesBot, type HelpReason } from "../src/lib/help-reasons";
 import type { HelpState } from "../src/lib/help-state";
 
 const SERVER = new Set(["opted_out", "booking_limit", "unsupported_media"]);
@@ -91,7 +92,7 @@ test("a reason that is turned off never counts as already open", () => {
 });
 
 test("the already-open answer is raised: true, so the prompt rule for raised: false does not apply", () => {
-  const body = alreadyOpenBody(false);
+  const body = alreadyOpenBody(false, "person_requested");
   assert.equal(body.raised, true);
   assert.equal(body.alreadyOpen, true);
   assert.equal(body.reason, "already_open");
@@ -111,4 +112,25 @@ test("not_requested and no_chat keep answering raised: false, and the route uses
   assert.match(handler, /requestAlreadyOpen\(/);
   // the pause and the notice happen before the check reads the answer; nothing changes when the request was already open
   assert.ok(handler.indexOf("requestAlreadyOpen(") < handler.indexOf("raiseHelpOnChat(realHelpDeps"), "decided from the state before raising");
+});
+
+test("a hand-off that pauses the bot tells the agent to end the message there, in every answer that says raised: true", () => {
+  const done = { raised: true, paused: true, notified: "owner" as const };
+  for (const reason of Object.keys(HELP_REASONS) as HelpReason[]) {
+    const bodies = [raisedBody(reason, done), alreadyOpenBody(false, reason)];
+    for (const body of bodies) {
+      const text = body.message ?? "";
+      assert.equal(/termina tu mensaje/i.test(text), pausesBot(reason), reason);
+      assert.doesNotMatch(text, /claude|anthropic|openai|gpt|openrouter|evolution|n8n|baileys/i);
+    }
+  }
+});
+
+test("raisedBody keeps the fields n8n reads and adds no closing order when nothing was raised", () => {
+  const nothing = raisedBody("person_requested", { raised: false, paused: false, notified: null });
+  assert.deepEqual(nothing, { raised: false, paused: false, notified: null });
+  const sent = raisedBody("person_requested", { raised: true, paused: true, notified: "owner" });
+  assert.equal(sent.raised, true);
+  assert.equal(sent.paused, true);
+  assert.equal(sent.notified, "owner");
 });
